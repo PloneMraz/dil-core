@@ -274,4 +274,6 @@ To cite the **protocol** rather than this implementation, name the specification
 
 [PolyForm Noncommercial 1.0.0](LICENSE) © Huỳnh Mai Phúc (Plone Mraz). Noncommercial use is free; commercial use needs a separate licence from the author.
 
+The exception is the specification ([`DIL-en-v9.md`](DIL-en-v9.md), with its figures) and the protocol ([`DIL-protocol-v0.3.9.md`](DIL-protocol-v0.3.9.md)), which are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may share and adapt them, for any purpose, with credit.
+
 Versions published before this change, up to commit `f0cefab`, were released under MIT-0, and those copies keep those terms. That includes the DOI snapshot cited above (`38af037`).
