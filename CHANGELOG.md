@@ -6,6 +6,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-07
 
+### 19:47 — chore: đặc tả và protocol giữ CC BY 4.0
+**Commit:** `622e662`
+
+Plone duyệt (2026-11-07). `DIL-en-v9.md` và `DIL-protocol-v0.3.9.md` trùng từng byte với bản trong `Plones_documents`, nơi chúng theo CC BY 4.0, nên [LICENSE](LICENSE) ghi ngoại lệ cho hai file này, cho `figures/` (chỉ `DIL-en-v9.md` dùng) và cho các phiên bản sau của chúng, vì file protocol đổi tên ở mỗi phiên bản. PolyForm Noncommercial phủ phần còn lại của repo, văn bản giấy phép không đổi. [README.md](README.md) nói cùng điều đó.
+
+**Chưa push, theo quyết định của Plone (2026-11-07):** các commit đổi giấy phép chỉ được đưa lên sau khi có kết quả ARC Prize 2026 (2026-12-04), để tránh rủi ro với §3.6.c.
+
+---
+
 ### 19:41 — chore: đổi giấy phép sang PolyForm Noncommercial 1.0.0
 **Commit:** `1f363da`
 
