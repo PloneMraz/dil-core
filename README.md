@@ -1,6 +1,6 @@
 ---
 license: other
-license_name: mit-0
+license_name: polyform-noncommercial-1.0.0
 license_link: LICENSE
 language:
   - en
@@ -259,7 +259,7 @@ Machine-readable metadata lives in [`CITATION.cff`](CITATION.cff) (CFF 1.2.0) �
   title   = {dil-core: a reference implementation of the DIL (Data Integration Loop) protocol},
   year    = {2026},
   version = {0.2.0},
-  license = {MIT-0},
+  license = {PolyForm-Noncommercial-1.0.0},
   doi     = {10.57967/hf/11446},
   url     = {https://github.com/PloneMraz/dil-core},
   note    = {ORCID: 0009-0009-0571-7151. DOI: Hugging Face snapshot at commit 38af037 (protocol v0.3.9, version 0.2.0)}
@@ -272,4 +272,6 @@ To cite the **protocol** rather than this implementation, name the specification
 
 ## License
 
-[MIT-0](LICENSE) © Plone Mraz.
+[PolyForm Noncommercial 1.0.0](LICENSE) © Huỳnh Mai Phúc (Plone Mraz). Noncommercial use is free; commercial use needs a separate licence from the author.
+
+Versions published before this change, up to commit `f0cefab`, were released under MIT-0, and those copies keep those terms. That includes the DOI snapshot cited above (`38af037`).
