@@ -4,6 +4,17 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-07
+
+### 19:41 — chore: đổi giấy phép sang PolyForm Noncommercial 1.0.0
+**Commit:** `1f363da`
+
+Plone yêu cầu đổi giấy phép của repo từ MIT-0 sang PolyForm Noncommercial 1.0.0. [LICENSE](LICENSE) là văn bản chính thức, giữ nguyên từng byte (lấy từ `polyformproject/polyform-licenses` thẻ `1.0.0`, khớp bản của SPDX theo từng từ), thêm ở đầu dòng `Required Notice` ghi "Huỳnh Mai Phúc (Plone Mraz)". [package.json](package.json), [CITATION.cff](CITATION.cff) và khối BibTeX trong [README.md](README.md) dùng định danh SPDX `PolyForm-Noncommercial-1.0.0`, có trong schema CFF 1.2.0. Danh sách định danh của Hugging Face không có giấy phép này, nên dataset card ghi `license: other` kèm `license_name` và `license_link`. README nói rõ các bản đã công bố tới `f0cefab`, kể cả bản chụp của DOI (`38af037`), được phát hành theo MIT-0 và vẫn theo điều khoản đó. `tsc --noEmit` sạch, 442 test qua.
+
+**Còn lệch:** chưa push, nên GitHub và Hugging Face vẫn ghi MIT-0. Lý do chọn MIT-0 ở mục 2026-09-22 (luật ARC Prize 2026) cần được Plone cân nhắc trước khi push, vì kết quả cuộc thi công bố ngày 2026-12-04. Dòng giấy phép trong `Plone's documents/markdowns/CV_HuynhMaiPhuc.md` thuộc repo khác và chưa sửa.
+
+---
+
 ## [Unreleased] — 2026-11-05
 
 ### 10:42 — docs: tên thật không còn là dữ liệu cá nhân
