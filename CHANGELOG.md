@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 01:46 — feat: các phần của bản sao lưu
+**Commit:** `9dcd9a4`
+
+Phần nền của bản sao lưu (protocol v0.4.0 §9 "The backup"), chưa nối vào daemon ([backup.ts](src/runtime/backup.ts)).
+
+- **Một phần** là một file: một đoạn log hoặc một điểm khôi phục. Phần đầu để rõ, nêu agent (bằng hash bản ghi đầu tiên của log) và vị trí trong log lúc nó được tạo. Thân được niêm phong bằng một chìa chỉ dùng cho phần đó. Cả phần được ký bằng khoá danh tính của agent; khoá này sinh từ một bí mật của store và không được ghi ở đâu.
+- **Host ghi được mà không đọc được:** chìa của phần được bọc cho từng người giữ chìa bằng khoá công khai của họ (X25519 với khoá tạm cho mỗi lần bọc, HKDF-SHA256, AES-256-GCM). Host không có nửa bí mật nào.
+- **Nhiều chìa cùng mở:** chìa của phần được chia theo Shamir (trên GF(2^8)), mỗi người nhận một phần chia. Đã thử: một chìa không mở được gì, hai bất kỳ trong ba thì mở được.
+- **Khi không ai giữ chìa:** chìa của phần được bọc dưới một chìa host giữ hộ.
+- **Nơi lưu tham chiếu** là một thư mục chỉ nhận mỗi phần một lần. Việc host không xoá được khỏi đó là việc deployment phải sắp xếp; một thư mục không tự bảo đảm được.
+
+506 test qua (thêm 6).
+
+---
+
 ### 01:42 — feat: mở store theo ba đường; người ngoài đọc qua agent, có thời hạn
 **Commit:** `0a5b62c`
 
