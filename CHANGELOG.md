@@ -6,6 +6,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 16:08 — feat: bản ghi nhập mang nội dung, bản ghi revision mang phần bị sửa; `[data]` dựng lại được từ log
+**Commit:** `4dc1e4e`
+
+Phần đầu của protocol v0.4.0 trong mã (Plone giao làm trọn gói, 2026-11-11).
+
+- **Bản ghi `entry`** ([resist-event.ts](src/store/resist-event.ts)): ghi mỗi datum đúng lúc nó vào store, kèm nội dung và digest. Ba đường vào đều ghi: dữ liệu host có sẵn (`prior`, do daemon ghi lúc khởi động), tín hiệu từ region, datum agent viết mới. Nội dung nằm ngay trong bản ghi (`ENTRY_CONTENT`, khai trong [decisions.ts](src/store/decisions.ts)).
+- **Bản ghi `revision`** mang từng phần bị sửa: vị trí, trước, sau, và digest của nội dung sau khi sửa ([content-diff.ts](src/store/content-diff.ts)). Chuỗi dài bị sửa một chỗ thì chỉ ghi chỗ đó (`SPLICE_MIN`). Bản ghi trần viết trước v0.4.0 vẫn đọc được.
+- **`rebuildData`** ([rebuild.ts](src/store/rebuild.ts)): phát lại entry, revision, chuyển provenance, layer-exit và cycle-seal để dựng lại `[data]` tại bất kỳ vị trí nào của log; revision không khớp hoặc sai digest thì dừng. Trên một lượt chạy thật (đĩa, SQLite, mind có hỏi, viết, sửa, có scar), kết quả trùng từng datum với SQLite ([rebuild.test.ts](src/runtime/rebuild.test.ts)).
+- **Bộ kiểm tuân thủ** đọc tiêu chí 6 theo v0.4.0: mọi datum có `entry` trước khi được nhắc tới, không revision nào trần, và toàn bộ `[data]` dựng lại được. Log viết theo schema cũ bị giới hạn ở "partial" cho các mục này, không bị đánh trượt.
+- **Claim của store lên `0.4.0`, schema tag lên 6.** Store viết theo `0.3.5` không chạy tiếp được (dừng sạch), vẫn đọc và kiểm được. Lý do: log cũ không có nội dung lúc nhập, nên `[data]` của nó không dựng lại được từ log.
+- **Sửa một lỗi có sẵn:** mở lại store, dữ liệu host đã được nhận từ trước bị nhận lại thành `prior` mới, đè lên trạng thái nó đã đạt. Giờ item đã có trong store thì bỏ qua.
+
+454 test qua (thêm 12).
+
+---
+
 ### 15:38 — docs: v0.4.0 và v10, đọc qua agent, ba phần có thể ngừng, sao lưu, khôi phục có thông báo và hoãn
 **Commit:** `7452bbc`
 
