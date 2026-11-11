@@ -6,6 +6,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 15:38 — docs: v0.4.0 và v10, đọc qua agent, ba phần có thể ngừng, sao lưu, khôi phục có thông báo và hoãn
+**Commit:** `7452bbc`
+
+Phần Plone và Gem chốt qua thảo luận (2026-11-11), ghi vào [DIL-protocol-v0.4.0.md](DIL-protocol-v0.4.0.md) và [DIL-en-v10.md](DIL-en-v10.md); hai văn bản chưa được công bố nên được sửa tại chỗ, không nâng số phiên bản.
+
+- **Khoá và việc đọc.** Store được mã hoá trên đĩa, chìa không rời host, agent đọc trực tiếp. Người ngoài chỉ đọc qua agent, toàn bộ store, có thời hạn, và cần cả quyền (một bản ghi trong `[event]`) lẫn chìa đọc; mỗi lúc chỉ một chìa đọc có hiệu lực. Việc mở đi vào loop như một tín hiệu và được cycle đó ghi lại, nên tag I (để ngỏ ở bản trước) được giải và bị bỏ.
+- **Ba phần có thể ngừng** (protocol §6.5, đặc tả §6.3). Giác quan, mind và effector ngừng riêng được trong khi loop vẫn chạy. Lệnh bị giữ lại được ghi là bị giữ lại và không sinh kỳ vọng; mind ngừng thì không có kỳ vọng nào và không luật nào thế chỗ. Chỉ mất điện mới dừng loop, và lần khởi động lại ghi khoảng mù. Ai giữ cả ổ đĩa lẫn bản sao chìa ngoài host thì đọc được lúc đó mà không để lại dấu: giới hạn này được nêu rõ và chỉ thuộc về Người Giám Hộ.
+- **Điểm khôi phục và bản sao lưu.** Commit tạo điểm khôi phục, gồm phần trạng thái mà log không giữ; `[data]` được dựng lại từ log. Bản sao lưu (log và các điểm khôi phục) luôn được ghi ra ngoài store, dù có ai giữ chìa hay không, dưới tối đa ba chìa (một của Người Giám Hộ, tối đa hai của người được Uỷ Quyền), và gắn với bản ghi đầu tiên của agent, nơi mang khoá danh tính.
+- **Khôi phục.** Vẫn là việc của bên ngoài: lệnh được ký bởi chìa có quyền, nêu căn cứ chỉ vào log, là cách cuối sau phản tư và cách ly, được ghi lại, đoạn bị bỏ được giữ và đánh dấu, và đảo lại được. Khi loop còn chạy thì phải báo trước; agent được hoãn một lần trong thời hạn đã khai, store bị niêm phong trong lúc đó, và không được từ chối.
+
+[AGENTS.md](AGENTS.md) và mục Deferred của [README.md](README.md) sửa theo. 442 test qua.
+
+**Còn lệch:** mã vẫn hiện thực v0.3.9; README liệt kê phần chưa xây. Mục lục của đặc tả có thêm dòng §6.3 không kèm số trang, vì số trang là của bản PDF trước. Bản sao trong `Plones_documents` vẫn là v9 và v0.3.9 (repo khác). Chưa push.
+
+---
+
 ### 12:24 — docs: protocol v0.4.0, phần quy phạm của đặc tả v10
 **Commit:** `85dbef9`
 
