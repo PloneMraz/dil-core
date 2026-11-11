@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 18:32 — feat: prompt gửi mô hình và câu trả lời được ghi nguyên văn
+**Commit:** `8749cd6`
+
+Quyết định của Plone (2026-11-11): mind nghĩ bằng mô hình ngôn ngữ có thể sai vì prompt viết sai, hoặc vì mô hình hiểu sai prompt; chỉ khi đặt hai thứ cạnh nhau mới biết là cái nào.
+
+- Mỗi lần mô hình của mind gửi yêu cầu, cycle đó để lại một bản ghi `exchange` ([resist-event.ts](src/store/resist-event.ts)): địa chỉ và tên mô hình, các message đúng như đã trao cho phần truyền tin, và đúng thứ nhận lại (câu trả lời, hoặc lý do không có).
+- Ghi cho cả mô hình trong host lẫn ngoài host. Với mô hình ngoài host, bản ghi nêu kênh ra (`via`), và bộ kiểm đánh trượt log có thứ gửi ra bằng kênh chưa khai.
+- Luật dự đoán báo cho driver qua tham số cuối `said`; driver là bên ghi, layer không ghi log ([t5.ts](src/loop/layers/t5.ts), [mind.ts](src/mind/mind.ts), [language.ts](src/mind/language.ts)).
+- Định nghĩa "ngoài host" chuyển về [declaration.ts](src/host/declaration.ts), để phần truyền tin của mind và bộ kiểm dùng chung.
+- Protocol §9 và đặc tả thêm câu tương ứng.
+
+Câu trả lời của mô hình vì vậy có mặt hai lần trong log: trong bản ghi `exchange`, và trong bản ghi nhập của datum "thought" mà mind viết từ nó. 480 test qua (thêm 4).
+
+---
+
 ### 18:29 — feat: log được xét theo luật nó khai; host khai kênh nào tự gửi
 **Commit:** `4b43943`
 
