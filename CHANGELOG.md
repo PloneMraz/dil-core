@@ -6,6 +6,31 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 17:48 — feat: điểm khôi phục chỉ giữ phần log không có; hết phình bậc hai
+**Commit:** `ac5e1c0`
+
+Protocol v0.4.0 §9, và là lời giải cho vấn đề dung lượng Plone nêu ngày 2026-11-09.
+
+- **Điểm khôi phục không chép `[data]` nữa** ([commit.ts](src/runtime/commit.ts)). Nó giữ trạng thái của mọi layer có trạng thái (T1, T3, T4 trước đây bị sót), field và driver; marker nêu vị trí trong log lúc nó được tạo. Khi khôi phục, `[data]` được dựng lại từ log tới vị trí đó.
+- **Khôi phục kiểm trước** rằng vị trí marker nêu có trong log này, đúng hash đầu chuỗi marker ghi. Điểm khôi phục tạo trên log khác bị từ chối (đã thử: chép kho commit của store A sang store B rồi khôi phục).
+- **Bản ghi `commit` và `recovery`** trong `[event]`: mỗi commit ghi địa chỉ của điểm khôi phục, mỗi lần khôi phục ghi nó quay về đâu. Khi dựng lại, đoạn bị bỏ được hoàn tác đúng như store đã làm, nên sau một lần khôi phục toàn bộ log vẫn dựng lại đúng `[data]`.
+- **Số đo** ([scripts/measure-store.mjs](scripts/measure-store.mjs), đưa vào repo như đã hứa): 4.000 cycle, 20 entity.
+
+| | Trước | Sau |
+|---|---|---|
+| `commits/` ở 4.000 cycle | 6,66 GB | 89 MB |
+| Tăng khi số cycle gấp đôi | ×3,96 | ×2,03 |
+| Thời gian chạy | 465 giây | 39 giây |
+| `[event]` ở 4.000 cycle | 154 MB | 162 MB |
+
+`[event]` nặng thêm khoảng 5% vì bản ghi nhập giờ mang nội dung.
+
+- **Kèm theo:** log trên đĩa đếm số bản ghi từ dòng cuối của chuỗi thay vì đọc cả log mỗi lần mở, và đọc xuôi được từng dòng một (`forward()`), để việc dựng lại không phải nạp cả log vào bộ nhớ.
+
+Chưa làm: chép đầy đủ `[data]` theo kỳ làm mốc (`DATA_COPY_EVERY`, khai là "never"); điểm khôi phục vẫn nằm trong `store/commits/`, chưa mã hoá. 461 test qua (thêm 4).
+
+---
+
 ### 17:42 — feat: agent đọc được toàn bộ `[event]`
 **Commit:** `e97fcb2`
 
