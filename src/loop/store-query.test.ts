@@ -26,6 +26,7 @@ import { createDataStore, type DataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import { admitHostData } from "../store/tagging-gate.js";
 import {
+  recordEntry,
   recordProvenance,
   type CycleSealActivity,
   type EmissionActivity,
@@ -51,6 +52,12 @@ const describedStatus: ChannelTransducer = (s) => ({
   value: s.raw_payload,
   describe: { object: "region-status" },
 });
+
+/** The entries a start leaves for host data held before the loop ran (v0.4.0 §9; the daemon's, here by hand). */
+function entered(data: DataStore, events: EventLog): EventLog {
+  for (const [id, d] of data.entries()) events.append(recordEntry(id, d, 1));
+  return events;
+}
 
 function seededStore(): DataStore {
   const data = createDataStore();
@@ -479,8 +486,9 @@ test("what the rule asked for arrives at T1 next cycle and reaches the rule; not
 });
 
 test("a rule that asks leaves a trace the checker accepts", () => {
-  const events = createEventLog();
-  const cycle = cycleWithRule(seededStore(), events, askingRule([]));
+  const data = seededStore();
+  const events = entered(data, createEventLog());
+  const cycle = cycleWithRule(data, events, askingRule([]));
   for (let t = 1; t <= 3; t++) cycle.run({ signals: [status(t)], changes: [] });
 
   const failed = checkConformance(events).results.filter((r) => r.verdict === "fail");
@@ -506,7 +514,7 @@ function expectingOtherwise(): PredictRule {
 
 test("an expectation that fails on what a query recalled scars the datum recalled, not the cycle datum", () => {
   const data = seededStore();
-  const events = createEventLog();
+  const events = entered(data, createEventLog());
   const cycle = cycleWithRule(data, events, expectingOtherwise());
   cycle.run({ signals: [status(1)], changes: [] });
   cycle.run({ signals: [status(2)], changes: [] });

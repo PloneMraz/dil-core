@@ -35,6 +35,8 @@ import {
   type RevisionActivity,
 } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
+import { digestOf } from "../store/content-diff.js";
+import { rebuildData } from "../store/rebuild.js";
 import type { Signal } from "./types.js";
 
 const MODEL_TAGS = { domain: "world-model", kind: "program", object: "weather" };
@@ -145,7 +147,7 @@ test("the next cycle it arrives, T2 reads it as the agent's own, it runs every l
   assert.ok(met.some((c) => JSON.stringify(c).includes("v1")), "the rule met what it wrote");
 });
 
-test("a revision changes the content, not the provenance, and leaves a bare revision line", () => {
+test("a revision changes the content, not the provenance, and its line says what changed", () => {
   const data = createDataStore();
   const events = createEventLog();
   const agency: T2Output[] = [];
@@ -166,7 +168,11 @@ test("a revision changes the content, not the provenance, and leaves a bare revi
     revisions.map((r) => [r.datumId, r.cycleMark, r.issuingLayer]),
     [["written-0-0", 2, 5]],
   );
-  assert.equal(JSON.stringify(revisions).includes("v2"), false, "no content in the log");
+  // v0.4.0 §9: the part that changed, where it lies, before and after; and the digest after.
+  assert.deepEqual(revisions[0]!.changes, [{ path: ["payload", "code"], before: "v1", after: "v2" }]);
+  assert.equal(revisions[0]!.digest, digestOf(d));
+  // From its entry and its revision, what it holds reads back from the log.
+  assert.deepEqual(rebuildData(events.all()).get("written-0-0"), d);
   assert.deepEqual(exitsAt(events, "written-0-0", 3), [1, 2, 3, 4, 5, 6, 7, 8], "it arrives again after the revision");
   assert.equal(agency[3]!.tagged.find((t) => t.change.id === "written-0-0")?.agency, "SELF_WRITTEN");
 });
@@ -226,7 +232,7 @@ test("a datum with no recorded entry is caught, whether it runs or is revised", 
   assert.match(c6.detail, /side-door/);
 
   const revised = run();
-  revised.append(recordRevision("side-door", 0, 5, 1));
+  revised.append(recordRevision("side-door", 0, 5, 1, { payload: "a", open: MODEL_TAGS }, { payload: "b", open: MODEL_TAGS }));
   assert.equal(checkConformance(revised).results.find((r) => r.id === "6")!.verdict, "fail");
 });
 

@@ -27,6 +27,7 @@ import * as path from "node:path";
 import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
+import type { ContentChange } from "./content-diff.js";
 import { MAX_SEGMENT_BYTES } from "./decisions.js";
 import {
   CHAIN_GENESIS,
@@ -87,13 +88,35 @@ export interface SerializedEmission {
   readonly t: number;
 }
 
-/** Serialized form of a lean `revision` line (v0.3.3 §9: a held datum rewritten, no content). */
+/**
+ * Serialized form of an `entry` line (v0.4.0 §9): the datum as it entered, its
+ * tags in fixed order, then its content, and the digest of that content.
+ */
+export interface SerializedEntry {
+  readonly form: "entry";
+  readonly datumId: string;
+  readonly timestamp: number;
+  readonly cycleMark: number | null;
+  readonly provenance: Provenance;
+  readonly floorTag: LayerIndex;
+  readonly open: OpenTags;
+  readonly payload: unknown;
+  readonly digest: string;
+  readonly t: number;
+}
+
+/**
+ * Serialized form of a `revision` line (v0.3.3 §9: a held datum rewritten). From
+ * v0.4.0 it carries what changed and the digest after; before, it was bare.
+ */
 export interface SerializedRevision {
   readonly form: "revision";
   readonly datumId: string;
   readonly cycleMark: number;
   readonly issuingLayer: LayerIndex;
   readonly t: number;
+  readonly changes?: readonly ContentChange[];
+  readonly digest?: string;
 }
 
 /** Serialized form of a `read` line (v0.3.7 §9: what T5 read of `[data]`, by id). */
@@ -173,6 +196,7 @@ export type SerializedEventRecord =
   | SerializedExpectation
   | SerializedResistanceReading
   | SerializedRevision
+  | SerializedEntry
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -234,7 +258,19 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
     case "crystallization":
       return { form: "crystallization", datumId: rec.datumId, cycleMark: rec.cycleMark, t: rec.t };
     case "revision":
-      return { form: "revision", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, t: rec.t };
+      return {
+        form: "revision", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, t: rec.t,
+        ...(rec.changes !== undefined ? { changes: rec.changes } : {}),
+        ...(rec.digest !== undefined ? { digest: rec.digest } : {}),
+      };
+    case "entry": {
+      const f = rec.datum.fixed;
+      return {
+        form: "entry", datumId: rec.datumId,
+        timestamp: f.timestamp, cycleMark: f.cycleMark, provenance: f.provenance, floorTag: f.floorTag,
+        open: rec.datum.open, payload: rec.datum.payload, digest: rec.digest, t: rec.t,
+      };
+    }
     case "read":
       return {
         form: "read",
@@ -502,6 +538,23 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       datumId: rec.datumId,
       cycleMark: rec.cycleMark,
       issuingLayer: rec.issuingLayer,
+      t: rec.t,
+      ...(rec.changes !== undefined ? { changes: rec.changes } : {}),
+      ...(rec.digest !== undefined ? { digest: rec.digest } : {}),
+    };
+  }
+  if (rec.form === "entry") {
+    return {
+      kind: "activity",
+      activityKind: "entry",
+      datumId: rec.datumId,
+      cycleMark: rec.cycleMark,
+      datum: {
+        payload: rec.payload,
+        fixed: { timestamp: rec.timestamp, cycleMark: rec.cycleMark, provenance: rec.provenance, floorTag: rec.floorTag },
+        open: rec.open,
+      },
+      digest: rec.digest,
       t: rec.t,
     };
   }

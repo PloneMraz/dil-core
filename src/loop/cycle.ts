@@ -34,6 +34,7 @@ import {
   recordLayerExit,
   recordProvenance,
   recordEmission,
+  recordEntry,
   recordCrystallization,
   recordExpectation,
   recordResistanceReading,
@@ -600,7 +601,10 @@ export function createCycle(deps: CycleDeps): Cycle {
         const declared = admit(signal);
         if (declared === null) return;
         const id = `signal-${cycle}-${i}`;
-        data.put(id, admitArrival(declared, now(), cycle));
+        const arrived = admitArrival(declared, now(), cycle);
+        data.put(id, arrived);
+        // Its entry, as it entered, content and all (v0.4.0 §9).
+        events.append(recordEntry(id, arrived, now()));
         admittedAt.set(i, id);
       });
       runningAdmitted = [...admittedAt.values()];
@@ -760,14 +764,18 @@ export function createCycle(deps: CycleDeps): Cycle {
             if (bad !== null) throw new TaggingGateError(bad);
           }
           id = w.datumId;
-          data.put(id, { ...held, payload: w.payload, open: w.open ?? held.open });
-          events.append(recordRevision(id, cycle, 5, now()));
+          const revised = { ...held, payload: w.payload, open: w.open ?? held.open };
+          data.put(id, revised);
+          // What was revised, part by part, and the digest after (v0.4.0 §9).
+          events.append(recordRevision(id, cycle, 5, now(), held, revised));
         } else {
           if (w.open === undefined) {
             throw new TaggingGateError("a datum written anew must carry its open tags");
           }
           id = `written-${cycle}-${anew++}`;
-          data.put(id, admitNascent({ payload: w.payload, admittingLayer: 5, open: w.open }, now(), cycle));
+          const anewDatum = admitNascent({ payload: w.payload, admittingLayer: 5, open: w.open }, now(), cycle);
+          data.put(id, anewDatum);
+          events.append(recordEntry(id, anewDatum, now()));
         }
         const d = data.get(id)!;
         const action: WriteAction = { kind: "write", datum: id };

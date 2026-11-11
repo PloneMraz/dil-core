@@ -35,8 +35,12 @@ import type {
   ExpectationActivity,
   ReadActivity,
   ReadRecordActivity,
+  EntryActivity,
+  ManifestRecord,
 } from "../store/resist-event.js";
 import type { TaggedDatum } from "../store/tags.js";
+import { rebuildData } from "../store/rebuild.js";
+import { SCHEMA_VERSION } from "../store/decisions.js";
 import { isProvenanceEdge } from "../store/data-store.js";
 import { recordSeq } from "../store/event-log.js";
 import { invalidOpenTagReason, type OpenTags as OpenTagsLike } from "../store/tags.js";
@@ -219,6 +223,18 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (typeof rec.datumId !== "string" || rec.datumId.length === 0) {
       return "a trace line carries no datumId";
     }
+    if (rec.activityKind === "entry") {
+      // An entry embeds the datum as it entered (v0.4.0): its tag set is the
+      // gate's, and host data admitted before any cycle bears no cycle-mark.
+      const f = rec.datum?.fixed;
+      if (f === undefined || typeof f.timestamp !== "number" || typeof f.provenance !== "string" || typeof f.floorTag !== "number") {
+        return `the entry of ${rec.datumId} lacks the four fixed tags`;
+      }
+      const bad = invalidOpenTagReason(rec.datum.open);
+      if (bad !== null) return `the entry of ${rec.datumId}: ${bad}`;
+      if (rec.cycleMark === null && f.provenance !== "prior") return `the entry of ${rec.datumId} bears no cycle-mark and is not \`prior\``;
+      return null;
+    }
     if (typeof rec.cycleMark !== "number") return "a trace line carries no cycle-mark";
     return null;
   }
@@ -273,6 +289,17 @@ export function checkConformance(
   const revisions = records.filter(
     (r): r is RevisionActivity => r.kind === "activity" && r.activityKind === "revision",
   );
+  const entries = records.filter(
+    (r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry",
+  );
+  /**
+   * The schema the log was written under, by its own first record. A log with
+   * no manifest is read under the current one. Before 6 (v0.4.0) an entry
+   * carried tags only and a revision was bare: such a log cannot show what a
+   * datum held, and the claims that ask it are capped, not failed.
+   */
+  const manifest = records.find((r): r is ManifestRecord => r.kind === "manifest");
+  const carriesContent = (manifest?.schemaVersion ?? SCHEMA_VERSION) >= 6;
   const emissions = records.filter(
     (r): r is EmissionActivity => r.kind === "activity" && r.activityKind === "emission",
   );
@@ -295,7 +322,9 @@ export function checkConformance(
   const cycleBegins = new Map<number, number>();
   records.forEach((r, seq) => {
     if (r.kind === "manifest") return;
-    const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : r.cycleMark;
+    // Host data admitted before any cycle: its entry belongs to none.
+    if (r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === null) return;
+    const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : (r.cycleMark as number);
     if (!cycleBegins.has(c)) cycleBegins.set(c, seq);
   });
   /** v0.3.9: a record of the history the log held before `cycle`. */
@@ -601,6 +630,9 @@ export function checkConformance(
     const enter = (id: string, cycle: number): void => {
       if (!entered.has(id) || entered.get(id)! > cycle) entered.set(id, cycle);
     };
+    // v0.4.0: a datum's entry is a record of its own. Host data admitted before
+    // any cycle entered before cycle 0.
+    for (const e of entries) enter(e.datumId, e.cycleMark ?? -1);
     for (const r of cycleSeals) {
       tagsSeen.set(`${r.datumId}@${r.activity.cycle}`, r.datum.open);
       enter(r.datumId, r.activity.cycle);
@@ -672,6 +704,51 @@ export function checkConformance(
       );
       return againstRegion && held.some((id) => !scarredAt.has(`${id}@${x.cycleMark}`));
     });
+    // v0.4.0 §9: "the content it entered with MUST be recoverable from the
+    // record", every revision "recording what was revised … and a digest", and
+    // "what a datum held at any cycle MUST be readable back exactly and
+    // checkable against the digest". Read from the log alone: every datum but
+    // the loop's own (whose seal embeds it) shows an `entry` before anything
+    // else is said of it; no revision is bare; and the whole of `[data]` reads
+    // back, each revision fitting what the datum held and making what its
+    // digest names.
+    const sealed = new Set(cycleSeals.map((r) => r.datumId));
+    const firstEntry = new Map<string, number>();
+    let contentless: { datumId: string; seq: number } | undefined;
+    records.forEach((r, seq) => {
+      if (r.kind !== "activity") return;
+      if (r.activityKind === "entry") {
+        if (!firstEntry.has(r.datumId)) firstEntry.set(r.datumId, seq);
+        return;
+      }
+      if (contentless !== undefined) return;
+      const named =
+        r.activityKind === "layer-exit" || r.activityKind === "provenance" || r.activityKind === "revision"
+          ? [r.datumId]
+          : r.activityKind === "cycle-seal"
+            ? [...(r.activity.recalled ?? []), ...(r.activity.admitted ?? []), ...(r.activity.written ?? [])].map((t) => t.datumId)
+            : [];
+      const missing = named.find((id) => !sealed.has(id) && !firstEntry.has(id));
+      if (missing !== undefined) contentless = { datumId: missing, seq };
+    });
+    const bareRevision = revisions.find((rv) => rv.changes === undefined || rv.digest === undefined);
+    let unreadable: string | undefined;
+    if (carriesContent && contentless === undefined && bareRevision === undefined) {
+      try {
+        rebuildData(records);
+      } catch (err) {
+        unreadable = (err as Error).message;
+      }
+    }
+    const contentClaims: ClaimCheck[] = carriesContent
+      ? [
+          claim("every datum entered with its content in the record — an `entry` before anything else is said of it (§9, v0.4.0)", "trace", contentless ? "fail" : "pass"),
+          claim("every revision records what changed and a digest of the content after (§9, v0.4.0)", "trace", bareRevision ? "fail" : "pass"),
+          claim("what each datum held reads back from the log, every revision fitting and matching its digest (§9, v0.4.0)", "trace", contentless || bareRevision ? "unverifiable" : unreadable ? "fail" : "pass"),
+        ]
+      : [
+          claim(`the log was written under schema ${manifest!.schemaVersion}, before v0.4.0: its entries carry tags only and its revisions are bare, so what a datum held does not read back from it (§9)`, "trace", "partial"),
+        ];
     const claims: ClaimCheck[] = [
       claim("every record well-formed — 4 fixed + ≥3 open tags incl domain + anchor", "trace", firstProblem ? "fail" : "pass"),
       claim("every cycle left an activity record (contiguous coverage)", "trace", coverageGap !== null ? "fail" : "pass"),
@@ -683,6 +760,7 @@ export function checkConformance(
       claim("every datum read of `[data]` shows its entry in the trace before the cycle that read it (§9, v0.3.7)", "trace", unremembered ? "fail" : "pass"),
       claim("every record read of `[event]` was in the log before the cycle that read it (§9, v0.3.9)", "trace", unrecorded ? "fail" : "pass"),
       claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region as a scar (§9, v0.3.5)", "trace", unheld ? "fail" : "pass"),
+      ...contentClaims,
     ];
     push(
       "6",
@@ -706,6 +784,12 @@ export function checkConformance(
                 ? `datum ${unremembered.id}, read at cycle ${unremembered.cycle}, shows no entry before that cycle (§9, v0.3.7)`
               : unrecorded
                 ? `record #${unrecorded.seq}, read at cycle ${unrecorded.cycle}, was not in the log before that cycle (§9, v0.3.9)`
+              : carriesContent && contentless
+                ? `datum ${contentless.datumId} is named by record #${contentless.seq} with no \`entry\` carrying its content before it (§9, v0.4.0)`
+              : carriesContent && bareRevision
+                ? `the revision of ${bareRevision.datumId} at cycle ${bareRevision.cycleMark} is bare: it records neither what changed nor a digest (§9, v0.4.0)`
+              : unreadable
+                ? `${unreadable} (§9, v0.4.0)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",

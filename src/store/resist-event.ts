@@ -13,6 +13,7 @@
 import type { CONTEXT_ANCHOR_DEPTH } from "./decisions.js";
 import type { TaggedDatum, Provenance, FixedTags, OpenTags } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
+import { contentDigest, contentOf, diffContent, digestOf, type ContentChange } from "./content-diff.js";
 
 /** The kind of mismatch a ResistEvent registers. */
 export type MismatchKind = "value-mismatch" | "absence" | "unexpected-presence";
@@ -165,12 +166,38 @@ export interface CycleSealActivity {
 }
 
 /**
+ * An entry (v0.4.0, §9 "Tagging-gate"): a datum came into the store through the
+ * gate, and this is the datum as it entered — its four fixed tags, its open
+ * tags, and its content. "The content it entered with MUST be recoverable from
+ * the record": here it is held in the record (ENTRY_CONTENT). One line for each
+ * datum, written as it enters: host data admitted as `prior` (no cycle-mark
+ * yet), a return from the region at `running`, a datum the agent wrote anew at
+ * `nascent`. The loop's own per-cycle datum enters by its cycle seal, which
+ * embeds it whole. The loop never works on what this line holds: what the datum
+ * holds now is in `[data]`.
+ */
+export interface EntryActivity {
+  readonly kind: "activity";
+  readonly activityKind: "entry";
+  readonly datumId: string;
+  /** The cycle it entered in; null for host data admitted before any cycle. */
+  readonly cycleMark: number | null;
+  /** The datum as it entered. */
+  readonly datum: TaggedDatum;
+  /** The digest of its content as it entered (content-diff.ts). */
+  readonly digest: string;
+  readonly t: number;
+}
+
+/**
  * A revision (v0.3.3, §9 "Revision is not entry"): the agent rewrote the content
  * of a datum it already holds. The datum stays the same datum — no provenance
- * move, no entry. A bare record that the revision occurred: which datum, in which
- * cycle, by which layer. It carries no content, as no `[event]` does; what the
- * datum holds is in `[data]`. A commit's snapshot keeps the store's content by
- * design, outside the store, for recovery — not for reading (v0.3.6 §9).
+ * move, no entry. Since v0.4.0 the record says what was revised: each part of
+ * the datum that changed, of its content or of its open tags — where it lies,
+ * what it held before, what it holds after — and a digest of the content after.
+ * From a datum's entry and its revisions, what it held at any cycle reads back
+ * exactly. The loop never works on what the log holds: what the datum holds now
+ * is in `[data]`. A record written before v0.4.0 is bare: it carries neither.
  */
 export interface RevisionActivity {
   readonly kind: "activity";
@@ -180,6 +207,10 @@ export interface RevisionActivity {
   /** The layer whose work wrote the revision. */
   readonly issuingLayer: LayerIndex;
   readonly t: number;
+  /** What changed, part by part (v0.4.0); absent on a record written before. */
+  readonly changes?: readonly ContentChange[];
+  /** The digest of the datum's content after the revision (v0.4.0). */
+  readonly digest?: string;
 }
 
 /**
@@ -354,6 +385,7 @@ export type ActivityRecord =
   | ExpectationActivity
   | ResistanceReadingActivity
   | RevisionActivity
+  | EntryActivity
   | ReadActivity
   | ReadRecordActivity;
 
@@ -404,14 +436,29 @@ export function recordActivity(
 }
 
 /** Note a datum exiting a layer (a lean trace line). */
-/** Build a `revision` line: datum D was revised at cycle N by layer L (no content). */
+/**
+ * Build a `revision` line: datum D was revised at cycle N by layer L, from what
+ * it held to what it holds — the parts that changed, and the digest after.
+ */
 export function recordRevision(
   datumId: string,
   cycleMark: number,
   issuingLayer: LayerIndex,
   t: number,
+  before: { readonly payload: unknown; readonly open: OpenTags },
+  after: { readonly payload: unknown; readonly open: OpenTags },
 ): RevisionActivity {
-  return { kind: "activity", activityKind: "revision", datumId, cycleMark, issuingLayer, t };
+  const held = contentOf(after);
+  return {
+    kind: "activity", activityKind: "revision", datumId, cycleMark, issuingLayer, t,
+    changes: diffContent(contentOf(before), held),
+    digest: contentDigest(held),
+  };
+}
+
+/** Build an `entry` line: the datum as it entered the store, content and all. */
+export function recordEntry(datumId: string, datum: TaggedDatum, t: number): EntryActivity {
+  return { kind: "activity", activityKind: "entry", datumId, cycleMark: datum.fixed.cycleMark, datum, digest: digestOf(datum), t };
 }
 
 /** Build a `read` line: at cycle N, layer L read these data for this purpose (no content). */

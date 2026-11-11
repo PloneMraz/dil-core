@@ -28,6 +28,7 @@ import { createDirCommitStore, type CommitStore } from "../store/commit-store.js
 import { admitHostData } from "../store/tagging-gate.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { HostDeclaration } from "../host/declaration.js";
+import type { TaggedDatum } from "../store/tags.js";
 
 export class RequisitionError extends Error {
   constructor(detail: string) {
@@ -43,8 +44,10 @@ export interface Requisitioned {
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
   readonly commits: CommitStore;
-  /** Pre-existing host items admitted as `prior`. */
+  /** Pre-existing host items admitted as `prior` by this requisition. */
   readonly admitted: number;
+  /** Those items, as they entered: each owes the log its `entry` (v0.4.0 §9). */
+  readonly entered: readonly (readonly [string, TaggedDatum])[];
   /** Items the host offered that failed vetting (not admitted; reported, not smuggled). */
   readonly rejected: readonly { readonly id: string; readonly reason: string }[];
   /** Release the durable handles (SQLite + [event] sink). */
@@ -73,10 +76,14 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
   // Scan the host's pre-existing memory; admit each through the tagging-gate as
   // `prior`. No side door: an item that cannot be honestly tagged is rejected.
   let admitted = 0;
+  const entered: [string, TaggedDatum][] = [];
   const rejected: { id: string; reason: string }[] = [];
   const pre = host.store.preexisting;
   if (pre) {
     for (const item of pre.scan()) {
+      // `prior` is entered once (§9): an item the store already holds was admitted
+      // by an earlier start, and has moved on from there. It is not admitted again.
+      if (data.has(item.id)) continue;
       try {
         const datum = admitHostData(
           {
@@ -87,6 +94,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
           now,
         );
         data.put(item.id, datum);
+        entered.push([item.id, datum]);
         admitted += 1;
       } catch (err) {
         rejected.push({ id: item.id, reason: err instanceof Error ? err.message : String(err) });
@@ -100,6 +108,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     events,
     commits,
     admitted,
+    entered,
     rejected,
     close() {
       data.close();

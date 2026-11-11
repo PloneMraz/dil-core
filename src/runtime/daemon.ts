@@ -38,6 +38,7 @@ import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
+import { recordEntry } from "../store/resist-event.js";
 import { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
 import { measureAbsorption } from "./absorption.js";
@@ -236,8 +237,16 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // party reading only [event] knows the law it ran under. Hash-chained like
       // every line, it is tamper-evident and inseparable from the run. A resumed
       // (non-empty) log already carries its genesis manifest — never a second one.
-      if (events.size() === 0) {
+      const fresh = events.size() === 0;
+      if (fresh) {
         events.append(collectManifest((deps.now ?? Date.now)()));
+      }
+      // Host data existing before the loop ran entered through the gate as
+      // `prior`; each owes the log its entry, the datum as it entered (v0.4.0
+      // §9). On a fresh log that is everything `[data]` holds; on a resumed one,
+      // what this start admitted (an item held already entered at an earlier one).
+      for (const [id, datum] of fresh ? data.entries() : (requisitioned?.entered ?? [])) {
+        events.append(recordEntry(id, datum, (deps.now ?? Date.now)()));
       }
 
       // Recovery (before the cycle runs): restore the full accrued state.

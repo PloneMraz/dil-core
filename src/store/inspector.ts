@@ -68,7 +68,9 @@ export function inspectEventLog(log: EventLog): string {
       case "emission":
         return `  #${i}  [emission] ${r.datumId} @T${r.issuingLayer} ${r.register} ${preview(r.action)} (c${r.cycleMark}) ${clock(r.t)}`;
       case "revision":
-        return `  #${i}  [revision] ${r.datumId} @T${r.issuingLayer} (c${r.cycleMark}) ${clock(r.t)}`;
+        return `  #${i}  [revision] ${r.datumId} @T${r.issuingLayer}${r.changes !== undefined ? ` ${r.changes.length} part(s) changed` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
+      case "entry":
+        return `  #${i}  [entry] ${r.datumId} ${displayName(r.datum)} payload=${preview(r.datum.payload)} (c${r.cycleMark ?? "-"}) ${clock(r.t)}`;
       case "read":
         return `  #${i}  [read] ${r.datumId} @T${r.issuingLayer} ${r.purpose}: ${r.read.join(",") || "-"} (c${r.cycleMark}) ${clock(r.t)}`;
       case "read-record":

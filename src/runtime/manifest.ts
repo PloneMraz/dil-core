@@ -17,6 +17,7 @@ import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
   STORE_REPRESENTATION,
+  ENTRY_CONTENT,
   CONTEXT_ANCHOR_DEPTH,
   H_COUNT,
   FIT_MEASURE,
@@ -43,6 +44,7 @@ export function collectManifest(t: number): ManifestRecord {
     tagD_modeBSource: MODE_B_SOURCE,
     tagE_reflection: REFLECTION_MECHANISM,
     tagF_storeRepresentation: STORE_REPRESENTATION,
+    tagF_entryContent: ENTRY_CONTENT,
     tagG_contextAnchorDepth: CONTEXT_ANCHOR_DEPTH,
     tagH_forwardBuilding: { H_COUNT, FIT_MEASURE },
     diversity: { window: DIVERSITY_WINDOW, minSources: MIN_DIVERSITY_SOURCES },

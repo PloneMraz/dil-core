@@ -36,8 +36,12 @@
  *       (§9 "Reading memory").
  *   5 → v0.3.9's `read-record` record: what T5 read of `[event]`, by seq, for
  *       what (§9 "Reading the record").
+ *   6 → v0.4.0: the `entry` record, carrying the datum as it entered, content and
+ *       all; and the `revision` record carrying what changed and a digest of
+ *       the content after (§9 "Tagging-gate", "Revision is not entry"). From
+ *       here on what a datum held at any cycle reads back from the log alone.
  */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /**
  * The first schema version under the self-describing, version-stamped chain — the
@@ -111,6 +115,28 @@ export const STORE_REPRESENTATION =
  * carried by *location*, not by a name prefix; an item's human-readable name is
  * the derived projection of its tags (display-name.ts), not a place tags live.
  */
+
+/**
+ * DECIDE@IMPL tag F — where the content a datum enters with is kept (v0.4.0 §9:
+ * "held in the record, or held once under a content address the record names").
+ */
+export const ENTRY_CONTENT = "inline: the `entry` record carries the datum whole" as const;
+/**
+ * Rationale (declared, not derived): held in the record, the log stays one
+ * artifact — one chain covers what happened and what it happened to, and a
+ * reader needs nothing beside it. The cost is a content written again wherever
+ * it enters again; a content address would hold it once, at the price of a
+ * second thing to keep, verify, back up and encrypt as the log is. Revisit with
+ * measurements if entering contents repeat heavily.
+ */
+
+/**
+ * DECIDE@IMPL — below this many characters, the two texts together, a revised
+ * string is recorded whole (before and after); from it on, as the one place
+ * that changed (content-diff.ts). A bound on bookkeeping, not on what is kept:
+ * either form reads back exactly.
+ */
+export const SPLICE_MIN = 64;
 
 /** DECIDE@IMPL tag F — index keys. */
 export const INDEX_KEYS = ["source_id", "provenance"] as const;
