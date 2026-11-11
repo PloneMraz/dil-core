@@ -83,6 +83,34 @@ export const SUFFICIENT_RECURRENCE = 3;
  * this count it is held with proportionally lower confidence, not asserted.
  */
 
+/**
+ * The channel of the daemon's own (protocol v0.4.0 §9): "An opening is a signal
+ * into the loop. It arrives through a channel of the daemon's own, which does
+ * not pass through the host's senses and does not stop with them." What arrives
+ * on it is admitted through the tagging-gate as any arrival is. Its silence is
+ * never an absence: an opening is not a return that is owed again.
+ */
+export const OWN_CHANNEL = "dil";
+
+/**
+ * The kinds of action the agent addresses to its own keeper, not to the region
+ * (v0.4.0 §9): to open its store to a reader (consent: "the opening is an
+ * emission"), to name a delegate, to take a delegation back, to hold a
+ * recovery. Each is an emission and is recorded as one; it leaves by no outward
+ * channel, and a stopped effector does not withhold it.
+ */
+export const OWN_ACTIONS = ["open-store", "delegate", "withdraw", "hold"] as const;
+
+/** The action itself when it is one addressed to the agent's own keeper, alone or carried as a test; else undefined. */
+export function ownActionOf(action: unknown): { readonly kind: (typeof OWN_ACTIONS)[number] } & Record<string, unknown> | undefined {
+  if (action === null || typeof action !== "object") return undefined;
+  const a = action as { kind?: unknown; action?: unknown };
+  if (a.kind === "test") return ownActionOf(a.action);
+  return typeof a.kind === "string" && (OWN_ACTIONS as readonly string[]).includes(a.kind)
+    ? (action as { readonly kind: (typeof OWN_ACTIONS)[number] } & Record<string, unknown>)
+    : undefined;
+}
+
 /** Records ONE read of `[event]` goes back through, newest first (v0.3.9 §9). */
 export const RECORD_SCAN = 4096;
 /**

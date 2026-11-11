@@ -44,6 +44,7 @@ import {
   recordReadRecord,
 } from "../store/resist-event.js";
 import { CONTEXT_ANCHOR_DEPTH, FIT_FLOOR, FIT_FLOOR_PARAM, H_COUNT } from "../store/decisions.js";
+import { ownActionOf } from "./decisions.js";
 import { EXPLORATION, NEUTRAL, axis, rising, shiftedCount } from "./field.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
@@ -224,6 +225,12 @@ export interface CycleResult {
   readonly response: Emission | null;
   /** True when the response did not reach the region: the effector was stopped. */
   readonly withheld: boolean;
+  /**
+   * What the agent addressed to its own keeper this cycle (v0.4.0 §9): to open
+   * its store to a reader, to name a delegate or take one back, to hold a
+   * recovery. Each was recorded as the emission it is; the daemon carries it out.
+   */
+  readonly own: readonly ({ readonly kind: string } & Record<string, unknown>)[];
   /** Collisions recorded as scars in [event] this cycle. */
   readonly scars: number;
   readonly absences: number;
@@ -390,9 +397,10 @@ export function createCycle(deps: CycleDeps): Cycle {
    * (issuing layer T8). Returns the action so a caller can also feed it forward.
    */
   function emit(issuingLayer: LayerIndex, action: unknown, withheld = false): unknown {
-    // An emission to the agent's own store leaves nothing; any other is for the
-    // region, and leaves by the channel the host declared for it.
-    const via = isStoreQuery(action) ? undefined : deps.regionChannel;
+    // An emission to the agent's own store, or to its own keeper (to open the
+    // store, to name a delegate), leaves nothing; any other is for the region,
+    // and leaves by the channel the host declared for it.
+    const via = isStoreQuery(action) || ownActionOf(action) !== undefined ? undefined : deps.regionChannel;
     events.append(recordEmission(datumId(), cycle, issuingLayer, action, now(), withheld, via));
     return action;
   }
@@ -734,7 +742,8 @@ export function createCycle(deps: CycleDeps): Cycle {
       // capability is afforded, not fabricated; the buffer is then empty.
       // A lateral emission to the agent's own store (a query, §6.4) never leaves
       // it; any other is for the region, and with the effector stopped is withheld.
-      const heldBack = (action: unknown): boolean => effectorStopped && !isStoreQuery(action);
+      const heldBack = (action: unknown): boolean =>
+        effectorStopped && !isStoreQuery(action) && ownActionOf(action) === undefined;
       for (const e of pass.emissions) emit(e.issuingLayer, e.action, heldBack(e.action));
 
       // ── What T5 read of `[data]` (v0.3.7 §9, "Reading memory") ──
@@ -1161,7 +1170,8 @@ export function createCycle(deps: CycleDeps): Cycle {
         absences: pass.t7.absences.length,
         collisionSources: [...collisionSources],
         withheld: response !== null && effectorStopped,
-        tests: effectorStopped ? [] : (pass.t5.tests ?? []),
+        tests: effectorStopped ? [] : (pass.t5.tests ?? []).filter((a) => ownActionOf(a) === undefined),
+        own: pass.emissions.map((e) => ownActionOf(e.action)).filter((a) => a !== undefined),
       };
     },
   };

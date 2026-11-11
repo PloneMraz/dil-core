@@ -37,6 +37,7 @@ import type {
   ReadRecordActivity,
   EntryActivity,
   ManifestRecord,
+  OpeningRecord,
 } from "../store/resist-event.js";
 import type { TaggedDatum } from "../store/tags.js";
 import { rebuildData } from "../store/rebuild.js";
@@ -241,6 +242,20 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (!Number.isInteger(rec.place) || rec.place < 0) return `a ${rec.kind} record names no place in the chain`;
     return null;
   }
+  // An opening or a delegation (v0.4.0 §9): who, what they may do, from when to when.
+  if (rec.kind === "opening") {
+    if (typeof rec.reader !== "string" || rec.reader.length === 0) return "an opening names no reader";
+    if (!["consent", "delegation", "guardianship"].includes(rec.way)) return "an opening came by none of the three ways";
+    if (rec.may !== "read" && rec.may !== "alter") return "an opening does not say what it allows";
+    if (typeof rec.from !== "number" || typeof rec.until !== "number" || !(rec.until > rec.from)) return "an opening has no term: it does not begin and end";
+    if (typeof rec.key !== "string" || !/^[0-9a-f]{64}$/.test(rec.key)) return "an opening carries no digest of its read key";
+    return null;
+  }
+  if (rec.kind === "delegation") {
+    if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return "a delegation does not name whom, by a key";
+    if (!Array.isArray(rec.may)) return "a delegation does not say what it allows";
+    return null;
+  }
   // A part stopped or started (v0.4.0 §6.5).
   if (rec.kind === "part") {
     if (!["sensing", "mind", "effector"].includes(rec.part) || typeof rec.running !== "boolean") return "a part record names no part, or not whether it runs";
@@ -355,7 +370,9 @@ export function checkConformance(
    */
   const cycleBegins = new Map<number, number>();
   records.forEach((r, seq) => {
-    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery" || r.kind === "gap" || r.kind === "part") return;
+    // A record of the log itself — its manifest, a commit, a recovery, a gap, a
+    // part, an opening, a delegation — belongs to no cycle's datum.
+    if (r.kind !== "scar" && r.kind !== "activity") return;
     // Host data admitted before any cycle: its entry belongs to none.
     if (r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === null) return;
     const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : (r.cycleMark as number);
@@ -851,6 +868,24 @@ export function checkConformance(
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, and everything sent a model outside the host, names an outward channel the host had declared (§9, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
         : [];
+    // v0.4.0 §9, "The store is closed": each opening is for a term, and "at most
+    // one read key is valid at any time; issuing another ends the one before it,
+    // and the ending is recorded". Read from the opening records, each right on
+    // its own (to read, to alter): where one begins before the one before it has
+    // ended, it names that one as ended.
+    const openings = records.filter((r): r is OpeningRecord => r.kind === "opening");
+    let twoKeys: OpeningRecord | undefined;
+    for (const may of ["read", "alter"] as const) {
+      let before: OpeningRecord | undefined;
+      for (const o of openings.filter((x) => x.may === may)) {
+        if (twoKeys === undefined && before !== undefined && o.from < before.until && o.ends !== before.key) twoKeys = o;
+        before = o;
+      }
+    }
+    const openingClaims: ClaimCheck[] =
+      openings.length > 0
+        ? [claim("each opening of the store is for a term, and at most one key was valid at a time — a later one names the one it ended (§9, v0.4.0)", "trace", twoKeys ? "fail" : "pass")]
+        : [];
     const contentClaims: ClaimCheck[] = carriesContent
       ? [
           claim("every datum entered with its content in the record — an `entry` before anything else is said of it (§9, v0.4.0)", "trace", contentless ? "fail" : "pass"),
@@ -871,6 +906,7 @@ export function checkConformance(
       claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region as a scar (§9, v0.3.5)", "trace", unheld ? "fail" : "pass"),
       ...contentClaims,
       ...outwardClaims,
+      ...openingClaims,
     ];
     push(
       "6",
@@ -900,6 +936,8 @@ export function checkConformance(
                 ? `the revision of ${bareRevision.datumId} at cycle ${bareRevision.cycleMark} is bare: it records neither what changed nor a digest (§9, v0.4.0)`
               : unreadable
                 ? `${unreadable} (§9, v0.4.0)`
+              : twoKeys
+                ? `the opening to ${twoKeys.reader} began while another key to ${twoKeys.may} was still valid, and does not name it as ended (§9, v0.4.0)`
               : undeclared
                 ? `at cycle ${undeclared.cycle} something left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
               : unheld

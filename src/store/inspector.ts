@@ -58,6 +58,12 @@ export function inspectEventLog(log: EventLog): string {
     if (r.kind === "commit" || r.kind === "recovery") {
       return `  #${i}  [${r.kind}] restore point ${r.restorePoint.slice(0, 12)}… at place ${r.place} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "opening") {
+      return `  #${i}  [opening] to ${r.reader}, to ${r.may}, by ${r.way}, from ${clock(r.from)} until ${clock(r.until)}${r.ends !== undefined ? " (ending the one before)" : ""} ${clock(r.t)}`;
+    }
+    if (r.kind === "delegation") {
+      return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "to"} ${r.name}: ${r.may.join(", ") || "-"} (c${r.cycle}) ${clock(r.t)}`;
+    }
     if (r.kind === "part") {
       return `  #${i}  [part] ${r.part} ${r.running ? "runs" : "stopped"} from cycle ${r.cycle} ${clock(r.t)}`;
     }

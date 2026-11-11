@@ -26,7 +26,21 @@ export {
   type SourceAbsorption,
 } from "./absorption.js";
 
-export { createDaemon, type Daemon, type DaemonDeps } from "./daemon.js";
+export { createDaemon, type Daemon, type DaemonDeps, type Opening, type Part, type StoreReading } from "./daemon.js";
+
+// v0.4.0 §9: who may open the store, and how they show it.
+export {
+  askIsSignedBy,
+  keyDigest,
+  newIdentity,
+  newReadKey,
+  signAsk,
+  type Identity,
+  type May,
+  type OpeningAsk,
+  type SignedAsk,
+  type Way,
+} from "./rights.js";
 
 export { collectManifest } from "./manifest.js";
 

@@ -219,6 +219,12 @@ export interface RevisionActivity {
   readonly changes?: readonly ContentChange[];
   /** The digest of the datum's content after the revision (v0.4.0). */
   readonly digest?: string;
+  /**
+   * Who altered it, when it was not the agent (v0.4.0 §9, "Rights over the
+   * store": "an alteration of `[data]` by anyone other than the agent MUST be
+   * recorded in the `[event]` log as a revision is, naming who altered it").
+   */
+  readonly by?: string;
 }
 
 /**
@@ -469,6 +475,8 @@ export interface ManifestRecord {
   readonly outward?: readonly OutwardDeclared[];
   /** The channels that return, as the host declared them at this start (v0.4.0 §6.5). */
   readonly channels?: readonly ChannelDeclared[];
+  /** Who stands as guardian at this start; absent when no one does (v0.4.0 §9). */
+  readonly guardian?: GuardianDeclared;
 }
 
 /** A returning channel as the host declared it: its name, and whether it returns of itself. */
@@ -536,6 +544,52 @@ export interface PartRecord {
 }
 
 /**
+ * An opening (v0.4.0 §9, "The store is closed; it is opened by consent"): the
+ * right — "a record in the `[event]` log naming the reader and the term". By
+ * which of the three ways it came, what it allows (to read the whole store, or
+ * to alter `[data]`: granted apart), and from when to when. It carries the
+ * digest of the read key issued with it, never the key. `ends` names the key it
+ * ended, when one was still valid: at most one is, at any time.
+ */
+export interface OpeningRecord {
+  readonly kind: "opening";
+  readonly may: "read" | "alter";
+  readonly reader: string;
+  readonly way: "consent" | "delegation" | "guardianship";
+  readonly from: number;
+  readonly until: number;
+  /** The digest of the read key issued for this opening. */
+  readonly key: string;
+  /** The digest of the key this opening ended, when it ended one. */
+  readonly ends?: string;
+  readonly t: number;
+}
+
+/**
+ * A delegation (v0.4.0 §9): "While it can decide, the agent names who may open
+ * the store and under what conditions. The delegation MUST be recorded in the
+ * `[event]` log." Who, by the public half of their identity; what they may do;
+ * until when, if it ends. `withdrawn` on a later record takes it back.
+ */
+export interface DelegationRecord {
+  readonly kind: "delegation";
+  readonly name: string;
+  readonly publicKey: string;
+  readonly may: readonly string[];
+  readonly until?: number;
+  readonly withdrawn?: true;
+  /** The cycle in which the agent made it. */
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/** Who stands as guardian, as the host declared it: a name, and the public half of an identity. */
+export interface GuardianDeclared {
+  readonly name: string;
+  readonly publicKey: string;
+}
+
+/**
  * A gap (v0.4.0 §9, "The gap"): the daemon started on a log that already held
  * records. Between the last record before the stop and this start the loop did
  * not run — and "whoever held both the disk and the key could read the store
@@ -552,6 +606,8 @@ export interface GapRecord {
   readonly outward?: readonly OutwardDeclared[];
   /** The channels that return, as the host declares them at this start. */
   readonly channels?: readonly ChannelDeclared[];
+  /** Who stands as guardian from this start; absent when no one does. */
+  readonly guardian?: GuardianDeclared;
 }
 
 /**
@@ -559,12 +615,22 @@ export interface GapRecord {
  * one-time manifest (the constitution the run operates under), and the records
  * of commits, recoveries and gaps.
  */
-export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord | GapRecord | PartRecord;
+export type LogRecord =
+  | EventRecord
+  | ActivityRecord
+  | ManifestRecord
+  | CommitRecord
+  | RecoveryRecord
+  | GapRecord
+  | PartRecord
+  | OpeningRecord
+  | DelegationRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
   if (r.kind === "scar") return r.event.t;
   if (r.kind === "gap") return r.startedAt;
+  if (r.kind === "opening" || r.kind === "delegation") return r.t;
   if (r.kind === "activity" && r.activityKind === "cycle-seal") return r.activity.closedAt ?? r.activity.t;
   return r.t;
 }
@@ -599,12 +665,33 @@ export function recordRevision(
   t: number,
   before: { readonly payload: unknown; readonly open: OpenTags },
   after: { readonly payload: unknown; readonly open: OpenTags },
+  by?: string,
 ): RevisionActivity {
   const held = contentOf(after);
   return {
     kind: "activity", activityKind: "revision", datumId, cycleMark, issuingLayer, t,
     changes: diffContent(contentOf(before), held),
     digest: contentDigest(held),
+    ...(by !== undefined ? { by } : {}),
+  };
+}
+
+/** Build an `opening` line: the right, with the digest of the read key issued with it. */
+export function recordOpening(o: Omit<OpeningRecord, "kind">): OpeningRecord {
+  return {
+    kind: "opening", may: o.may, reader: o.reader, way: o.way, from: o.from, until: o.until, key: o.key,
+    ...(o.ends !== undefined ? { ends: o.ends } : {}),
+    t: o.t,
+  };
+}
+
+/** Build a `delegation` line: whom the agent named, to do what, until when — or that it took it back. */
+export function recordDelegation(d: Omit<DelegationRecord, "kind">): DelegationRecord {
+  return {
+    kind: "delegation", name: d.name, publicKey: d.publicKey, may: [...d.may],
+    ...(d.until !== undefined ? { until: d.until } : {}),
+    ...(d.withdrawn ? { withdrawn: true as const } : {}),
+    cycle: d.cycle, t: d.t,
   };
 }
 
@@ -727,11 +814,13 @@ export function recordManifest(
   t: number,
   outward?: readonly OutwardDeclared[],
   channels?: readonly ChannelDeclared[],
+  guardian?: GuardianDeclared,
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
     ...(outward !== undefined ? { outward } : {}),
     ...(channels !== undefined ? { channels } : {}),
+    ...(guardian !== undefined ? { guardian } : {}),
   };
 }
 
@@ -770,8 +859,14 @@ export function recordGap(
   startedAt: number,
   outward?: readonly OutwardDeclared[],
   channels?: readonly ChannelDeclared[],
+  guardian?: GuardianDeclared,
 ): GapRecord {
-  return { kind: "gap", lastAt, startedAt, ...(outward !== undefined ? { outward } : {}), ...(channels !== undefined ? { channels } : {}) };
+  return {
+    kind: "gap", lastAt, startedAt,
+    ...(outward !== undefined ? { outward } : {}),
+    ...(channels !== undefined ? { channels } : {}),
+    ...(guardian !== undefined ? { guardian } : {}),
+  };
 }
 
 /** Build a `recovery` line: the system was returned to this restore point. */

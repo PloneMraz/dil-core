@@ -193,6 +193,15 @@ export interface HostDeclaration {
    * host that can emit declares the channel to the region its emissions take.
    */
   readonly outward: readonly OutwardChannel[];
+  /**
+   * The guardian (protocol v0.4.0 §9): "A position, not a party every agent has:
+   * whoever is responsible for providing the resources the agent runs on. The
+   * privilege to open the store belongs to the position; where no one stands in
+   * it, there is none." Named by the public half of an identity (`newIdentity`):
+   * an ask to open the store as the guardian is signed with the private half.
+   * Absent: no one stands in the position.
+   */
+  readonly guardian?: { readonly name: string; readonly publicKey: string };
 
   /**
    * P(c) — no self-wipe. The host must lack the defect of wiping its own state

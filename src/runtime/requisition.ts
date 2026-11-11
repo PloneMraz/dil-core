@@ -19,6 +19,7 @@
  * storage format — it requisitions raw physical memory and rules it.
  */
 
+import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { claimSubstrate, openStoreCipher, type StoreLayout } from "../store/substrate.js";
@@ -53,6 +54,15 @@ export interface Requisitioned {
   readonly entered: readonly (readonly [string, TaggedDatum])[];
   /** Items the host offered that failed vetting (not admitted; reported, not smuggled). */
   readonly rejected: readonly { readonly id: string; readonly reason: string }[];
+  /**
+   * What the daemon keeps of the log's delegation records, so that a start need
+   * not read the whole log to know whom the agent named: the table as it stood
+   * when the log held `upTo` records. A cache of the log, never a source: it is
+   * sealed under the store's key, and what the log says after `upTo` is read on
+   * top of it. Null when there is none, or it does not open.
+   */
+  readRights(): { readonly upTo: number; readonly delegates: readonly (readonly [string, unknown])[] } | null;
+  writeRights(rights: { readonly upTo: number; readonly delegates: readonly (readonly [string, unknown])[] }): void;
   /** Release the durable handles (SQLite + [event] sink). */
   close(): void;
 }
@@ -83,6 +93,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
   const events = createDurableEventLog(layout.eventLog, { cipher });
   const commits = createDirCommitStore(layout.commits, cipher);
+  const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");
 
   // Scan the host's pre-existing memory; admit each through the tagging-gate as
   // `prior`. No side door: an item that cannot be honestly tagged is rejected.
@@ -122,6 +133,16 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     admitted,
     entered,
     rejected,
+    readRights() {
+      try {
+        return JSON.parse(cipher.openObject("rights", fs.readFileSync(rightsFile, "utf8"))) as ReturnType<Requisitioned["readRights"]>;
+      } catch {
+        return null; // none yet, or not this store's: the log is read instead
+      }
+    },
+    writeRights(rights) {
+      fs.writeFileSync(rightsFile, cipher.sealObject("rights", JSON.stringify(rights)));
+    },
     close() {
       data.close();
       events.close();

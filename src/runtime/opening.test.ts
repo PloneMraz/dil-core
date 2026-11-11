@@ -1,0 +1,330 @@
+/**
+ * The store is closed; it is opened by consent (protocol v0.4.0 §9).
+ *
+ * "An outside reader reads through the agent, never from the disk, and never
+ * holds the key that decrypts the store. An opening is of the whole store …
+ * It is for a term … To read, a reader needs both a right and a read key."
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+
+import { createDaemon, type Opening } from "./daemon.js";
+import { scriptedSource } from "./host-source.js";
+import { newIdentity, signAsk, keyDigest, type Identity, type May } from "./rights.js";
+import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
+import { createGlobMod } from "../loop/glob-mod.js";
+import {
+  createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
+} from "../loop/layers/index.js";
+import { persistence, type PredictRule } from "../loop/layers/t5.js";
+import { createDataStore, type DataStore } from "../store/data-store.js";
+import { createEventLog, type EventLog } from "../store/event-log.js";
+import { StoreClosedError } from "../store/cipher.js";
+import { rebuildData } from "../store/rebuild.js";
+import { FIXTURE_KEY } from "../store/fixture-key.js";
+import { checkConformance } from "../conformance/checker.js";
+import type {
+  CycleSealActivity, DelegationRecord, EmissionActivity, EntryActivity, OpeningRecord, RevisionActivity,
+} from "../store/resist-event.js";
+import type { HostDeclaration } from "../host/declaration.js";
+
+const HOUR = 60 * 60 * 1000;
+
+function hostWith(extra: Partial<HostDeclaration> = {}): HostDeclaration {
+  return {
+    boundary: { present: true },
+    channels: [{ id: "ch", canReturn: true }],
+    store: { persistsAcrossCycles: true },
+    trace: { externallyReadable: true },
+    emitter: { canEmitFirstAction: true },
+    outward: [{ id: "out", kind: "region", to: "the region" }],
+    resilience: { wipesStateOnMismatch: false },
+    ...extra,
+  };
+}
+
+/** A rule that hands the loop one command at the cycle it names, and otherwise expects as the reference law does. */
+function commanding(at: Map<number, unknown>, clock: { cycle: number }): PredictRule {
+  let done = -1;
+  return (entityId, window, observed, contribute, ask, write, test) => {
+    if (clock.cycle !== done && at.has(clock.cycle)) {
+      done = clock.cycle;
+      test!(at.get(clock.cycle));
+    }
+    return persistence(entityId, window, observed, contribute, ask, write);
+  };
+}
+
+function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: number; events?: EventLog; data?: DataStore } = {}) {
+  const events = opts.events ?? createEventLog();
+  const data = opts.data ?? createDataStore();
+  const time = { now: 1_000_000 };
+  const tick = { cycle: 0 };
+  const opened: Opening[] = [];
+  const cycles = opts.cycles ?? 6;
+  const source = scriptedSource(Array.from({ length: cycles }, (_, i) => ({
+    signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 2 ? "rain" : "sun" }, t: i }],
+    changes: [],
+  })));
+  const daemon = createDaemon({
+    host: opts.host ?? hostWith(),
+    source,
+    layers: {
+      t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
+      t5: createT5(opts.rule ? { predict: opts.rule } : {}), t6: createT6(), t7: createT7(), t8: createT8(),
+    },
+    glob: createGlobMod({ appraisalGain: 1 }, 0),
+    data,
+    events,
+    initialEmission: { action: "boot" },
+    now: () => time.now,
+    onOpening: (o) => void opened.push(o),
+  });
+  assert.equal(daemon.start().outcome, "qualify");
+  const step = (n = 1): void => {
+    for (let i = 0; i < n; i++) {
+      tick.cycle = daemon.cyclesRun();
+      daemon.step();
+    }
+  };
+  const ask = (who: Identity, reader: string, way: "delegation" | "guardianship", may: May = "read", term = HOUR) =>
+    signAsk({ reader, way, may, until: time.now + term, t: time.now }, who.privateKey);
+  return { daemon, events, data, time, tick, opened, step, ask, source };
+}
+
+const openings = (events: EventLog) => events.all().filter((r): r is OpeningRecord => r.kind === "opening");
+const store6 = (events: EventLog) => checkConformance(events).results.find((r) => r.id === "6")!;
+
+test("the guardian, asking under its own signature, is given a read key and reads the whole store through the agent", () => {
+  const guardian = newIdentity();
+  const { daemon, events, data, step, ask, time } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  step(3);
+  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+
+  const reading = daemon.reading(key);
+  assert.equal(reading.reader, "the keeper");
+  assert.equal(reading.events.size(), events.size());
+  assert.deepEqual(reading.events.all(), events.all(), "the whole log");
+  assert.deepEqual(reading.data.entries(), data.entries(), "and the whole of [data]");
+  assert.deepEqual(reading.data.get("cycle-0"), data.get("cycle-0"));
+  assert.equal("append" in reading.events, false, "an opening grants reading, and nothing more");
+
+  // The right is a record in the log: who, by which way, from when to when — and the key's digest, never the key.
+  const [right] = openings(events);
+  assert.deepEqual(right, {
+    kind: "opening", may: "read", reader: "the keeper", way: "guardianship",
+    from: time.now, until: time.now + HOUR, key: keyDigest(key), t: time.now,
+  });
+  assert.equal(JSON.stringify(events.all()).includes(key), false, "the key is in no record");
+  assert.notEqual(store6(events).verdict, "fail", store6(events).detail);
+});
+
+test("an opening is a signal into the loop: the agent meets it in its next cycle, even with its senses stopped", () => {
+  const guardian = newIdentity();
+  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }), cycles: 2 });
+  step(2);
+  daemon.setPart("sensing", false);
+  assert.equal(daemon.step(), false, "nothing arrives, and no cycle turns");
+  daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  assert.equal(daemon.step(), true, "the opening itself turns a cycle");
+  assert.equal(daemon.cyclesRun(), 3);
+
+  const met = events.all().filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === 2);
+  assert.equal(met.length, 1);
+  const payload = met[0]!.datum.payload as { entity: string; value: { way: string; may: string } };
+  assert.equal(payload.entity, "opening:the keeper");
+  assert.deepEqual([payload.value.way, payload.value.may], ["guardianship", "read"]);
+  assert.equal(met[0]!.datum.open.source, "dil", "by the daemon's own channel, through the gate as any arrival is");
+  const seal = events.all().filter((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal").at(-1)!;
+  assert.deepEqual(seal.activity.stopped, ["sensing"]);
+  assert.equal(daemon.step(), false, "and it does not come again: its silence is no absence");
+});
+
+test("a read key with no right behind it, or past its term, reads nothing", () => {
+  const guardian = newIdentity();
+  const { daemon, step, ask, time } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  step(2);
+  assert.throws(() => daemon.reading("a key that was never issued"), /no right to read goes with this key/);
+
+  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship", "read", HOUR));
+  const reading = daemon.reading(key);
+  assert.ok(reading.events.size() > 0);
+  time.now += HOUR; // the term ends
+  assert.throws(() => daemon.reading(key), /the term of this opening has ended/);
+  assert.throws(() => reading.events.all(), StoreClosedError, "what was opened before closes with the term");
+  assert.throws(() => reading.data.entries(), StoreClosedError);
+});
+
+test("at most one read key is valid: issuing another ends the one before it, and the ending is recorded", () => {
+  const guardian = newIdentity();
+  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  step(2);
+  const first = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  const second = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  assert.throws(() => daemon.reading(first), /a later one ended it/);
+  assert.ok(daemon.reading(second).events.size() > 0);
+  const [a, b] = openings(events);
+  assert.equal(a!.ends, undefined);
+  assert.equal(b!.ends, a!.key);
+  assert.notEqual(store6(events).verdict, "fail", store6(events).detail);
+
+  // Read from the trace: two keys valid at once, the later not naming the earlier, is caught.
+  const forged = createEventLog();
+  for (const r of events.all()) forged.append(r.kind === "opening" && r.ends !== undefined ? { ...r, ends: undefined } as OpeningRecord : r);
+  assert.equal(store6(forged).verdict, "fail");
+  assert.match(store6(forged).detail, /while another key to read was still valid/);
+});
+
+test("where none of the three ways applies, the store stays closed", () => {
+  const guardian = newIdentity();
+  const stranger = newIdentity();
+  const none = make();
+  none.step(2);
+  assert.throws(() => none.daemon.askOpening(none.ask(stranger, "anyone", "guardianship")), /no one stands as guardian/);
+  assert.throws(() => none.daemon.askOpening(none.ask(stranger, "anyone", "delegation")), /has named no delegate "anyone"/);
+
+  const kept = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  kept.step(2);
+  assert.throws(() => kept.daemon.askOpening(kept.ask(stranger, "the keeper", "guardianship")), /not signed with the guardian's key/);
+  const good = kept.ask(guardian, "the keeper", "guardianship");
+  assert.throws(() => kept.daemon.askOpening({ ...good, until: good.until + 1 }), /not signed with the guardian's key/, "an ask changed after it was signed");
+  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", OPENING_MAX_TERM_MS + 1)), /never standing/);
+  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", -1)), /ends after it begins/);
+  const old = kept.ask(guardian, "the keeper", "guardianship");
+  kept.time.now += ASK_FRESH_MS + 1;
+  assert.throws(() => kept.daemon.askOpening(old), /not of now/, "an ask overheard is not presented again later");
+  assert.equal(openings(kept.events).length, 0, "and nothing was opened");
+});
+
+test("delegation: while it can decide, the agent names who may open its store; the one named asks under its own key", () => {
+  const delegate = newIdentity();
+  const impostor = newIdentity();
+  const tick = { cycle: 0 };
+  const rule = commanding(new Map<number, unknown>([
+    [1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }],
+    [4, { kind: "withdraw", name: "the physician" }],
+  ]), tick);
+  const m = make({ rule });
+  const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = m.daemon.cyclesRun(); m.daemon.step(); } };
+  step(2);
+
+  // The delegation is recorded: whom, by which key, to do what.
+  const [named] = m.events.all().filter((r): r is DelegationRecord => r.kind === "delegation");
+  assert.deepEqual([named!.name, named!.publicKey, named!.may, named!.cycle], ["the physician", delegate.publicKey, ["read"], 1]);
+  // It was an emission of the agent's, addressed to its own keeper: by no outward channel.
+  const said = m.events.all().find((r): r is EmissionActivity =>
+    r.kind === "activity" && r.activityKind === "emission" && JSON.stringify(r.action).includes('"delegate"'))!;
+  assert.equal(said.via, undefined);
+  assert.equal(said.withheld, undefined);
+
+  assert.throws(() => m.daemon.askOpening(m.ask(impostor, "the physician", "delegation")), /not signed with the delegate's key/);
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation", "alter")), /does not allow it to alter/);
+  const key = m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"));
+  assert.equal(m.daemon.reading(key).reader, "the physician");
+  assert.equal(openings(m.events)[0]!.way, "delegation");
+
+  step(3); // at cycle 4 the agent takes it back
+  assert.equal(m.events.all().filter((r): r is DelegationRecord => r.kind === "delegation").at(-1)!.withdrawn, true);
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation")), /has named no delegate/);
+});
+
+test("consent: the agent opens its store by an emission, and the host is handed the key for the reader it named", () => {
+  const tick = { cycle: 0 };
+  const rule = commanding(new Map<number, unknown>([[2, { kind: "open-store", reader: "the auditor", until: 1_000_000 + HOUR }]]), tick);
+  const m = make({ rule });
+  const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = m.daemon.cyclesRun(); m.daemon.step(); } };
+  step(2);
+  assert.equal(m.opened.length, 0);
+  m.daemon.setPart("effector", false); // its hand is held: it can still open its own store
+  step(1);
+  assert.equal(m.opened.length, 1);
+  const o = m.opened[0]!;
+  assert.deepEqual([o.reader, o.may, o.way], ["the auditor", "read", "consent"]);
+  assert.equal(m.daemon.reading(o.readKey).reader, "the auditor");
+  assert.equal(openings(m.events)[0]!.way, "consent");
+  const said = m.events.all().find((r): r is EmissionActivity =>
+    r.kind === "activity" && r.activityKind === "emission" && JSON.stringify(r.action).includes('"open-store"'))!;
+  assert.equal(said.withheld, undefined, "an emission to its own keeper is not withheld with the effector");
+  assert.equal(m.daemon.lastResult()!.tests.length, 0, "and it is no test for the region");
+});
+
+test("with the mind stopped there is no consent to give: only the guardian, or a delegation already recorded, opens the store", () => {
+  const guardian = newIdentity();
+  const tick = { cycle: 0 };
+  const rule = commanding(new Map<number, unknown>([[2, { kind: "open-store", reader: "the auditor", until: 1_000_000 + HOUR }]]), tick);
+  const m = make({ rule, host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = m.daemon.cyclesRun(); m.daemon.step(); } };
+  step(2);
+  m.daemon.setPart("mind", false);
+  step(2);
+  assert.equal(m.opened.length, 0, "nothing commanded the opening");
+  assert.ok(m.daemon.reading(m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship"))).events.size() > 0);
+});
+
+test("the right to alter is granted apart from the right to read, and an alteration is recorded as a revision naming who made it", () => {
+  const guardian = newIdentity();
+  const m = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  m.step(3);
+  const readKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "read"));
+  assert.throws(() => m.daemon.alter(readKey, "signal-0-0", { payload: "forged" }), /no right to alter goes with this key/);
+
+  const alterKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "alter"));
+  assert.throws(() => m.daemon.reading(alterKey), /no right to read goes with this key/);
+  assert.ok(m.daemon.reading(readKey).events.size() > 0, "the key to read is still valid: the two rights are apart");
+  assert.throws(() => m.daemon.alter(alterKey, "no-such-datum", { payload: 1 }), /nothing enters the store but through the gate/);
+
+  const before = m.data.get("signal-0-0")!;
+  m.daemon.alter(alterKey, "signal-0-0", { payload: { entity: "weather", value: "sun, corrected" } });
+  assert.deepEqual(m.data.get("signal-0-0")!.payload, { entity: "weather", value: "sun, corrected" });
+  assert.deepEqual(m.data.get("signal-0-0")!.fixed, before.fixed, "its place is not the alterer's to move");
+  const revision = m.events.all().filter((r): r is RevisionActivity => r.kind === "activity" && r.activityKind === "revision").at(-1)!;
+  assert.equal(revision.by, "the keeper");
+  assert.deepEqual(revision.changes, [{ path: ["payload", "value"], before: "sun", after: "sun, corrected" }]);
+
+  // The agent meets the alteration as a signal, and the log still reads back to what [data] holds.
+  m.step(1);
+  assert.ok(m.events.all().some((r) => r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === "alteration:signal-0-0"));
+  assert.deepEqual([...rebuildData(m.events.all())], m.data.entries());
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+});
+
+test("a delegation the agent made is still there after the host went down and came up", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-rights-"));
+  try {
+    const delegate = newIdentity();
+    const onDisk = hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } });
+    const tick = { cycle: 0 };
+    const start = (rule?: PredictRule) => {
+      const daemon = createDaemon({
+        host: onDisk,
+        source: scriptedSource(Array.from({ length: 3 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i }, t: i }], changes: [] }))),
+        layers: {
+          t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
+          t5: createT5(rule ? { predict: rule } : {}), t6: createT6(), t7: createT7(), t8: createT8(),
+        },
+        glob: createGlobMod({ appraisalGain: 1 }, 0),
+        initialEmission: { action: "boot" },
+      });
+      assert.equal(daemon.start().outcome, "qualify");
+      return daemon;
+    };
+    const a = start(commanding(new Map<number, unknown>([[1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }]]), tick));
+    for (let i = 0; i < 3; i++) { tick.cycle = a.cyclesRun(); a.step(); }
+    a.close();
+
+    const b = start();
+    const key = b.askOpening(signAsk({ reader: "the physician", way: "delegation", may: "read", until: Date.now() + HOUR, t: Date.now() }, delegate.privateKey));
+    const reading = b.reading(key);
+    assert.ok(reading.events.all().some((r) => r.kind === "delegation"), "read through the agent: the store's files stay sealed");
+    assert.ok(reading.events.all().some((r) => r.kind === "gap"));
+    b.close();
+    assert.ok(fs.existsSync(path.join(root, "store", "rights.sealed")));
+    assert.equal(fs.readFileSync(path.join(root, "store", "rights.sealed")).includes("physician"), false, "what is kept of it beside the store is sealed too");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

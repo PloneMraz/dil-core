@@ -35,6 +35,7 @@
  * attended, so nothing needs accounting for.
  */
 
+import { OWN_CHANNEL } from "../decisions.js";
 import type { LayerSpec, Snapshottable } from "../layer.js";
 import type { InfoUnit, ModField } from "../types.js";
 import { ALERTNESS, axis, castVotes, rising, share } from "../field.js";
@@ -210,6 +211,9 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         // its not-returning is not a mismatch. The return itself, if it comes,
         // is registered as it always was.
         if (tick - st.lastSeen > span) continue;
+        // What came on the daemon's own channel — an opening of the store — is
+        // not a return owed again: its not coming is no absence.
+        if (channelOf(st.predicted) === OWN_CHANNEL) continue;
         // Its channel answers the agent's emissions, and none went out: it owes nothing.
         if (input.noReturnOwed && !input.ofItself!.has(channelOf(st.predicted))) continue;
         attended += 1;

@@ -12,7 +12,7 @@
  * governs behavior is captured verbatim from its declaration.
  */
 
-import { recordManifest, type ChannelDeclared, type ManifestRecord, type OutwardDeclared } from "../store/resist-event.js";
+import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared } from "../store/resist-event.js";
 import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
@@ -33,11 +33,18 @@ import {
   APPRAISAL_ANCHOR_KIND,
   APPRAISAL_ANCHOR_ID,
 } from "../loop/decisions.js";
-import { MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES } from "./decisions.js";
+import {
+  MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES, OPENING_MAX_TERM_MS, ASK_FRESH_MS,
+} from "./decisions.js";
 import { CONFORMANCE_DIVERSITY_WINDOW, CONFORMANCE_MIN_DISTINCT_SOURCES } from "../conformance/decisions.js";
 
 /** Build the genesis manifest from the declared DECIDE@IMPL choices, stamped at `t`. */
-export function collectManifest(t: number, outward?: readonly OutwardDeclared[], channels?: readonly ChannelDeclared[]): ManifestRecord {
+export function collectManifest(
+  t: number,
+  outward?: readonly OutwardDeclared[],
+  channels?: readonly ChannelDeclared[],
+  guardian?: GuardianDeclared,
+): ManifestRecord {
   return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
     tagB_thresholds: { MATCHING_WINDOW, STABILITY_THRESHOLD, BASELINE_WINDOW, SUFFICIENT_RECURRENCE, RECORD_SCAN },
@@ -52,5 +59,6 @@ export function collectManifest(t: number, outward?: readonly OutwardDeclared[],
     diversity: { window: DIVERSITY_WINDOW, minSources: MIN_DIVERSITY_SOURCES },
     conformanceDiversity: { window: CONFORMANCE_DIVERSITY_WINDOW, minSources: CONFORMANCE_MIN_DISTINCT_SOURCES },
     commit: { COMMIT_EVERY },
-  }, t, outward, channels);
+    opening: { OPENING_MAX_TERM_MS, ASK_FRESH_MS },
+  }, t, outward, channels, guardian);
 }

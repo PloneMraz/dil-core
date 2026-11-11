@@ -47,3 +47,23 @@ export const MIN_DIVERSITY_SOURCES = 2;
  * depletion (Mode-A collapse risk). The cure — admission control, source-diversity
  * enforcement — lives outside the loop; the protocol carries only the signal.
  */
+
+/**
+ * DECIDE@IMPL — the longest term an opening of the store may have (protocol
+ * v0.4.0 §9: "It is for a term: it begins and it ends. Reading from outside is
+ * occasional, for an incident or a periodic check, never standing").
+ */
+export const OPENING_MAX_TERM_MS = 24 * 60 * 60 * 1000;
+/**
+ * Rationale (tunable, NOT derived): a day covers an incident or a check, and is
+ * short enough that a read key passed on or copied is soon worth nothing. Who
+ * needs longer asks again, and each asking is a record.
+ */
+
+/** DECIDE@IMPL — how old, or how far ahead, a signed ask may be and still be taken. */
+export const ASK_FRESH_MS = 5 * 60 * 1000;
+/**
+ * Rationale (tunable, NOT derived): an ask is signed over the time it was made,
+ * so one that was overheard cannot be presented again later. Five minutes
+ * allows for clocks that disagree.
+ */
