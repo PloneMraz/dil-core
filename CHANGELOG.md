@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 18:29 — feat: log được xét theo luật nó khai; host khai kênh nào tự gửi
+**Commit:** `4b43943`
+
+Hai quyết định của Plone (2026-11-11).
+
+- **Bộ kiểm xét mỗi log theo luật log đó khai ở bản ghi đầu** ([checker.ts](src/conformance/checker.ts)). Báo cáo có thêm `law` và một dòng "Law" trong bảng. Log viết trước v0.4.0 không còn bị hạ xuống "partial" ở tiêu chí 6; log khai schema hiện tại thì bị đòi đủ. Đã chạy lại trên một store cũ của dil-arc3 (schema 4): tiêu chí 6 trở lại PASS, tổng 5 pass, 1 partial, 0 fail, 1 n/v. Kết quả nêu trong bài báo ARC Prize vì vậy vẫn tái lập được bằng bản mới.
+- **Vắng mặt khi không nợ phản hồi, theo từng kênh.** Host khai `returnsOfItself` cho mỗi kênh ([declaration.ts](src/host/declaration.ts)). Sau một lệnh bị giữ lại, kênh tự gửi vẫn nợ phản hồi, nên sự im lặng của nó vẫn là vắng mặt và thành scar; kênh chỉ đáp lại hành động của agent thì được miễn. Kênh host không khai được coi là kênh đáp lại. Khi mind ngừng thì không kênh nào bị ghi vắng mặt, vì không có gì đang chờ. Khai báo được ghi ở bản ghi đầu của log và ở mỗi lần khởi động lại; dòng ghi vắng mặt nêu kênh; bộ kiểm đọc cả hai.
+- Protocol §4, §6.5 và đặc tả §6.3 thêm câu tương ứng.
+
+476 test qua (thêm 2).
+
+---
+
 ### 18:00 — feat: ba phần có thể ngừng trong khi loop chạy; host khai kênh ra
 **Commit:** `3d3f8cf`
 
