@@ -58,6 +58,9 @@ export function inspectEventLog(log: EventLog): string {
     if (r.kind === "commit" || r.kind === "recovery") {
       return `  #${i}  [${r.kind}] restore point ${r.restorePoint.slice(0, 12)}… at place ${r.place} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "part") {
+      return `  #${i}  [part] ${r.part} ${r.running ? "runs" : "stopped"} from cycle ${r.cycle} ${clock(r.t)}`;
+    }
     if (r.kind === "gap") {
       return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}`;
     }

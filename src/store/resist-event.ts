@@ -85,6 +85,14 @@ export interface ActivityEvent {
   /** When the cycle began (host clock, epoch-ms): the cycle datum's own timestamp. */
   readonly t: number;
   /**
+   * The parts that were stopped while this cycle ran (v0.4.0 §6.5): sensing (no
+   * signal of the region was taken in), the mind (no expectation was formed,
+   * nothing commanded an emission) or the effector (what was emitted did not
+   * reach the region). Absent when all ran, so every other seal is
+   * byte-identical.
+   */
+  readonly stopped?: readonly ("sensing" | "mind" | "effector")[];
+  /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
    * Absent on records written before it was kept.
@@ -295,6 +303,18 @@ export interface EmissionActivity {
   /** Always `↔` — a live, revisable correlation; never `=` (INV-2). */
   readonly register: "↔";
   readonly t: number;
+  /**
+   * Present, and true, when the emission did not reach the region: the effector
+   * was stopped (v0.4.0 §6.5). It "MUST be recorded as withheld and MUST NOT
+   * cast an expectation of a return". Absent on an emission that went out.
+   */
+  readonly withheld?: true;
+  /**
+   * The outward channel the emission left by, or was for when withheld — one
+   * the host declared (v0.4.0 §9, "What leaves the store"). Absent on an
+   * emission to the agent's own store, which leaves nothing.
+   */
+  readonly via?: string;
 }
 
 /**
@@ -409,6 +429,18 @@ export interface ManifestRecord {
   /** The declared DECIDE@IMPL constitution (runtime/manifest.ts collects it). */
   readonly decisions: Readonly<Record<string, unknown>>;
   readonly t: number;
+  /**
+   * The outward channels the host declared at this start (v0.4.0 §4, §9): every
+   * way by which content can leave it. Absent on a log written before.
+   */
+  readonly outward?: readonly OutwardDeclared[];
+}
+
+/** An outward channel as the host declared it: its name, what it leads to, and where. */
+export interface OutwardDeclared {
+  readonly id: string;
+  readonly kind: string;
+  readonly to: string;
 }
 
 /**
@@ -447,6 +479,22 @@ export interface RecoveryRecord {
 }
 
 /**
+ * A part stopped or started (v0.4.0 §6.5): sensing, the mind or the effector.
+ * The loop runs on through it; the record says from when a stretch of the log
+ * is to be read as one in which the agent did not sense, did not think, or
+ * could not act.
+ */
+export interface PartRecord {
+  readonly kind: "part";
+  readonly part: "sensing" | "mind" | "effector";
+  /** True: it runs from here. False: it is stopped from here. */
+  readonly running: boolean;
+  /** The cycle about to run when it changed. */
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
  * A gap (v0.4.0 §9, "The gap"): the daemon started on a log that already held
  * records. Between the last record before the stop and this start the loop did
  * not run — and "whoever held both the disk and the key could read the store
@@ -459,6 +507,8 @@ export interface GapRecord {
   readonly lastAt: number;
   /** The time of this start. */
   readonly startedAt: number;
+  /** The outward channels the host declares at this start: they hold from here. */
+  readonly outward?: readonly OutwardDeclared[];
 }
 
 /**
@@ -466,7 +516,7 @@ export interface GapRecord {
  * one-time manifest (the constitution the run operates under), and the records
  * of commits, recoveries and gaps.
  */
-export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord | GapRecord;
+export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord | GapRecord | PartRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -628,8 +678,9 @@ export function recordManifest(
   schemaVersion: number,
   decisions: Readonly<Record<string, unknown>>,
   t: number,
+  outward?: readonly OutwardDeclared[],
 ): ManifestRecord {
-  return { kind: "manifest", protocol, schemaVersion, decisions, t };
+  return { kind: "manifest", protocol, schemaVersion, decisions, t, ...(outward !== undefined ? { outward } : {}) };
 }
 
 /** Build a `commit` line: a restore point was taken at this place in the log. */
@@ -637,9 +688,14 @@ export function recordCommit(restorePoint: string, place: number, cycle: number,
   return { kind: "commit", restorePoint, place, cycle, t };
 }
 
+/** Build a `part` line: a part of the agent stopped, or started again. */
+export function recordPart(part: PartRecord["part"], running: boolean, cycle: number, t: number): PartRecord {
+  return { kind: "part", part, running, cycle, t };
+}
+
 /** Build a `gap` line: the loop did not run from `lastAt` to `startedAt`. */
-export function recordGap(lastAt: number, startedAt: number): GapRecord {
-  return { kind: "gap", lastAt, startedAt };
+export function recordGap(lastAt: number, startedAt: number, outward?: readonly OutwardDeclared[]): GapRecord {
+  return { kind: "gap", lastAt, startedAt, ...(outward !== undefined ? { outward } : {}) };
 }
 
 /** Build a `recovery` line: the system was returned to this restore point. */
@@ -654,6 +710,8 @@ export function recordEmission(
   issuingLayer: LayerIndex,
   action: unknown,
   t: number,
+  withheld = false,
+  via?: string,
 ): EmissionActivity {
   return {
     kind: "activity",
@@ -664,6 +722,8 @@ export function recordEmission(
     action,
     register: "↔",
     t,
+    ...(withheld ? { withheld: true as const } : {}),
+    ...(via !== undefined ? { via } : {}),
   };
 }
 

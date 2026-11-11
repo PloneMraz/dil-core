@@ -79,6 +79,25 @@ export interface PreexistingMemory {
   scan(): Iterable<PreexistingItem>;
 }
 
+/**
+ * A way by which content can leave the host (protocol v0.4.0 §4, §9 "What leaves
+ * the store"): "the host MUST declare every outward channel it has, every way
+ * by which content can leave it, the endpoint of a model the mind runs on among
+ * them when that model is outside the host."
+ */
+export interface OutwardChannel {
+  /** The name the log knows it by: an emission that leaves by it says so. */
+  readonly id: string;
+  /**
+   * What it leads to: `region`, the field the agent acts on (where its
+   * emissions go); `model`, the endpoint of a model the mind runs on, outside
+   * the host; or what else the host names.
+   */
+  readonly kind: string;
+  /** Where it leads, as the host names it: a description, or an address. */
+  readonly to: string;
+}
+
 export interface HostDeclaration {
   /**
    * E1 — Differentiability. A boundary permitting an internal/external
@@ -133,6 +152,12 @@ export interface HostDeclaration {
    * distinguishable from ambient fluctuation — that is T2's later work.
    */
   readonly emitter: { readonly canEmitFirstAction: boolean };
+  /**
+   * Every outward channel the host has (v0.4.0 §4). Content of the store leaves
+   * the agent by emission only, and by no channel that is not declared here: a
+   * host that can emit declares the channel to the region its emissions take.
+   */
+  readonly outward: readonly OutwardChannel[];
 
   /**
    * P(c) — no self-wipe. The host must lack the defect of wiping its own state

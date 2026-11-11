@@ -100,6 +100,7 @@ function hostAt(root: string): HostDeclaration {
     store: { persistsAcrossCycles: true, root },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
+    outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: false },
   };
 }

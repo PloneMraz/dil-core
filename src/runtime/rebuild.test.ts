@@ -70,6 +70,7 @@ function runOnDisk(root: string, cycles: number): void {
     },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
+    outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: false },
   };
   const inputs: HostCycleInput[] = [];

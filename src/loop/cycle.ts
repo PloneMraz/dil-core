@@ -108,6 +108,20 @@ export interface CycleDeps {
    * Defaults to `admitReturn`, which keeps every one. See `AdmitPolicy`.
    */
   readonly admit?: AdmitPolicy;
+  /**
+   * Which of the mind and the effector run, asked as each cycle begins (v0.4.0
+   * §6.5). The loop runs whichever is stopped; absent, both run. Sensing is the
+   * host's: with it stopped no signal of the region reaches the driver, and a
+   * cycle that runs all the same (on a signal of the daemon's own) says so in
+   * its seal.
+   */
+  readonly parts?: () => { readonly sensing?: boolean; readonly mind: boolean; readonly effector: boolean };
+  /**
+   * The outward channel the host declared for the region (v0.4.0 §4, §9): the
+   * one an emission for the region leaves by, and its record names. Absent on a
+   * fixture with no host.
+   */
+  readonly regionChannel?: string;
 }
 
 /**
@@ -145,7 +159,8 @@ function formatOf(value: unknown): string {
 /** The cycle driver's own accrued state (part of the §9 snapshot). */
 export interface DriverState {
   readonly cycle: number;
-  readonly lastEmission: Emission;
+  /** Null when the last cycle's emission did not reach the region, or there was none. */
+  readonly lastEmission: Emission | null;
   /**
    * Store query-returns answered at the close of the last cycle and not yet
    * ingested (§6.4 T3 query). They arrive at T1 of the next cycle.
@@ -196,8 +211,13 @@ export interface CycleResult {
   /** The flow mode this cycle ran in (also recorded as the `flow` open tag). */
   readonly flow: FlowMode;
   readonly appraisal: Appraisal;
-  /** The action emitted — the next cycle's emission (feedback, INV-1). */
-  readonly response: Emission;
+  /**
+   * The action emitted — the next cycle's emission (feedback, INV-1). Null when
+   * the mind was stopped: nothing commanded one (v0.4.0 §6.5).
+   */
+  readonly response: Emission | null;
+  /** True when the response did not reach the region: the effector was stopped. */
+  readonly withheld: boolean;
   /** Collisions recorded as scars in [event] this cycle. */
   readonly scars: number;
   readonly absences: number;
@@ -240,7 +260,10 @@ export function createCycle(deps: CycleDeps): Cycle {
   const channel = createMeaningChannel();
   const now = deps.now ?? ((): number => Date.now());
   let cycle = deps.resume?.cycle ?? 0;
-  let lastEmission = deps.resume?.lastEmission ?? deps.initialEmission;
+  let lastEmission: Emission | null = deps.resume !== undefined ? deps.resume.lastEmission : deps.initialEmission;
+  /** This cycle: the mind is stopped; and no return is owed (see `run`). */
+  let mindStopped = false;
+  let noReturnOwed = false;
   /** Store query-returns awaiting ingestion at the next cycle's T1 (§6.4). */
   let pending: Signal[] = [...(deps.resume?.pendingReturns ?? [])];
   /** What layers emitted laterally last cycle — readable by T2 now (§6.4 rule 3). */
@@ -358,8 +381,11 @@ export function createCycle(deps: CycleDeps): Cycle {
    * the appraisal-driven terminal response at the close of the meaning-channel
    * (issuing layer T8). Returns the action so a caller can also feed it forward.
    */
-  function emit(issuingLayer: LayerIndex, action: unknown): unknown {
-    events.append(recordEmission(datumId(), cycle, issuingLayer, action, now()));
+  function emit(issuingLayer: LayerIndex, action: unknown, withheld = false): unknown {
+    // An emission to the agent's own store leaves nothing; any other is for the
+    // region, and leaves by the channel the host declared for it.
+    const via = isStoreQuery(action) ? undefined : deps.regionChannel;
+    events.append(recordEmission(datumId(), cycle, issuingLayer, action, now(), withheld, via));
     return action;
   }
 
@@ -390,7 +416,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -405,6 +431,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         })),
         observed: new Set(t5.output.results.map((r) => r.entity_id)),
         unasked,
+        ...(noReturnOwed ? { noReturnOwed } : {}),
       },
       field,
       datum,
@@ -459,7 +486,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel), ...(view ? { view } : {}), ...(record ? { record } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -468,7 +495,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t6.datum;
     logExit(6);
     channel.publish(6, t6.output);
-    const t7 = runLayer(layers.t7, gatherT7(channel, host, unasked), field, datum);
+    const t7 = runLayer(layers.t7, gatherT7(channel, host, unasked, noReturnOwed), field, datum);
     datum = t7.datum;
     logExit(7);
     channel.publish(7, t7.output);
@@ -500,6 +527,16 @@ export function createCycle(deps: CycleDeps): Cycle {
       pendingWrites: [...pendingWrites],
     }),
     run(regionInput): CycleResult {
+      // Which parts run (v0.4.0 §6.5). With the mind stopped nothing expects and
+      // nothing commands; with the effector stopped what is emitted does not
+      // reach the region. And where the emission before this cycle did not
+      // reach it — or nothing expects now — no return is owed: "a return that
+      // could not come is not an absence".
+      const parts = deps.parts?.() ?? { sensing: true, mind: true, effector: true };
+      const sensingStopped = parts.sensing === false;
+      mindStopped = !parts.mind;
+      const effectorStopped = !parts.effector;
+      noReturnOwed = mindStopped || (lastEmission === null && cycle > 0);
       const field = glob.current();
       // What the log held when the cycle began: the record T5 may read (v0.3.9).
       const before = events.size();
@@ -683,7 +720,10 @@ export function createCycle(deps: CycleDeps): Cycle {
       // one activity record naming its issuing layer (§9), register ↔. Under the
       // minimal scripted host no layer emits (no live region to push to) — the
       // capability is afforded, not fabricated; the buffer is then empty.
-      for (const e of pass.emissions) emit(e.issuingLayer, e.action);
+      // A lateral emission to the agent's own store (a query, §6.4) never leaves
+      // it; any other is for the region, and with the effector stopped is withheld.
+      const heldBack = (action: unknown): boolean => effectorStopped && !isStoreQuery(action);
+      for (const e of pass.emissions) emit(e.issuingLayer, e.action, heldBack(e.action));
 
       // ── What T5 read of `[data]` (v0.3.7 §9, "Reading memory") ──
       // One line for each purpose, naming the data read, in the order first read.
@@ -911,14 +951,18 @@ export function createCycle(deps: CycleDeps): Cycle {
       // ── Respond (link 5, §6.4): the cycle's committed action, register ↔ ──
       // The one real emission per cycle under the minimal host; issued at the
       // close of the meaning-channel after appraisal, so its issuing layer is T8.
-      const directive: Directive = {
-        committed_action: { kind: "respond", cycle, valence: appraisal.valence },
-        register: "↔",
-        issuing_layer: 8,
-        built_from: [appraisal],
-        t: now(),
-      };
-      const response: Emission = { action: directive.committed_action };
+      // The mind commands (CONTEXT §5a). Stopped, it commands nothing, and the
+      // cycle emits nothing (v0.4.0 §6.5).
+      const directive: Directive | null = mindStopped
+        ? null
+        : {
+            committed_action: { kind: "respond", cycle, valence: appraisal.valence },
+            register: "↔",
+            issuing_layer: 8,
+            built_from: [appraisal],
+            t: now(),
+          };
+      const response: Emission | null = directive ? { action: directive.committed_action } : null;
 
       // ── Collisions that hold → scars in [event] ──
       // Each collision is sourced: a value-mismatch by the entity that resisted,
@@ -1035,7 +1079,7 @@ export function createCycle(deps: CycleDeps): Cycle {
 
       // ── Emit the cycle's committed action (link 5, §6.4) ──
       // Records one emission line naming the issuing layer (T8); register ↔.
-      emit(directive.issuing_layer, directive.committed_action);
+      if (directive) emit(directive.issuing_layer, directive.committed_action, effectorStopped);
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
       // Trace, not experience: it never becomes a scar. It keeps the audit
@@ -1047,9 +1091,18 @@ export function createCycle(deps: CycleDeps): Cycle {
           {
             cycle,
             flow,
-            emitted: response.action,
+            emitted: response?.action ?? null,
             observed: pass.t5.results.map((r) => r.entity_id),
             scars,
+            ...(sensingStopped || mindStopped || effectorStopped
+              ? {
+                  stopped: [
+                    ...(sensingStopped ? (["sensing"] as const) : []),
+                    ...(mindStopped ? (["mind"] as const) : []),
+                    ...(effectorStopped ? (["effector"] as const) : []),
+                  ],
+                }
+              : {}),
             t: cycleT,
             closedAt: now(),
             ...(recalledTags.length > 0 ? { recalled: recalledTags } : {}),
@@ -1074,8 +1127,10 @@ export function createCycle(deps: CycleDeps): Cycle {
 
       // Feedback + accrual: the response becomes the next cycle's emission, and
       // every lateral emission of this cycle is readable by T2 next cycle too.
-      lastEmission = response;
-      lastLateral = [...pass.emissions.map((e) => e.action), ...writeActions];
+      // What did not reach the region is not "the action just emitted": T2 has
+      // nothing of it to match a change to.
+      lastEmission = effectorStopped ? null : response;
+      lastLateral = [...pass.emissions.map((e) => e.action).filter((a) => !heldBack(a)), ...writeActions];
       cycle += 1;
 
       return {
@@ -1086,7 +1141,8 @@ export function createCycle(deps: CycleDeps): Cycle {
         scars,
         absences: pass.t7.absences.length,
         collisionSources: [...collisionSources],
-        tests: pass.t5.tests ?? [],
+        withheld: response !== null && effectorStopped,
+        tests: effectorStopped ? [] : (pass.t5.tests ?? []),
       };
     },
   };

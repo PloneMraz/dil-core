@@ -45,6 +45,12 @@ export interface T7Input {
   /** Entities that actually returned this cycle. */
   readonly observed: ReadonlySet<string>;
   /**
+   * True when no return is owed this cycle (v0.4.0 §6.5): the emission before it
+   * did not reach the region, or the mind is stopped and nothing expects. "A
+   * return that could not come is not an absence, and no scar is made of it."
+   */
+  readonly noReturnOwed?: boolean;
+  /**
    * Entities the region reports PRESENT this cycle — able to return if they are
    * going to. An absence is registered only against these.
    *
@@ -165,6 +171,9 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // The attention span in force this cycle: the declared span under the
       // field's gain (INV-7, read as read-only background; T7 never reaches up
       // into the field).
+      // Nothing is owed: the agent's own hand was held, or nothing expects. No
+      // absence is registered, and no vote cast on what was not asked.
+      if (input.noReturnOwed) return { absences: [] };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
       // set. INV-7 down-channel — read as background, never written.

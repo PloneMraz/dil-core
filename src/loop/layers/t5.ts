@@ -108,6 +108,12 @@ export interface T5Input {
   readonly view?: StoreView;
   /** The cycle's view of `[event]`, from the driver (v0.3.9). */
   readonly record?: RecordView;
+  /**
+   * True while the mind is stopped (v0.4.0 §6.5): "No expectation is formed,
+   * and no other rule MAY stand in for the mind's." What arrives is still kept
+   * in each entity's window, as what arrived; the rule is not asked.
+   */
+  readonly mindStopped?: boolean;
 }
 
 export interface T5Output {
@@ -306,6 +312,18 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       for (const [k, v] of s.counts) counts.set(k, v);
     },
     process(input, field, emit, contribute): T5Output {
+      if (input.mindStopped) {
+        // The mind is stopped: nothing expects. No rule is asked — not the
+        // declared one, and not the reference one in its place. What arrived
+        // is accrued as what arrived, for the mind to find when it runs again.
+        for (const b of input.bound) {
+          const nextWindow = [...(windows.get(b.entity_id) ?? []), b.unit];
+          while (nextWindow.length > windowSize * 2) nextWindow.shift();
+          windows.set(b.entity_id, nextWindow);
+          counts.set(b.entity_id, (counts.get(b.entity_id) ?? 0) + 1);
+        }
+        return { results: [] };
+      }
       // The field's reading of this cycle's thresholds (INV-7, down-channel).
       const windowNow = shiftedCount(windowSize, falling(axis(field, EXPLORATION)));
       // The rule's road outward: a query to the store, issued from T5.

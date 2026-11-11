@@ -227,6 +227,11 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (!Number.isInteger(rec.place) || rec.place < 0) return `a ${rec.kind} record names no place in the chain`;
     return null;
   }
+  // A part stopped or started (v0.4.0 §6.5).
+  if (rec.kind === "part") {
+    if (!["sensing", "mind", "effector"].includes(rec.part) || typeof rec.running !== "boolean") return "a part record names no part, or not whether it runs";
+    return null;
+  }
   // A gap (v0.4.0 §9): the loop did not run between two times.
   if (rec.kind === "gap") {
     if (typeof rec.lastAt !== "number" || typeof rec.startedAt !== "number") return "a gap record does not say from when to when";
@@ -335,7 +340,7 @@ export function checkConformance(
    */
   const cycleBegins = new Map<number, number>();
   records.forEach((r, seq) => {
-    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery" || r.kind === "gap") return;
+    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery" || r.kind === "gap" || r.kind === "part") return;
     // Host data admitted before any cycle: its entry belongs to none.
     if (r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === null) return;
     const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : (r.cycleMark as number);
@@ -459,6 +464,31 @@ export function checkConformance(
       );
       return !coversAllLayers(layers);
     });
+    // v0.4.0 §6.5: what may stop while the loop runs, read from the seals that
+    // say a part was stopped. With the mind stopped "no expectation is formed"
+    // and nothing commands an emission; with the effector stopped an emission
+    // for the region "MUST be recorded as withheld"; and "a return that could not
+    // come is not an absence, and no scar is made of it" — neither in a cycle
+    // where nothing expects, nor in the one after an emission that did not go out.
+    const stoppedSeals = cycleSeals.filter((r) => (r.activity.stopped ?? []).length > 0);
+    const mindStoppedAt = new Set(stoppedSeals.filter((r) => r.activity.stopped!.includes("mind")).map((r) => r.activity.cycle));
+    const effectorStoppedAt = new Set(stoppedSeals.filter((r) => r.activity.stopped!.includes("effector")).map((r) => r.activity.cycle));
+    const thoughtWhileStopped =
+      expectations.find((x) => mindStoppedAt.has(x.cycleMark)) ?? emissions.find((e) => mindStoppedAt.has(e.cycleMark));
+    const toTheStore = (action: unknown): boolean =>
+      action !== null && typeof action === "object" && (action as { kind?: unknown }).kind === "query";
+    const wentOut = emissions.find((e) => effectorStoppedAt.has(e.cycleMark) && !toTheStore(e.action) && e.withheld !== true);
+    const unowed = new Set<number>(mindStoppedAt);
+    for (const c of [...mindStoppedAt, ...effectorStoppedAt]) unowed.add(c + 1);
+    const falseAbsence = scars.find((sc) => sc.event.mismatch_kind === "absence" && unowed.has(sc.anchor.cycle));
+    const partClaims: ClaimCheck[] =
+      stoppedSeals.length === 0
+        ? []
+        : [
+            claim("while the mind was stopped no expectation was formed and nothing was emitted (§6.5, v0.4.0)", "trace", thoughtWhileStopped ? "fail" : "pass"),
+            claim("with the effector stopped every emission for the region is recorded as withheld (§6.5, v0.4.0)", "trace", wentOut ? "fail" : "pass"),
+            claim("no absence was made a scar where no return was owed — a cycle in which the mind was stopped, or the one after an emission that did not go out (§6.5, v0.4.0)", "trace", falseAbsence ? "fail" : "pass"),
+          ];
     const claims: ClaimCheck[] = [
       claim("every cycle datum's path covers T1→T8 (from layer-exit lines)", "trace", incomplete ? "fail" : "pass"),
       ...(recalledRuns.length > 0
@@ -474,12 +504,19 @@ export function checkConformance(
       claim("every emission carries register ↔ and a valid issuing layer (1–8)", "trace", badEmission ? "fail" : "pass"),
       claim("the six links close back on themselves (INV-1 topology)", "structural", "pass"),
       claim("no internal action-arbiter — conflict collided as a ResistEvent (§6.4)", "structural", "pass"),
+      ...partClaims,
     ];
     push(
       "3",
       "Loop",
       claims,
-      incomplete
+      thoughtWhileStopped
+        ? `at cycle ${thoughtWhileStopped.cycleMark} the mind was stopped, and the trace shows an expectation or an emission (§6.5, v0.4.0)`
+        : wentOut
+          ? `at cycle ${wentOut.cycleMark} the effector was stopped, and an emission for the region is not recorded as withheld (§6.5, v0.4.0)`
+          : falseAbsence
+            ? `at cycle ${falseAbsence.anchor.cycle} an absence was made a scar though no return was owed (§6.5, v0.4.0)`
+      : incomplete
         ? `a cycle datum's layer-exit lines do not cover T1–T8 (${incomplete.datumId})`
         : flowInconsistent
           ? `a record's recorded flow mode contradicts its cycle-mark (cycle ${datumOf(flowInconsistent).fixed.cycleMark}: ${datumOf(flowInconsistent).open.flow})`
@@ -754,6 +791,25 @@ export function checkConformance(
         unreadable = (err as Error).message;
       }
     }
+    // v0.4.0 §9, "What leaves the store": every emission that is not to the
+    // agent's own store names the outward channel it left by, one the host had
+    // declared by then — at the log's first record, or at the start before it.
+    // Asked of a log whose first record carries a declaration.
+    let declared: ReadonlySet<string> | undefined;
+    let undeclared: { cycle: number; via: string | undefined } | undefined;
+    if (manifest?.outward !== undefined) {
+      for (const r of records) {
+        if ((r.kind === "manifest" || r.kind === "gap") && r.outward !== undefined) declared = new Set(r.outward.map((c) => c.id));
+        if (undeclared !== undefined || declared === undefined) continue;
+        if (r.kind !== "activity" || r.activityKind !== "emission") continue;
+        const toStore = r.action !== null && typeof r.action === "object" && (r.action as { kind?: unknown }).kind === "query";
+        if (!toStore && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
+      }
+    }
+    const outwardClaims: ClaimCheck[] =
+      manifest?.outward !== undefined
+        ? [claim("every emission that left the agent names an outward channel the host had declared (§9, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
+        : [];
     const contentClaims: ClaimCheck[] = carriesContent
       ? [
           claim("every datum entered with its content in the record — an `entry` before anything else is said of it (§9, v0.4.0)", "trace", contentless ? "fail" : "pass"),
@@ -775,6 +831,7 @@ export function checkConformance(
       claim("every record read of `[event]` was in the log before the cycle that read it (§9, v0.3.9)", "trace", unrecorded ? "fail" : "pass"),
       claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region as a scar (§9, v0.3.5)", "trace", unheld ? "fail" : "pass"),
       ...contentClaims,
+      ...outwardClaims,
     ];
     push(
       "6",
@@ -804,6 +861,8 @@ export function checkConformance(
                 ? `the revision of ${bareRevision.datumId} at cycle ${bareRevision.cycleMark} is bare: it records neither what changed nor a digest (§9, v0.4.0)`
               : unreadable
                 ? `${unreadable} (§9, v0.4.0)`
+              : undeclared
+                ? `an emission at cycle ${undeclared.cycle} left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",

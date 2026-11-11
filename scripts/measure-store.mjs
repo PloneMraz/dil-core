@@ -39,6 +39,7 @@ const host = {
   store: { persistsAcrossCycles: true, root },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
+  outward: [{ id: "out", kind: "region", to: "the region" }],
   resilience: { wipesStateOnMismatch: false },
 };
 let i = 0;

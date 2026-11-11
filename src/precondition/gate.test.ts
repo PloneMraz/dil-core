@@ -24,6 +24,7 @@ function validHost(): HostDeclaration {
     store: { persistsAcrossCycles: true },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
+    outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: false },
   };
 }
@@ -40,7 +41,7 @@ test("valid host qualifies with all checks passed", () => {
   const result = checkPrecondition(validHost());
   assert.equal(result.outcome, "qualify");
   assert.ok(result.checks.every((c) => c.passed));
-  assert.equal(result.checks.length, 7);
+  assert.equal(result.checks.length, 8);
 });
 
 // 2 — E1 missing boundary.
@@ -124,6 +125,7 @@ test("gate evaluates all conditions and reports every failure", () => {
     store: { persistsAcrossCycles: false }, // E3 + P_b
     trace: { externallyReadable: false }, // E4
     emitter: { canEmitFirstAction: false }, // P_a
+    outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: true }, // P_c
   };
   const result = checkPrecondition(host);
@@ -133,7 +135,7 @@ test("gate evaluates all conditions and reports every failure", () => {
     assert.ok(failed.includes(id as never), `expected ${id} in failed`);
   }
   // and the full check list is still complete (no short-circuit)
-  assert.equal(result.checks.length, 7);
+  assert.equal(result.checks.length, 8);
 });
 
 // ── Probes (option-1 hardening): evidence beats claim ──────────────────────
@@ -223,4 +225,25 @@ test("a negative declaration fails even when a working probe is attached", () =>
   // the host's own admission about across-cycle behaviour is not overruled
   assert.ok(failed.includes("E3"));
   assert.ok(failed.includes("P_b"));
+});
+
+// ── OUT — the outward channels (protocol v0.4.0 §4) ──
+
+test("a host that can emit and declares no channel to the region does not start", () => {
+  const silent = { ...validHost(), outward: [] };
+  assert.deepEqual(expectNonStart(checkPrecondition(silent)), ["OUT"]);
+  const modelOnly = { ...validHost(), outward: [{ id: "model", kind: "model", to: "https://models.example/v1" }] };
+  assert.deepEqual(expectNonStart(checkPrecondition(modelOnly)), ["OUT"]);
+});
+
+test("a host that does not say what can leave it does not start", () => {
+  const { outward: _left, ...undeclared } = validHost();
+  assert.deepEqual(expectNonStart(checkPrecondition(undeclared as HostDeclaration)), ["OUT"]);
+  const twice = { ...validHost(), outward: [{ id: "out", kind: "region", to: "a" }, { id: "out", kind: "model", to: "b" }] };
+  assert.deepEqual(expectNonStart(checkPrecondition(twice)), ["OUT"]);
+});
+
+test("a host that cannot emit may declare that nothing leaves it; it fails on emission alone", () => {
+  const mute = { ...validHost(), emitter: { canEmitFirstAction: false }, outward: [] };
+  assert.deepEqual(expectNonStart(checkPrecondition(mute)), ["P_a"]);
 });

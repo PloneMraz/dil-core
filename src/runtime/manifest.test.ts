@@ -39,6 +39,7 @@ const baseHost: HostDeclaration = {
   store: { persistsAcrossCycles: true },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
+  outward: [{ id: "out", kind: "region", to: "the region" }],
   resilience: { wipesStateOnMismatch: false },
 };
 const sig = (entity: string, value: unknown) => ({ source_id: "ch", raw_payload: { entity, value }, t: 1 });

@@ -54,6 +54,7 @@ test("a substrate-backed daemon requisitions at startup and records [event] on d
       },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
+      outward: [{ id: "out", kind: "region", to: "the region" }],
       resilience: { wipesStateOnMismatch: false },
     };
     const inputs: HostCycleInput[] = [];
@@ -102,6 +103,7 @@ test("a substrate-backed daemon resumes prior [event] records on reopen (INV-5)"
       store: { persistsAcrossCycles: true, root },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
+      outward: [{ id: "out", kind: "region", to: "the region" }],
       resilience: { wipesStateOnMismatch: false },
     };
     const run = (n: number) => {
@@ -142,6 +144,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
       store: { persistsAcrossCycles: true, root },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
+      outward: [{ id: "out", kind: "region", to: "the region" }],
       resilience: { wipesStateOnMismatch: false },
     };
     const runFrom = (start: number, cycles: number) => {
@@ -166,7 +169,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
     runFrom(50_000, 2); // the power came back much later
     const second = readLogRecords(layoutFor(root).eventLog);
     const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
-    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000 }]);
+    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }] }]);
     assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");
     assert.equal(verifyJsonlSink(layoutFor(root).eventLog).ok, true);
   } finally {

@@ -19,7 +19,7 @@ import type { HostDeclaration } from "../host/declaration.js";
 import { PROBE_NONCE_PREFIX } from "./decisions.js";
 
 /** The seven structural conditions of protocol §4. */
-export type ConditionId = "E1" | "E2" | "E3" | "E4" | "P_a" | "P_b" | "P_c";
+export type ConditionId = "E1" | "E2" | "E3" | "E4" | "P_a" | "P_b" | "P_c" | "OUT";
 
 /**
  * How a condition's verdict was reached (precondition/decisions.ts):
@@ -207,9 +207,35 @@ function checkPc(host: HostDeclaration): ConditionResult {
 }
 
 /**
+ * OUT — the outward channels (protocol v0.4.0 §4): "A host MUST also declare
+ * every outward channel it has: every way by which content can leave it." The
+ * gate reads the declaration: it is there, each channel is named once, and a
+ * host that can emit names the channel to the region its emissions take. That
+ * the host has no other way out is its word; the gate cannot see one it does
+ * not declare.
+ */
+function checkOut(host: HostDeclaration): ConditionResult {
+  const out = host.outward as HostDeclaration["outward"] | undefined;
+  const fail = (detail: string): ConditionResult => ({ id: "OUT", passed: false, basis: "declared", detail });
+  if (!Array.isArray(out)) return fail("the host declares no outward channels: what can leave it is not said");
+  const ids = out.map((c) => c?.id);
+  if (ids.some((id) => typeof id !== "string" || id.length === 0)) return fail("an outward channel has no name");
+  if (new Set(ids).size !== ids.length) return fail("two outward channels bear one name");
+  if (host.emitter.canEmitFirstAction && !out.some((c) => c.kind === "region")) {
+    return fail("the host can emit and declares no channel to the region for its emissions to take");
+  }
+  return {
+    id: "OUT",
+    passed: true,
+    basis: "declared",
+    detail: out.length === 0 ? "the host declares that nothing leaves it" : `the host declares its outward channels: ${ids.join(", ")}`,
+  };
+}
+
+/**
  * Run the precondition gate over a host declaration.
  *
- * Evaluates all seven conditions, then decides. Pass all → qualify (the king
+ * Evaluates all eight conditions, then decides. Pass all → qualify (the king
  * sits, the loop may start). Fail any → non-start, with the failing condition
  * ids and a reason assembled from their details.
  */
@@ -232,6 +258,7 @@ export function checkPrecondition(host: HostDeclaration): GateResult {
         : `bootstrap accrual impossible: ${e3.detail}`,
     },
     checkPc(host),
+    checkOut(host),
   ];
 
   const failedChecks = checks.filter((c) => !c.passed);

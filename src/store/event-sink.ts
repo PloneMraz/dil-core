@@ -24,7 +24,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind } from "./resist-event.js";
+import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
@@ -86,6 +86,8 @@ export interface SerializedEmission {
   readonly action: unknown;
   readonly register: "↔";
   readonly t: number;
+  readonly withheld?: true;
+  readonly via?: string;
 }
 
 /**
@@ -184,6 +186,7 @@ export interface SerializedManifest {
   readonly schemaVersion: number;
   readonly decisions: Readonly<Record<string, unknown>>;
   readonly t: number;
+  readonly outward?: readonly OutwardDeclared[];
 }
 
 /** Serialized form of a `commit` or a `recovery` line (v0.4.0 §9): log-level, of no datum. */
@@ -203,6 +206,16 @@ export interface SerializedGap {
   readonly form: "gap";
   readonly lastAt: number;
   readonly startedAt: number;
+  readonly outward?: readonly OutwardDeclared[];
+}
+
+/** Serialized form of a `part` line (v0.4.0 §6.5): a part stopped or started. */
+export interface SerializedPart {
+  readonly form: "part";
+  readonly part: "sensing" | "mind" | "effector";
+  readonly running: boolean;
+  readonly cycle: number;
+  readonly t: number;
 }
 
 /** A serialized [event] line, discriminated by `form`. */
@@ -219,6 +232,7 @@ export type SerializedEventRecord =
   | SerializedCommit
   | SerializedRecovery
   | SerializedGap
+  | SerializedPart
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -254,12 +268,18 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
     });
   }
   if (rec.kind === "manifest") {
-    return { form: "manifest", protocol: rec.protocol, schemaVersion: rec.schemaVersion, decisions: rec.decisions, t: rec.t };
+    return {
+      form: "manifest", protocol: rec.protocol, schemaVersion: rec.schemaVersion, decisions: rec.decisions, t: rec.t,
+      ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
+    };
   }
   if (rec.kind === "commit" || rec.kind === "recovery") {
     return { form: rec.kind, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
-  if (rec.kind === "gap") return { form: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt };
+  if (rec.kind === "gap") {
+    return { form: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt, ...(rec.outward !== undefined ? { outward: rec.outward } : {}) };
+  }
+  if (rec.kind === "part") return { form: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   switch (rec.activityKind) {
     case "cycle-seal":
       return datumForm("cycle-seal", rec.datum, {
@@ -280,6 +300,8 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         action: rec.action,
         register: rec.register,
         t: rec.t,
+        ...(rec.withheld ? { withheld: true as const } : {}),
+        ...(rec.via !== undefined ? { via: rec.via } : {}),
       };
     case "crystallization":
       return { form: "crystallization", datumId: rec.datumId, cycleMark: rec.cycleMark, t: rec.t };
@@ -530,7 +552,10 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
   if (rec.form === "commit" || rec.form === "recovery") {
     return { kind: rec.form, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
-  if (rec.form === "gap") return { kind: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt };
+  if (rec.form === "gap") {
+    return { kind: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt, ...(rec.outward !== undefined ? { outward: rec.outward } : {}) };
+  }
+  if (rec.form === "part") return { kind: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   if (rec.form === "layer-exit") {
     return {
       kind: "activity",
@@ -562,6 +587,8 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       action: rec.action,
       register: rec.register,
       t: rec.t,
+      ...(rec.withheld ? { withheld: true as const } : {}),
+      ...(rec.via !== undefined ? { via: rec.via } : {}),
     };
   }
   if (rec.form === "revision") {
@@ -661,6 +688,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       schemaVersion: rec.schemaVersion,
       decisions: rec.decisions,
       t: rec.t,
+      ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
     };
   }
   const datum: TaggedDatum = {

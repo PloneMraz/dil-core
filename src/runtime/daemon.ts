@@ -38,7 +38,7 @@ import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
-import { recordCommit, recordEntry, recordGap, recordRecovery, recordTime } from "../store/resist-event.js";
+import { recordCommit, recordEntry, recordGap, recordPart, recordRecovery, recordTime } from "../store/resist-event.js";
 import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
@@ -87,6 +87,9 @@ export interface DaemonDeps {
   readonly syncCadence?: SyncCadence;
 }
 
+/** A part of the agent that may stop while the loop runs (v0.4.0 §6.5). */
+export type Part = "sensing" | "mind" | "effector";
+
 export interface Daemon {
   /** Run the precondition gate and, if the host qualifies, begin running. */
   start(): GateResult;
@@ -108,6 +111,17 @@ export interface Daemon {
   absorptionSignal(): string | null;
   /** The result of the most recent cycle, or null before the first. */
   lastResult(): CycleResult | null;
+  /**
+   * Stop or start one of the three parts that may stop while the loop runs
+   * (v0.4.0 §6.5): `sensing` (no signal is taken from the source), the `mind`
+   * (no expectation is formed, nothing commands an emission) or the `effector`
+   * (what is emitted is recorded as withheld and not delivered). The loop is
+   * not stopped by any of them. The change is recorded in the log, and is kept
+   * across a restart.
+   */
+  setPart(part: Part, running: boolean): void;
+  /** Which parts run. */
+  parts(): Readonly<Record<Part, boolean>>;
   /** Manual, out-of-loop commit trigger; returns the marker hash, or null without a store. */
   commit(): string | null;
   /**
@@ -127,6 +141,13 @@ export interface Daemon {
   close(): void;
 }
 
+/**
+ * How far back from the log's end a start reads to find how the parts were
+ * left: to the last cycle's seal, which lies within one cycle's lines and the
+ * few written since. A bound on a read, not on what is kept.
+ */
+const PARTS_SCAN = 4096;
+
 export function createDaemon(deps: DaemonDeps): Daemon {
   const commitEvery = deps.commitEvery ?? COMMIT_EVERY;
   const syncCadence = deps.syncCadence ?? SYNC_CADENCE;
@@ -145,6 +166,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let last: CycleResult | null = null;
   let totalScars = 0;
   let scarsSinceCommit = 0;
+  /** Which of the three parts run (v0.4.0 §6.5). The loop runs whatever they do. */
+  const partRuns: Record<Part, boolean> = { sensing: true, mind: true, effector: true };
 
   /** SYNC_CADENCE "cycle": sync the requisitioned store to disk (a cycle's close). */
   function syncStore(): void {
@@ -191,10 +214,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
 
   function step(): boolean {
     if (!running || !cycle) return false;
+    // Sensing stopped: the host takes in no signal. The loop is not stopped; its
+    // next cycle has not yet occurred (INV-1).
+    if (!partRuns.sensing) return false;
     const input = deps.source.next();
     if (input === null) return false;
     const result = cycle.run(input);
-    deps.source.deliver(result.response);
+    // What the mind did not command, or the effector could not carry, is not delivered.
+    if (result.response !== null && !result.withheld) deps.source.deliver(result.response);
     diversity.observe(result.collisionSources);
     last = result;
     totalScars += result.scars;
@@ -242,15 +269,33 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // every line, it is tamper-evident and inseparable from the run. A resumed
       // (non-empty) log already carries its genesis manifest — never a second one.
       const clock = deps.now ?? Date.now;
+      // What the host declares can leave it (v0.4.0 §4): recorded at each start,
+      // so the log says under which declaration each stretch of it was written.
+      const outward = deps.host.outward.map((c) => ({ id: c.id, kind: c.kind, to: c.to }));
       const fresh = events.size() === 0;
       if (fresh) {
-        events.append(collectManifest(clock()));
+        events.append(collectManifest(clock(), outward));
       } else {
+        // The parts stay as they were left: a part stopped before the host went
+        // down is stopped when it comes up. Read from the log's end back to the
+        // last cycle's seal — the changes recorded since it, then what it says.
+        const found = new Set<Part>();
+        for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) {
+          if (r.kind === "part" && !found.has(r.part)) {
+            partRuns[r.part] = r.running;
+            found.add(r.part);
+          } else if (r.kind === "activity" && r.activityKind === "cycle-seal") {
+            for (const p of ["sensing", "mind", "effector"] as const) {
+              if (!found.has(p)) partRuns[p] = !(r.activity.stopped ?? []).includes(p);
+            }
+            break;
+          }
+        }
         // The gap (v0.4.0 §9): the log already holds records, so the loop was
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        events.append(recordGap(recordTime(last.record), clock()));
+        events.append(recordGap(recordTime(last.record), clock(), outward));
       }
 
       // Recovery (before the cycle runs): the state the restore point holds is
@@ -287,6 +332,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         events.append(recordEntry(id, datum, clock()));
       }
 
+      const regionChannel = deps.host.outward.find((c) => c.kind === "region")?.id;
       cycle = createCycle({
         layers: deps.layers,
         glob: deps.glob,
@@ -295,6 +341,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         initialEmission: deps.initialEmission,
         ...(deps.now ? { now: deps.now } : {}),
         resume,
+        parts: () => partRuns,
+        ...(regionChannel !== undefined ? { regionChannel } : {}),
       });
       running = true;
 
@@ -321,6 +369,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     diversitySignal: () => diversity.signal(),
     absorptionSignal: () => (events ? measureAbsorption(events.all()).signal : null),
     lastResult: () => last,
+    setPart(part: Part, runs: boolean): void {
+      if (!cycle || !events) throw new Error("a part is stopped or started on a daemon that has started");
+      if (partRuns[part] === runs) return;
+      partRuns[part] = runs;
+      events.append(recordPart(part, runs, cycle.cycleCount(), (deps.now ?? Date.now)()));
+      syncStore();
+    },
+    parts: () => ({ ...partRuns }),
     commit: () => (running && commits ? writeMarker() : null),
     requisitionReport: () =>
       requisitioned

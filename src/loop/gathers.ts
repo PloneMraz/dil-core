@@ -48,7 +48,7 @@ function mustRead<T>(ch: MeaningChannel, consumer: LayerIndex, from: LayerIndex)
 export function gatherT2(
   ch: MeaningChannel,
   host: HostCycleInput,
-  emitted: Emission,
+  emitted: Emission | null,
   lateral: readonly unknown[] = [],
 ): T2Input {
   return {
@@ -67,8 +67,8 @@ export function gatherT4(ch: MeaningChannel): T4Input {
   return { units: mustRead<T3Output>(ch, 4, 3).units };
 }
 
-export function gatherT5(ch: MeaningChannel): T5Input {
-  return { bound: mustRead<T4Output>(ch, 5, 4).bound };
+export function gatherT5(ch: MeaningChannel, mindStopped = false): T5Input {
+  return { bound: mustRead<T4Output>(ch, 5, 4).bound, ...(mindStopped ? { mindStopped } : {}) };
 }
 
 export function gatherT6(ch: MeaningChannel): T6Input {
@@ -86,6 +86,7 @@ export function gatherT7(
   ch: MeaningChannel,
   host: HostCycleInput,
   unasked?: ReadonlySet<string>,
+  noReturnOwed = false,
 ): T7Input {
   const t5 = mustRead<T5Output>(ch, 7, 5);
   return {
@@ -99,6 +100,8 @@ export function gatherT7(
     present: host.present,
     // Driver-supplied: recalled data not asked for this cycle (§6.4 T3 query).
     unasked,
+    // Driver-supplied: no return is owed this cycle (v0.4.0 §6.5).
+    ...(noReturnOwed ? { noReturnOwed } : {}),
   };
 }
 

@@ -222,7 +222,7 @@ test("the response feeds back as the next cycle's emission (INV-1)", () => {
   const { cycle } = freshCycle();
   const r0 = cycle.run({ signals: [weather("sun")], changes: [] });
   // the response carries the cycle that produced it; next cycle's T2 sees it.
-  assert.equal((r0.response.action as { kind: string }).kind, "respond");
+  assert.equal((r0.response!.action as { kind: string }).kind, "respond");
   // a second cycle runs without error, consuming the fed-back emission
   assert.doesNotThrow(() => cycle.run({ signals: [weather("sun")], changes: [] }));
 });

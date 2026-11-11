@@ -49,7 +49,12 @@ export interface TaggedChange {
 
 export interface T2Input {
   readonly env: ActivityEnvironment;
-  readonly emitted: Emission;
+  /**
+   * The action emitted last cycle; null when none reached the region — the
+   * effector was stopped, or the mind was and nothing commanded one (v0.4.0
+   * §6.5). There is then no action of the agent's own to match a change to.
+   */
+  readonly emitted: Emission | null;
   readonly changes: readonly ObservedChange[];
   /**
    * The actions layers emitted laterally last cycle (§6.4) — a T3 query, a T5
@@ -124,7 +129,7 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
 
       // Accrue this cycle's emission into the bounded matching window. What is
       // accrued is kept whole; the field only shifts how far back it is read.
-      recentEmissions.push(input.emitted.action);
+      if (input.emitted !== null) recentEmissions.push(input.emitted.action);
       for (const a of input.lateral ?? []) recentEmissions.push(a);
       while (recentEmissions.length > window * 2) recentEmissions.shift();
       const reach = shiftedCount(window, rising(axis(field, TRUST)));

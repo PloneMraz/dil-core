@@ -32,6 +32,28 @@ export interface ModelEndpoint {
   readonly timeoutMs?: number;
   /** Anything else the model needs in the request body (sampling, a model's own switches). */
   readonly extra?: Readonly<Record<string, unknown>>;
+  /**
+   * The outward channel the host declared for this endpoint (protocol v0.4.0 §4,
+   * §9): the same entry it lists in its declaration's `outward`. Required when
+   * the model is outside the host — what the mind sends it leaves the host —
+   * and `chat` sends nothing to such an endpoint without it.
+   */
+  readonly outward?: { readonly id: string; readonly kind: string; readonly to: string };
+}
+
+/**
+ * Whether an endpoint is outside the host: any address but the host's own
+ * (`localhost`, a loopback address). Declared reading, not derived: a model
+ * served on the same machine is the host's; one reached over a network is not.
+ */
+export function isOutsideHost(url: string): boolean {
+  let name: string;
+  try {
+    name = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  } catch {
+    return true; // what cannot be read as an address is not known to be the host's
+  }
+  return !(name === "localhost" || name.endsWith(".localhost") || name === "::1" || /^127(\.\d{1,3}){3}$/.test(name));
 }
 
 export interface ChatMessage {
@@ -72,6 +94,12 @@ process.stdin.on("end", async () => {
 
 /** Send over `/chat/completions`, waiting on a child process. */
 export const chat: ChatFn = (endpoint, messages) => {
+  // "An implementation MUST NOT send content of the store out by a channel the
+  // host has not declared" (v0.4.0 §9). What the mind sends a model outside the
+  // host is such content.
+  if (isOutsideHost(endpoint.url) && endpoint.outward === undefined) {
+    return { ok: false, error: `not sent: ${endpoint.url} is outside the host and is no outward channel it declared (protocol v0.4.0 §9)` };
+  }
   const timeoutMs = endpoint.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const body = { model: endpoint.model, messages, ...(endpoint.extra ?? {}) };
   const url = `${endpoint.url.replace(/\/+$/, "")}/chat/completions`;
