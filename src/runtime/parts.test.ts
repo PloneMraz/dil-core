@@ -207,3 +207,58 @@ test("a part stopped before the host went down is stopped when it comes up", () 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// ── Which returns could not come is the host's to say, channel by channel (2026-11-11) ──
+
+test("with the effector stopped, a channel that returns of itself still owes its return; one that answers does not", () => {
+  const two: HostDeclaration = {
+    ...host,
+    channels: [
+      { id: "feed", canReturn: true, returnsOfItself: true }, // a bulletin, sent whatever the agent does
+      { id: "ask", canReturn: true }, // an answer, sent when the agent asks
+    ],
+  };
+  const on = (channel: string, entity: string, value: unknown) => ({ source_id: channel, raw_payload: { entity, value }, t: 1 });
+  // Both return for four cycles and then fall silent together; a clock keeps the cycles turning.
+  const inputs: HostCycleInput[] = Array.from({ length: 7 }, (_, i) => ({
+    signals: [on("feed", "clock", i), ...(i < 4 ? [on("feed", "bulletin", "fair"), on("ask", "answer", "yes")] : [])],
+    changes: [],
+  }));
+  const events = createEventLog();
+  const daemon = createDaemon({
+    host: two,
+    source: scriptedSource(inputs),
+    layers: {
+      t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
+      t5: createT5(), t6: createT6(), t7: createT7(), t8: createT8(),
+    },
+    glob: createGlobMod({ appraisalGain: 1 }, 0),
+    data: createDataStore(),
+    events,
+    initialEmission: { action: "boot" },
+  });
+  assert.equal(daemon.start().outcome, "qualify");
+  daemon.run(3);
+  daemon.setPart("effector", false);
+  daemon.run(2); // cycles 3–4: at 4 both are silent, and no return is owed
+
+  const readings = events.all().filter((r) => r.kind === "activity" && r.activityKind === "resistance-reading" && r.cycleMark === 4);
+  assert.deepEqual(
+    readings.map((r) => [(r as { entity: string }).entity, (r as { channel?: string }).channel]),
+    [["bulletin", "feed"]],
+    "the bulletin's silence is an absence; the answer's is the agent's own held hand",
+  );
+  assert.equal(absencesAt(events, 4).length, 1);
+
+  const c3 = loopVerdict(events);
+  assert.notEqual(c3.verdict, "fail", c3.detail);
+
+  // The checker reads the declaration from the log's first record: an absence on
+  // the channel that answers, in that cycle, would be a scar made of nothing.
+  const forged = createEventLog();
+  for (const r of events.all()) {
+    forged.append(r.kind === "activity" && r.activityKind === "resistance-reading" && r.cycleMark === 4 ? { ...r, entity: "answer", channel: "ask" } : r);
+  }
+  assert.equal(loopVerdict(forged).verdict, "fail");
+  assert.match(loopVerdict(forged).detail, /absence of answer was made a scar though no return was owed/);
+});

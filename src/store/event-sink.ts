@@ -24,7 +24,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared } from "./resist-event.js";
+import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ChannelDeclared } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
@@ -177,6 +177,7 @@ export interface SerializedResistanceReading {
   readonly delta: number;
   readonly signed: "+" | "-";
   readonly t: number;
+  readonly channel?: string;
 }
 
 /** Serialized form of the genesis `manifest` record (§9; the run's DECIDE@IMPL constitution). */
@@ -187,6 +188,7 @@ export interface SerializedManifest {
   readonly decisions: Readonly<Record<string, unknown>>;
   readonly t: number;
   readonly outward?: readonly OutwardDeclared[];
+  readonly channels?: readonly ChannelDeclared[];
 }
 
 /** Serialized form of a `commit` or a `recovery` line (v0.4.0 §9): log-level, of no datum. */
@@ -207,6 +209,7 @@ export interface SerializedGap {
   readonly lastAt: number;
   readonly startedAt: number;
   readonly outward?: readonly OutwardDeclared[];
+  readonly channels?: readonly ChannelDeclared[];
 }
 
 /** Serialized form of a `part` line (v0.4.0 §6.5): a part stopped or started. */
@@ -271,13 +274,18 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
     return {
       form: "manifest", protocol: rec.protocol, schemaVersion: rec.schemaVersion, decisions: rec.decisions, t: rec.t,
       ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
+      ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
     };
   }
   if (rec.kind === "commit" || rec.kind === "recovery") {
     return { form: rec.kind, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
   if (rec.kind === "gap") {
-    return { form: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt, ...(rec.outward !== undefined ? { outward: rec.outward } : {}) };
+    return {
+      form: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt,
+      ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
+      ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
+    };
   }
   if (rec.kind === "part") return { form: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   switch (rec.activityKind) {
@@ -364,6 +372,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         delta: rec.delta,
         signed: rec.signed,
         t: rec.t,
+        ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
       };
   }
 }
@@ -553,7 +562,11 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
     return { kind: rec.form, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
   if (rec.form === "gap") {
-    return { kind: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt, ...(rec.outward !== undefined ? { outward: rec.outward } : {}) };
+    return {
+      kind: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt,
+      ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
+      ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
+    };
   }
   if (rec.form === "part") return { kind: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   if (rec.form === "layer-exit") {
@@ -679,6 +692,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       delta: rec.delta,
       signed: rec.signed,
       t: rec.t,
+      ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
     };
   }
   if (rec.form === "manifest") {
@@ -689,6 +703,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       decisions: rec.decisions,
       t: rec.t,
       ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
+      ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
     };
   }
   const datum: TaggedDatum = {

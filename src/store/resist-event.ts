@@ -394,6 +394,8 @@ export interface ResistanceReadingActivity {
   readonly delta: number;
   readonly signed: "+" | "-";
   readonly t: number;
+  /** The channel the entity had returned on (v0.4.0); absent when it named none, and on records written before. */
+  readonly channel?: string;
 }
 
 export type ActivityRecord =
@@ -434,6 +436,14 @@ export interface ManifestRecord {
    * way by which content can leave it. Absent on a log written before.
    */
   readonly outward?: readonly OutwardDeclared[];
+  /** The channels that return, as the host declared them at this start (v0.4.0 §6.5). */
+  readonly channels?: readonly ChannelDeclared[];
+}
+
+/** A returning channel as the host declared it: its name, and whether it returns of itself. */
+export interface ChannelDeclared {
+  readonly id: string;
+  readonly returnsOfItself: boolean;
 }
 
 /** An outward channel as the host declared it: its name, what it leads to, and where. */
@@ -509,6 +519,8 @@ export interface GapRecord {
   readonly startedAt: number;
   /** The outward channels the host declares at this start: they hold from here. */
   readonly outward?: readonly OutwardDeclared[];
+  /** The channels that return, as the host declares them at this start. */
+  readonly channels?: readonly ChannelDeclared[];
 }
 
 /**
@@ -664,8 +676,12 @@ export function recordResistanceReading(
   delta: number,
   signed: "+" | "-",
   t: number,
+  channel = "",
 ): ResistanceReadingActivity {
-  return { kind: "activity", activityKind: "resistance-reading", datumId, cycleMark, source, entity, mismatchKind, recurrence, delta, signed, t };
+  return {
+    kind: "activity", activityKind: "resistance-reading", datumId, cycleMark, source, entity, mismatchKind, recurrence, delta, signed, t,
+    ...(channel !== "" ? { channel } : {}),
+  };
 }
 
 /**
@@ -679,8 +695,13 @@ export function recordManifest(
   decisions: Readonly<Record<string, unknown>>,
   t: number,
   outward?: readonly OutwardDeclared[],
+  channels?: readonly ChannelDeclared[],
 ): ManifestRecord {
-  return { kind: "manifest", protocol, schemaVersion, decisions, t, ...(outward !== undefined ? { outward } : {}) };
+  return {
+    kind: "manifest", protocol, schemaVersion, decisions, t,
+    ...(outward !== undefined ? { outward } : {}),
+    ...(channels !== undefined ? { channels } : {}),
+  };
 }
 
 /** Build a `commit` line: a restore point was taken at this place in the log. */
@@ -694,8 +715,13 @@ export function recordPart(part: PartRecord["part"], running: boolean, cycle: nu
 }
 
 /** Build a `gap` line: the loop did not run from `lastAt` to `startedAt`. */
-export function recordGap(lastAt: number, startedAt: number, outward?: readonly OutwardDeclared[]): GapRecord {
-  return { kind: "gap", lastAt, startedAt, ...(outward !== undefined ? { outward } : {}) };
+export function recordGap(
+  lastAt: number,
+  startedAt: number,
+  outward?: readonly OutwardDeclared[],
+  channels?: readonly ChannelDeclared[],
+): GapRecord {
+  return { kind: "gap", lastAt, startedAt, ...(outward !== undefined ? { outward } : {}), ...(channels !== undefined ? { channels } : {}) };
 }
 
 /** Build a `recovery` line: the system was returned to this restore point. */

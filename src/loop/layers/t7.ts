@@ -51,6 +51,12 @@ export interface T7Input {
    */
   readonly noReturnOwed?: boolean;
   /**
+   * The channels that return of themselves, as the host declared them: while no
+   * return is owed, an entity on one of these is still expected, and its silence
+   * is still an absence. Absent: none is (the mind is stopped, or no host said).
+   */
+  readonly ofItself?: ReadonlySet<string>;
+  /**
    * Entities the region reports PRESENT this cycle — able to return if they are
    * going to. An absence is registered only against these.
    *
@@ -80,6 +86,8 @@ export interface T7Input {
  */
 export interface AbsenceReading {
   readonly entity_id: string;
+  /** The channel the entity returned on, when it did (T3 types it into the unit). */
+  readonly channel: string;
   /** How many times this entity had been expected (T7's `seen`). */
   readonly recurrence: number;
   readonly observed: null;
@@ -130,6 +138,12 @@ interface ExpectState {
   lastSeen: number;
 }
 
+/** The physical channel a unit arrived on (T3 types it into the content); "" when it says none. */
+function channelOf(unit: InfoUnit): string {
+  const content = unit.content as { channel?: unknown } | null;
+  return content !== null && typeof content === "object" && typeof content.channel === "string" ? content.channel : "";
+}
+
 export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & Snapshottable {
   const minSeen = opts.minObservationsToExpect ?? 1;
   const baseSpan = opts.attentionSpan ?? Number.POSITIVE_INFINITY;
@@ -172,8 +186,9 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // field's gain (INV-7, read as read-only background; T7 never reaches up
       // into the field).
       // Nothing is owed: the agent's own hand was held, or nothing expects. No
-      // absence is registered, and no vote cast on what was not asked.
-      if (input.noReturnOwed) return { absences: [] };
+      // absence is registered, and no vote cast on what was not asked — except
+      // of what returns of itself, which the held hand did not silence.
+      if (input.noReturnOwed && input.ofItself === undefined) return { absences: [] };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
       // set. INV-7 down-channel — read as background, never written.
@@ -195,11 +210,14 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         // its not-returning is not a mismatch. The return itself, if it comes,
         // is registered as it always was.
         if (tick - st.lastSeen > span) continue;
+        // Its channel answers the agent's emissions, and none went out: it owes nothing.
+        if (input.noReturnOwed && !input.ofItself!.has(channelOf(st.predicted))) continue;
         attended += 1;
         if (input.observed.has(id)) continue;
 
         absences.push({
           entity_id: id,
+          channel: channelOf(st.predicted),
           recurrence: st.seen,
           observed: null, // the missing InfoUnit
           predicted: st.predicted,

@@ -87,6 +87,7 @@ export function gatherT7(
   host: HostCycleInput,
   unasked?: ReadonlySet<string>,
   noReturnOwed = false,
+  ofItself?: ReadonlySet<string>,
 ): T7Input {
   const t5 = mustRead<T5Output>(ch, 7, 5);
   return {
@@ -102,6 +103,7 @@ export function gatherT7(
     unasked,
     // Driver-supplied: no return is owed this cycle (v0.4.0 §6.5).
     ...(noReturnOwed ? { noReturnOwed } : {}),
+    ...(noReturnOwed && ofItself !== undefined ? { ofItself } : {}),
   };
 }
 

@@ -50,5 +50,13 @@ export function renderConformance(report: ConformanceReport): string {
     return [head, claims];
   });
 
-  return [header, evidence, ...lines].join("\n");
+  // The law the log was judged under: the one it declares itself.
+  const l = report.law;
+  const law =
+    l.schemaVersion === null
+      ? "  Law — the log carries no manifest: judged under the current law"
+      : `  Law — judged under the law the log declares: protocol ${l.protocol}, schema ${l.schemaVersion}` +
+        (l.beforeContent ? " (written before v0.4.0: what v0.4.0 asks of a record is not asked of it)" : "");
+
+  return [header, law, evidence, ...lines].join("\n");
 }

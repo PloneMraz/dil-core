@@ -486,3 +486,37 @@ test("§13.4 stays partial when the cycles records happened in go back (a fork r
 test("§13.4 stays partial when a scar records a datum stamped after the collision it met", () => {
   assert.equal(monotonicityOf({ stamped: 12, scarredAt: 10 }), "partial");
 });
+
+// ── A log is judged under the law it declares (2026-11-11) ──
+
+import { recordManifest, type LogRecord, type ManifestRecord } from "../store/resist-event.js";
+
+/** The same run as an earlier version wrote it: schema 5, entries without a record of their own. */
+function asWrittenBefore(records: readonly LogRecord[], schemaVersion: number): EventLog {
+  const log = createEventLog();
+  for (const r of records) {
+    if (r.kind === "manifest") log.append(recordManifest("0.3.5", schemaVersion, (r as ManifestRecord).decisions, r.t));
+    else if (!(r.kind === "activity" && r.activityKind === "entry")) log.append(r);
+  }
+  return log;
+}
+
+test("a log written before v0.4.0 is judged under the law it declares, and the report says so", () => {
+  const { events, gate } = runDaemon(RUN);
+  const now = checkConformance(events, { gate });
+  assert.deepEqual(now.law, { protocol: "0.4.0", schemaVersion: 6, beforeContent: false });
+  assert.ok(now.results.find((r) => r.id === "6")!.claims.some((c) => c.claim.includes("v0.4.0")), "a log of today is asked what v0.4.0 asks");
+
+  const before = checkConformance(asWrittenBefore(events.all(), 5), { gate });
+  assert.deepEqual(before.law, { protocol: "0.3.5", schemaVersion: 5, beforeContent: true });
+  const c6 = before.results.find((r) => r.id === "6")!;
+  assert.equal(c6.verdict, now.results.find((r) => r.id === "6")!.verdict, "its verdict is what it was under its own law");
+  assert.ok(!c6.claims.some((c) => c.claim.includes("v0.4.0")), "what v0.4.0 asks of a record is not asked of it");
+  assert.match(renderConformance(before), /Law — judged under the law the log declares: protocol 0\.3\.5, schema 5 \(written before v0\.4\.0/);
+  assert.match(renderConformance(now), /Law — judged under the law the log declares: protocol 0\.4\.0, schema 6\n/);
+
+  // The same records under today's law: a datum with no entry carrying its content fails.
+  const claimedToday = checkConformance(asWrittenBefore(events.all(), 6), { gate }).results.find((r) => r.id === "6")!;
+  assert.equal(claimedToday.verdict, "fail");
+  assert.match(claimedToday.detail, /with no `entry` carrying its content/);
+});

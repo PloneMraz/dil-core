@@ -122,6 +122,11 @@ export interface CycleDeps {
    * fixture with no host.
    */
   readonly regionChannel?: string;
+  /**
+   * The channels the host declared as returning of themselves (v0.4.0 §6.5):
+   * what they bring is still owed while the effector is stopped. Absent: none.
+   */
+  readonly selfSending?: ReadonlySet<string>;
 }
 
 /**
@@ -264,6 +269,8 @@ export function createCycle(deps: CycleDeps): Cycle {
   /** This cycle: the mind is stopped; and no return is owed (see `run`). */
   let mindStopped = false;
   let noReturnOwed = false;
+  /** While no return is owed: the channels that still owe theirs (none while the mind is stopped). */
+  let ofItself: ReadonlySet<string> | undefined;
   /** Store query-returns awaiting ingestion at the next cycle's T1 (§6.4). */
   let pending: Signal[] = [...(deps.resume?.pendingReturns ?? [])];
   /** What layers emitted laterally last cycle — readable by T2 now (§6.4 rule 3). */
@@ -432,6 +439,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         observed: new Set(t5.output.results.map((r) => r.entity_id)),
         unasked,
         ...(noReturnOwed ? { noReturnOwed } : {}),
+        ...(noReturnOwed && ofItself !== undefined ? { ofItself } : {}),
       },
       field,
       datum,
@@ -495,7 +503,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t6.datum;
     logExit(6);
     channel.publish(6, t6.output);
-    const t7 = runLayer(layers.t7, gatherT7(channel, host, unasked, noReturnOwed), field, datum);
+    const t7 = runLayer(layers.t7, gatherT7(channel, host, unasked, noReturnOwed, ofItself), field, datum);
     datum = t7.datum;
     logExit(7);
     channel.publish(7, t7.output);
@@ -537,6 +545,9 @@ export function createCycle(deps: CycleDeps): Cycle {
       mindStopped = !parts.mind;
       const effectorStopped = !parts.effector;
       noReturnOwed = mindStopped || (lastEmission === null && cycle > 0);
+      // With the mind stopped nothing expects at all. With only the hand held, a
+      // channel that returns of itself still owes its return.
+      ofItself = mindStopped ? undefined : deps.selfSending;
       const field = glob.current();
       // What the log held when the cycle began: the record T5 may read (v0.3.9).
       const before = events.size();
@@ -889,7 +900,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // is left un-measurable in the trace (§8.3 absorption covers absences too).
       for (const a of pass.t7.absences) {
         events.append(
-          recordResistanceReading(datumId(), cycle, "region", a.entity_id, "absence", a.recurrence, a.delta, "-", now()),
+          recordResistanceReading(datumId(), cycle, "region", a.entity_id, "absence", a.recurrence, a.delta, "-", now(), a.channel),
         );
       }
 

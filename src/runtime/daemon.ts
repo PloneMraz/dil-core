@@ -272,9 +272,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // What the host declares can leave it (v0.4.0 §4): recorded at each start,
       // so the log says under which declaration each stretch of it was written.
       const outward = deps.host.outward.map((c) => ({ id: c.id, kind: c.kind, to: c.to }));
+      // And which of its channels return of themselves (v0.4.0 §6.5): what they
+      // bring is still owed while the effector is stopped.
+      const channels = deps.host.channels.map((c) => ({ id: c.id, returnsOfItself: c.returnsOfItself === true }));
       const fresh = events.size() === 0;
       if (fresh) {
-        events.append(collectManifest(clock(), outward));
+        events.append(collectManifest(clock(), outward, channels));
       } else {
         // The parts stay as they were left: a part stopped before the host went
         // down is stopped when it comes up. Read from the log's end back to the
@@ -295,7 +298,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        events.append(recordGap(recordTime(last.record), clock(), outward));
+        events.append(recordGap(recordTime(last.record), clock(), outward, channels));
       }
 
       // Recovery (before the cycle runs): the state the restore point holds is
@@ -343,6 +346,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         resume,
         parts: () => partRuns,
         ...(regionChannel !== undefined ? { regionChannel } : {}),
+        selfSending: new Set(channels.filter((c) => c.returnsOfItself).map((c) => c.id)),
       });
       running = true;
 

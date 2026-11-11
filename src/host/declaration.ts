@@ -30,6 +30,16 @@ export interface ChannelDeclaration {
    * A region whose channels never return is a void field (protocol §4, E2).
    */
   readonly canReturn: boolean;
+  /**
+   * Does this channel return of itself, whatever the agent does (a feed, a
+   * clock, an Other that speaks unasked)? Or only in answer to the agent's
+   * emissions? It matters while the effector is stopped (protocol v0.4.0 §6.5):
+   * "a return that could not come is not an absence". A channel that returns of
+   * itself still owes its return then, and its silence is an absence; one that
+   * answers owes nothing while nothing went out. Absent, it is taken to answer —
+   * the reading that never makes a scar of the agent's own held hand.
+   */
+  readonly returnsOfItself?: boolean;
 }
 
 /**

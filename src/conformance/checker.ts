@@ -90,6 +90,19 @@ export interface CriterionResult {
 export interface ConformanceReport {
   readonly results: readonly CriterionResult[];
   readonly summary: Readonly<Record<ConformanceVerdict, number>>;
+  /**
+   * The law the log was judged under: the one its own first record declares.
+   * `[event]` is immutable and self-describing, so a log is read by the law it
+   * was written under, not by the reader's: what a later version of the
+   * protocol asks of a record is not asked of a log written before it. Null
+   * where the log has no manifest; it is then judged under the current law.
+   */
+  readonly law: {
+    readonly protocol: string | null;
+    readonly schemaVersion: number | null;
+    /** True when the log was written before v0.4.0 (schema 6): its clauses on content are not asked of it. */
+    readonly beforeContent: boolean;
+  };
 }
 
 /**
@@ -314,8 +327,9 @@ export function checkConformance(
   /**
    * The schema the log was written under, by its own first record. A log with
    * no manifest is read under the current one. Before 6 (v0.4.0) an entry
-   * carried tags only and a revision was bare: such a log cannot show what a
-   * datum held, and the claims that ask it are capped, not failed.
+   * carried tags only and a revision was bare, as the protocol then asked: such
+   * a log is judged under the law it declares, and what v0.4.0 asks of a record
+   * is not asked of it. The report says which law that was (`law`).
    */
   const manifest = records.find((r): r is ManifestRecord => r.kind === "manifest");
   const carriesContent = (manifest?.schemaVersion ?? SCHEMA_VERSION) >= 6;
@@ -480,14 +494,34 @@ export function checkConformance(
     const wentOut = emissions.find((e) => effectorStoppedAt.has(e.cycleMark) && !toTheStore(e.action) && e.withheld !== true);
     const unowed = new Set<number>(mindStoppedAt);
     for (const c of [...mindStoppedAt, ...effectorStoppedAt]) unowed.add(c + 1);
-    const falseAbsence = scars.find((sc) => sc.event.mismatch_kind === "absence" && unowed.has(sc.anchor.cycle));
+    // Where no return was owed, an absence is still one on a channel the host
+    // had declared as returning of itself — unless the mind was stopped, when
+    // nothing expects at all. Read in order: the declaration that held by then.
+    let ofItself = new Set<string>();
+    const allowedAt = new Set<number>();
+    let falseAbsence: { cycle: number; entity?: string } | undefined;
+    for (const r of records) {
+      if ((r.kind === "manifest" || r.kind === "gap") && r.channels !== undefined) {
+        ofItself = new Set(r.channels.filter((c) => c.returnsOfItself).map((c) => c.id));
+      }
+      if (falseAbsence !== undefined) break;
+      if (r.kind === "activity" && r.activityKind === "resistance-reading" && r.mismatchKind === "absence" && unowed.has(r.cycleMark)) {
+        if (mindStoppedAt.has(r.cycleMark) || !ofItself.has(r.channel ?? "")) falseAbsence = { cycle: r.cycleMark, entity: r.entity };
+        else allowedAt.add(r.cycleMark);
+      }
+    }
+    // And no absence scar stands in such a cycle without a reading that allows it.
+    if (falseAbsence === undefined) {
+      const bare = scars.find((sc) => sc.event.mismatch_kind === "absence" && unowed.has(sc.anchor.cycle) && !allowedAt.has(sc.anchor.cycle));
+      if (bare) falseAbsence = { cycle: bare.anchor.cycle };
+    }
     const partClaims: ClaimCheck[] =
       stoppedSeals.length === 0
         ? []
         : [
             claim("while the mind was stopped no expectation was formed and nothing was emitted (§6.5, v0.4.0)", "trace", thoughtWhileStopped ? "fail" : "pass"),
             claim("with the effector stopped every emission for the region is recorded as withheld (§6.5, v0.4.0)", "trace", wentOut ? "fail" : "pass"),
-            claim("no absence was made a scar where no return was owed — a cycle in which the mind was stopped, or the one after an emission that did not go out (§6.5, v0.4.0)", "trace", falseAbsence ? "fail" : "pass"),
+            claim("no absence was made a scar where no return was owed — a cycle in which the mind was stopped, or the one after an emission that did not go out, save on a channel declared to return of itself (§6.5, v0.4.0)", "trace", falseAbsence ? "fail" : "pass"),
           ];
     const claims: ClaimCheck[] = [
       claim("every cycle datum's path covers T1→T8 (from layer-exit lines)", "trace", incomplete ? "fail" : "pass"),
@@ -515,7 +549,7 @@ export function checkConformance(
         : wentOut
           ? `at cycle ${wentOut.cycleMark} the effector was stopped, and an emission for the region is not recorded as withheld (§6.5, v0.4.0)`
           : falseAbsence
-            ? `at cycle ${falseAbsence.anchor.cycle} an absence was made a scar though no return was owed (§6.5, v0.4.0)`
+            ? `at cycle ${falseAbsence.cycle} an absence${falseAbsence.entity !== undefined ? ` of ${falseAbsence.entity}` : ""} was made a scar though no return was owed (§6.5, v0.4.0)`
       : incomplete
         ? `a cycle datum's layer-exit lines do not cover T1–T8 (${incomplete.datumId})`
         : flowInconsistent
@@ -816,9 +850,7 @@ export function checkConformance(
           claim("every revision records what changed and a digest of the content after (§9, v0.4.0)", "trace", bareRevision ? "fail" : "pass"),
           claim("what each datum held reads back from the log, every revision fitting and matching its digest (§9, v0.4.0)", "trace", contentless || bareRevision ? "unverifiable" : unreadable ? "fail" : "pass"),
         ]
-      : [
-          claim(`the log was written under schema ${manifest!.schemaVersion}, before v0.4.0: its entries carry tags only and its revisions are bare, so what a datum held does not read back from it (§9)`, "trace", "partial"),
-        ];
+      : [];
     const claims: ClaimCheck[] = [
       claim("every record well-formed — 4 fixed + ≥3 open tags incl domain + anchor", "trace", firstProblem ? "fail" : "pass"),
       claim("every cycle left an activity record (contiguous coverage)", "trace", coverageGap !== null ? "fail" : "pass"),
@@ -900,5 +932,9 @@ export function checkConformance(
   const summary: Record<ConformanceVerdict, number> = { pass: 0, partial: 0, fail: 0, unverifiable: 0 };
   for (const r of results) summary[r.verdict] += 1;
 
-  return { results, summary };
+  return {
+    results,
+    summary,
+    law: { protocol: manifest?.protocol ?? null, schemaVersion: manifest?.schemaVersion ?? null, beforeContent: !carriesContent },
+  };
 }
