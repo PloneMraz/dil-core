@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 17:42 — feat: agent đọc được toàn bộ `[event]`
+**Commit:** `e97fcb2`
+
+Protocol v0.4.0 §9: giới hạn là của một lần đọc, không phải của tầm với. Bốn cách đọc của view ([record-view.ts](src/loop/record-view.ts): `recent`, `about`, `scars`, `cycles`) nhận thêm vị trí bắt đầu đọc lùi (`from`), mặc định vẫn là bản ghi mới nhất trước cycle đang đọc. View cho biết `before` và `scan`, nên luật dự đoán lùi dần bằng cách đọc lại từ `from - scan`, về tới bản ghi đầu tiên. Mỗi lần đọc vẫn quét tối đa `RECORD_SCAN` bản ghi và vẫn để lại bản ghi `read-record`; không lần đọc nào bắt đầu sau vị trí log có trước cycle.
+
+Trên đĩa ([event-sink.ts](src/store/event-sink.ts)), đọc từ một vị trí xa không còn phải phân tích mọi thứ nằm giữa vị trí đó và cuối log: segment nằm hoàn toàn sau vị trí thì bỏ qua nhờ dòng đầu, còn trong segment chứa vị trí thì tìm dòng bằng chia đôi (mỗi dòng mở đầu bằng số thứ tự của nó). Đã so với log trong bộ nhớ qua nhiều segment và các dòng dài hơn một khối đọc.
+
+Tôi đã thử thêm một mục "structural" vào tiêu chí 6 của bộ kiểm cho tầm với này, rồi bỏ: tiêu chí 6 được giữ là chỉ đọc từ trace, và có test giữ điều đó. Tầm với được bảo đảm bằng test của mã.
+
+457 test qua (thêm 3).
+
+---
+
 ### 16:08 — feat: bản ghi nhập mang nội dung, bản ghi revision mang phần bị sửa; `[data]` dựng lại được từ log
 **Commit:** `4dc1e4e`
 
