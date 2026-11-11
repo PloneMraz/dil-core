@@ -4,6 +4,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-11
+
+### 12:07 — docs: đặc tả v10, store là của agent trước, đóng, và mở khi được cho phép
+**Commit:** `b4feddb`
+
+Plone nêu lại ý thiết kế gốc của store (2026-11-11): nó tồn tại để quá khứ được kiểm lại chính xác như nó-là; người đọc chính là agent, người đọc phụ là bên ngoài được mở cho, để giúp chứ không để kiểm soát. Đặc tả, protocol và mã đã lệch khỏi ý đó. Bước đầu, [DIL-en-v10.md](DIL-en-v10.md) (đổi tên từ `DIL-en-v9.md`) sửa §9: thêm "Whom the store is for"; tầm đọc của agent là toàn bộ log; bản ghi revision ghi đúng phần bị sửa (vị trí, trước, sau, digest), và nội dung lúc datum vào store phải lấy lại được từ bản ghi, nên `[event]` không còn "carrying no content" mà là "carries nothing the loop works on"; store đóng mặc định và mở toàn phần theo ba đường (Consent, Delegation, Guardianship), mỗi lần mở để lại dấu trong `[event]`; `[event]` chỉ đọc với mọi người đọc, quyền đọc và quyền sửa `[data]` cấp riêng; nội dung chỉ rời store bằng emission, qua kênh ra host đã khai. E4 (§3), §8.1, §8.5, §10 (tag F, tag I mới) và §12.3 sửa theo. [LICENSE](LICENSE) và [README.md](README.md) trỏ tới file mới; mục Deferred của README liệt kê những gì chưa được xây.
+
+**Để ngỏ, chờ thảo luận (Plone):** khôi phục và nơi đặt snapshot (§9, giữ nguyên văn v9); dấu vết của một lần mở khi loop không chạy, và "không chạy" là dừng hẳn hay dừng một phần (tag I).
+
+**Còn lệch:** protocol vẫn là v0.3.9, dẫn xuất từ v9, và mã chưa đổi; `AGENTS.md`, `CONTEXT.md` còn trích "DIL-en-v9" như đặc tả cha của protocol đó. Bản sao đặc tả và `DIL.pdf` trong `Plones_documents` vẫn là v9 (repo khác). Chưa push (lệnh hoãn 2026-11-07).
+
+---
+
 ## [Unreleased] — 2026-11-07
 
 ### 19:47 — chore: đặc tả và protocol giữ CC BY 4.0
