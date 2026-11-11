@@ -4,6 +4,36 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-12
+
+### 01:34 — feat: store được mã hoá trên đĩa, chìa do host giữ
+**Commit:** `2388c20`
+
+Protocol v0.4.0 §9 "The store is closed". Plone chọn mã hoá theo từng bản ghi trước, rồi đo (2026-11-11).
+
+- **Hai tầng chìa** ([cipher.ts](src/store/cipher.ts)), theo dàn ý định dạng vault đã công bố của Cryptomator, mã tự viết bằng `node:crypto`. Chìa của host do host trao một lần lúc requisition (`host.store.key`) và không được ghi ở đâu; nó chỉ bọc chìa dữ liệu của store (AES-KW), lưu trong `store/DIL-KEY.json`.
+- **Mỗi bản ghi niêm phong riêng** bằng AES-256-GCM, dưới chìa dẫn xuất (HKDF) cho từng segment của log, từng datum, từng object của kho commit; gắn với vị trí của nó; nén trước nếu nhỏ đi. Dòng log giữ số thứ tự ở dạng rõ, nên việc đọc từ bất kỳ vị trí nào vẫn không phải mở phần nằm trước.
+- **`fileKey`** ([key.ts](src/host/key.ts)): cách giữ chìa tham chiếu, một file chỉ chủ đọc được, đặt ngoài store. File bị người khác đọc được thì bị từ chối.
+- **Từ chối:** host khai nơi lưu mà không khai chìa; chìa không phải của store này; đọc file của store mà không có chìa (`StoreClosedError`). Công cụ `dil` nhận `--key` cho người giữ bản sao chìa.
+- **Đã kiểm:** tìm trong mọi file của một store những gì nó chứa, không thấy gì. Điểm khôi phục của store khác không mở được dưới chìa của store này.
+
+**Số đo** (4.000 cycle, [measure-store.mjs](scripts/measure-store.mjs)):
+
+| | Chưa mã hoá | Đã mã hoá |
+|---|---|---|
+| `[event]` | 162 MB | 168 MB |
+| `commits/` | 89 MB | 18 MB |
+| `[data]` | 3,8 MB | 4,5 MB |
+| Thời gian chạy | 39 giây | 87 giây |
+
+Nén từng bản ghi gần như bù đúng phần phình do base64, nên `[event]` hầu như không đổi; mức nén 10 lần đo trên cả file thì cách này không đạt được. Thời gian tăng khoảng 12 ms mỗi cycle trong kịch bản này (mỗi cycle khoảng 100 dòng log và một commit). Hai chỗ tốn nhất đã được giảm: chìa dẫn xuất và datum đã mở được giữ sẵn trong bộ nhớ, có giới hạn (`DATA_OPENED_AT_HAND`).
+
+**Còn ở dạng rõ, đã khai trong `STORE_ENCRYPTION`:** bố cục thư mục, tên và kích thước file, số thứ tự bản ghi, id của datum, tên object (hash), `DIL-CLAIM.json`.
+
+README: ví dụ khởi đầu dùng `fileKey` và đọc lại log bằng chìa; đầu ra mẫu được chạy lại (72 bản ghi; 4 pass, 3 partial, 0 fail). 490 test qua (thêm 10).
+
+---
+
 ## [Unreleased] — 2026-11-11
 
 ### 18:32 — feat: prompt gửi mô hình và câu trả lời được ghi nguyên văn
