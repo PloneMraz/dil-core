@@ -125,3 +125,26 @@ test("the mind's transport sends nothing to a model outside the host that the ho
   assert.equal(answer.ok, false);
   assert.match((answer as { error: string }).error, /^not sent: .* is no outward channel it declared/);
 });
+
+// ── What is sent a model outside the host is read from the trace too ──
+
+import { recordExchange } from "../store/resist-event.js";
+
+test("something sent a model outside the host by a channel the host had not declared is caught from the trace", () => {
+  const sent = [{ role: "user", content: "what the store holds" }];
+  const declared = createEventLog();
+  run(declared, [REGION, MODEL], 2);
+  declared.append(recordExchange("cycle-1", 1, 5, { to: MODEL.to, model: "hosted", via: "model", sent, returned: { ok: true, text: "{}" } }, 1));
+  assert.notEqual(store6(declared).verdict, "fail", store6(declared).detail);
+
+  const undeclared = createEventLog();
+  run(undeclared, [REGION], 2); // the host never said it had a way out to a model
+  undeclared.append(recordExchange("cycle-1", 1, 5, { to: MODEL.to, model: "hosted", via: "model", sent, returned: { ok: true, text: "{}" } }, 1));
+  assert.equal(store6(undeclared).verdict, "fail");
+  assert.match(store6(undeclared).detail, /something left by "model", a channel the host had not declared/);
+
+  const inside = createEventLog();
+  run(inside, [REGION], 2);
+  inside.append(recordExchange("cycle-1", 1, 5, { to: "http://127.0.0.1:8080/v1", sent, returned: { ok: true, text: "{}" } }, 1));
+  assert.notEqual(store6(inside).verdict, "fail", "a model inside the host: nothing left it");
+});

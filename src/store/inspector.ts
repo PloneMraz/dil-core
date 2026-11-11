@@ -78,6 +78,8 @@ export function inspectEventLog(log: EventLog): string {
         return `  #${i}  [emission] ${r.datumId} @T${r.issuingLayer} ${r.register} ${preview(r.action)} (c${r.cycleMark}) ${clock(r.t)}`;
       case "revision":
         return `  #${i}  [revision] ${r.datumId} @T${r.issuingLayer}${r.changes !== undefined ? ` ${r.changes.length} part(s) changed` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
+      case "exchange":
+        return `  #${i}  [exchange] ${r.datumId} @T${r.issuingLayer} with ${r.model ?? "a model"} at ${r.to}${r.via !== undefined ? ` via ${r.via}` : ""}: ${preview(r.sent)} → ${preview(r.returned)} (c${r.cycleMark}) ${clock(r.t)}`;
       case "entry":
         return `  #${i}  [entry] ${r.datumId} ${displayName(r.datum)} payload=${preview(r.datum.payload)} (c${r.cycleMark ?? "-"}) ${clock(r.t)}`;
       case "read":

@@ -20,6 +20,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { isOutsideHost } from "../host/declaration.js";
 
 export interface ModelEndpoint {
   /** The base URL: `http://127.0.0.1:8080/v1`, or a provider's. */
@@ -41,20 +42,8 @@ export interface ModelEndpoint {
   readonly outward?: { readonly id: string; readonly kind: string; readonly to: string };
 }
 
-/**
- * Whether an endpoint is outside the host: any address but the host's own
- * (`localhost`, a loopback address). Declared reading, not derived: a model
- * served on the same machine is the host's; one reached over a network is not.
- */
-export function isOutsideHost(url: string): boolean {
-  let name: string;
-  try {
-    name = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  } catch {
-    return true; // what cannot be read as an address is not known to be the host's
-  }
-  return !(name === "localhost" || name.endsWith(".localhost") || name === "::1" || /^127(\.\d{1,3}){3}$/.test(name));
-}
+/** Whether an endpoint is outside the host: the host's to say (host/declaration.ts). */
+export { isOutsideHost };
 
 export interface ChatMessage {
   readonly role: "system" | "user" | "assistant";

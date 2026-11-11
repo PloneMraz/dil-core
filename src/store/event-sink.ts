@@ -212,6 +212,20 @@ export interface SerializedGap {
   readonly channels?: readonly ChannelDeclared[];
 }
 
+/** Serialized form of an `exchange` line (v0.4.0 §9): what was sent a model and what came back. */
+export interface SerializedExchange {
+  readonly form: "exchange";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly issuingLayer: LayerIndex;
+  readonly to: string;
+  readonly model?: string;
+  readonly via?: string;
+  readonly sent: unknown;
+  readonly returned: unknown;
+  readonly t: number;
+}
+
 /** Serialized form of a `part` line (v0.4.0 §6.5): a part stopped or started. */
 export interface SerializedPart {
   readonly form: "part";
@@ -236,6 +250,7 @@ export type SerializedEventRecord =
   | SerializedRecovery
   | SerializedGap
   | SerializedPart
+  | SerializedExchange
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -318,6 +333,13 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         form: "revision", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, t: rec.t,
         ...(rec.changes !== undefined ? { changes: rec.changes } : {}),
         ...(rec.digest !== undefined ? { digest: rec.digest } : {}),
+      };
+    case "exchange":
+      return {
+        form: "exchange", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, to: rec.to,
+        ...(rec.model !== undefined ? { model: rec.model } : {}),
+        ...(rec.via !== undefined ? { via: rec.via } : {}),
+        sent: rec.sent, returned: rec.returned, t: rec.t,
       };
     case "entry": {
       const f = rec.datum.fixed;
@@ -614,6 +636,14 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       t: rec.t,
       ...(rec.changes !== undefined ? { changes: rec.changes } : {}),
       ...(rec.digest !== undefined ? { digest: rec.digest } : {}),
+    };
+  }
+  if (rec.form === "exchange") {
+    return {
+      kind: "activity", activityKind: "exchange", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, to: rec.to,
+      ...(rec.model !== undefined ? { model: rec.model } : {}),
+      ...(rec.via !== undefined ? { via: rec.via } : {}),
+      sent: rec.sent, returned: rec.returned, t: rec.t,
     };
   }
   if (rec.form === "entry") {

@@ -122,6 +122,8 @@ export interface T5Output {
   readonly writes?: readonly WriteRequest[];
   /** The actions the rule pushed to the region as tests this cycle, in order (§6.4). */
   readonly tests?: readonly unknown[];
+  /** What the rule sent its model and what came back this cycle, in order (v0.4.0 §9). */
+  readonly exchanges?: readonly Exchange[];
 }
 
 export interface T5Options {
@@ -223,7 +225,26 @@ export type PredictRule = (
   field?: ModField,
   read?: StoreView,
   record?: RecordView,
+  said?: ExchangeFn,
 ) => InfoUnit | Expecting;
+
+/**
+ * What the mind sent a model it thinks with, and what came back, word for word
+ * (v0.4.0 §9, "What leaves the store"). `to` is the model's address and `model`
+ * its name there; `via` the outward channel the host declared for it, when the
+ * model is outside the host. The driver records each: a layer does not write
+ * the log.
+ */
+export interface Exchange {
+  readonly to: string;
+  readonly model?: string;
+  readonly via?: string;
+  readonly sent: unknown;
+  readonly returned: unknown;
+}
+
+/** The rule's telling of an exchange with its model: the last parameter of `PredictRule`. */
+export type ExchangeFn = (exchange: Exchange) => void;
 
 /** An action pushed to the region to test an expectation (§6.4). It emits nothing else. */
 export type TestFn = (action: unknown) => void;
@@ -334,6 +355,10 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         writes.push(request);
       };
       // And its road to the region: a test, recorded from T5 (§6.4).
+      const exchanges: Exchange[] = [];
+      const said: ExchangeFn = (exchange) => {
+        exchanges.push(exchange);
+      };
       const tests: unknown[] = [];
       const test: TestFn = (action) => {
         tests.push(action);
@@ -350,7 +375,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said);
         const predicted = isExpecting(out) ? out.predicted : out;
         const confidence = Math.min(1, count / recurrence);
 
@@ -400,6 +425,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         results,
         ...(writes.length > 0 ? { writes } : {}),
         ...(tests.length > 0 ? { tests } : {}),
+        ...(exchanges.length > 0 ? { exchanges } : {}),
       };
     },
     // INV-4: predicted and observed are InfoUnits leaving the layer.

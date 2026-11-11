@@ -24,6 +24,7 @@
 import { AXES, axis } from "../loop/field.js";
 import type { InfoUnit } from "../loop/types.js";
 import type { Description } from "../loop/layers/t3.js";
+import type { Exchange } from "../loop/layers/t5.js";
 import { chat as sendChat, type ChatFn, type ChatMessage, type ModelEndpoint } from "./endpoint.js";
 import type { Context, Model, Proposal, Thinking } from "./model.js";
 
@@ -85,6 +86,8 @@ export function languageModel(opts: LanguageModelOptions): LanguageModel {
   const notes: string[] = [];
   let pending: Proposal | null = null;
   let lastProblem: string | undefined;
+  // What was sent and what came back, word for word, until the mind takes it.
+  let exchanges: Exchange[] = [];
 
   const prompt = (c: Context): ChatMessage[] => {
     const shown = {
@@ -105,6 +108,12 @@ export function languageModel(opts: LanguageModelOptions): LanguageModel {
   return {
     notes: () => [...notes],
 
+    exchanged: () => {
+      const out = exchanges;
+      exchanges = [];
+      return out;
+    },
+
     expect: (s) => {
       const b = beliefs.get(s.entityId);
       return b === undefined ? {} : { value: b.value, heldBy: b.id !== undefined ? [b.id] : [] };
@@ -117,6 +126,13 @@ export function languageModel(opts: LanguageModelOptions): LanguageModel {
     think(c: Context): Thinking | null {
       const messages = prompt(c);
       const result = send(opts.endpoint, messages);
+      exchanges.push({
+        to: opts.endpoint.url,
+        model: opts.endpoint.model,
+        ...(opts.endpoint.outward !== undefined ? { via: opts.endpoint.outward.id } : {}),
+        sent: messages,
+        returned: result,
+      });
       if (!result.ok) {
         notes.push(`request failed: ${result.error}`);
         lastProblem = "the request for it failed; nothing changed";

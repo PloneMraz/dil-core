@@ -192,3 +192,55 @@ test("an endpoint no one answers at is a failed request, not a crash", () => {
   const r = chat({ url: "http://127.0.0.1:9/v1", model: "local", timeoutMs: 2_000 }, [{ role: "user", content: "hi" }]);
   assert.equal(r.ok, false);
 });
+
+// ── v0.4.0 §9: what the mind sends its model, and what comes back, word for word ──
+
+import type { ExchangeActivity } from "../store/resist-event.js";
+import { SYSTEM_PROMPT } from "./language.js";
+
+const exchangesOf = (events: { all(): readonly unknown[] }) =>
+  (events.all() as { kind: string; activityKind?: string }[]).filter(
+    (r): r is ExchangeActivity => r.kind === "activity" && r.activityKind === "exchange",
+  );
+
+test("each prompt and its answer are in the log, word for word, in the cycle they were exchanged in", () => {
+  const text = JSON.stringify({ expect: w("rain"), note: "it changed", ask: [], command: null });
+  const send = scripted(text);
+  const { step, events } = loop(createMind(languageModel({ endpoint: ENDPOINT, chat: send })).rule);
+  step("sun");
+  step("sun");
+  assert.equal(exchangesOf(events).length, 0, "nothing was sent, nothing is recorded");
+  step("rain"); // the expectation fails: the mind asks its model
+
+  const [x] = exchangesOf(events);
+  assert.ok(x !== undefined);
+  assert.equal(x.cycleMark, 2);
+  assert.equal(x.issuingLayer, 5);
+  assert.equal(x.to, ENDPOINT.url);
+  assert.equal(x.model, "local");
+  assert.equal(x.via, undefined, "a model inside the host: what was sent did not leave it");
+  // Word for word: exactly what the transport was handed, and exactly what it gave back.
+  assert.deepEqual(x.sent, send.prompts[0]);
+  assert.deepEqual((x.sent as ChatMessage[])[0], { role: "system", content: SYSTEM_PROMPT });
+  assert.deepEqual(x.returned, { ok: true, text });
+});
+
+test("a request that fails is recorded with why: what was sent, and that nothing came back", () => {
+  const { step, events } = loop(
+    createMind(languageModel({ endpoint: ENDPOINT, chat: () => ({ ok: false, error: "refused" }) })).rule,
+  );
+  step("sun");
+  step("rain");
+  const [x] = exchangesOf(events);
+  assert.deepEqual(x!.returned, { ok: false, error: "refused" });
+  assert.equal(((x!.sent as ChatMessage[])[1]!.content.includes('"came_back"')), true);
+});
+
+test("what is sent a model outside the host names the channel it left by", () => {
+  const declared = { id: "model", kind: "model", to: "https://models.example/v1" };
+  const outside = { url: "https://models.example/v1", model: "hosted", outward: declared };
+  const { step, events } = loop(createMind(languageModel({ endpoint: outside, chat: scripted("{}") })).rule);
+  step("sun");
+  step("rain");
+  assert.equal(exchangesOf(events)[0]!.via, "model");
+});

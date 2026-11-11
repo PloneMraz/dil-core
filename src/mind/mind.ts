@@ -91,7 +91,12 @@ export function createMind(model: Model): Mind {
   // What it wrote with a model's handle, until the write comes back with its id.
   let awaited: { readonly payload: string; readonly handle: object }[] = [];
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said) => {
+    // Whatever the model sends another model while it is asked, the mind tells
+    // the driver, which records it word for word (v0.4.0 §9).
+    const tell = (): void => {
+      for (const e of model.exchanged?.() ?? []) said?.(e);
+    };
     const cycle = field?.t ?? 0;
     const standing = window.length > 0 ? window[window.length - 1]! : observed;
 
@@ -133,6 +138,7 @@ export function createMind(model: Model): Mind {
       field,
     };
     const expected = model.expect(situation);
+    tell();
     expectations += 1;
     const byModel = expected.value !== undefined;
     const predicted = byModel ? withValue(observed, expected.value) : standing;
@@ -147,6 +153,7 @@ export function createMind(model: Model): Mind {
     if (hit) held += 1;
     const arrival: Arrival = { ...situation, value, unit: observed, held: hit, expected: valueOf(predicted) };
     writeAll(model.observe?.(arrival), "learned");
+    tell();
 
     // 3. Think, on an expectation that failed — as often a cycle as alertness allows.
     if (cycle !== thoughtCycle) {
@@ -159,6 +166,7 @@ export function createMind(model: Model): Mind {
       thoughtsThisCycle += 1;
       thoughts += 1;
       const thinking = model.think(context);
+      tell();
       recalled = [];
       if (thinking !== null) {
         writeAll(thinking.writes, "thought");
@@ -171,6 +179,7 @@ export function createMind(model: Model): Mind {
 
     // 4. Command: what the model proposes, pushed as T5's test (§6.4).
     const proposal = model.propose?.(context) ?? null;
+    tell();
     if (proposal !== null && test !== undefined) {
       test(proposal.action);
       commands.push({ cycle, proposal });

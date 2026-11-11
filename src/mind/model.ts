@@ -17,6 +17,7 @@
 
 import type { InfoUnit, ModField } from "../loop/types.js";
 import type { Description } from "../loop/layers/t3.js";
+import type { Exchange } from "../loop/layers/t5.js";
 import type { OpenTags } from "../store/tags.js";
 
 /** What is being predicted: WHICH situation, never its answer (INV-8). */
@@ -93,6 +94,12 @@ export interface Model {
   propose?(context: Context): Proposal | null;
   /** A datum it asked to be written, with a handle, has come back: its id. */
   acknowledge?(handle: object, datumId: string): void;
+  /**
+   * What it sent a model since it was last asked, and what came back, word for
+   * word, in order — given once (v0.4.0 §9). A model that thinks with nothing
+   * outside itself has none to give.
+   */
+  exchanged?(): readonly Exchange[];
 }
 
 /**

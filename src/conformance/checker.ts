@@ -45,6 +45,7 @@ import { isProvenanceEdge } from "../store/data-store.js";
 import { recordSeq } from "../store/event-log.js";
 import { invalidOpenTagReason, type OpenTags as OpenTagsLike } from "../store/tags.js";
 import type { GateResult } from "../precondition/gate.js";
+import { isOutsideHost } from "../host/declaration.js";
 import { REFLECTION_MECHANISM } from "../runtime/decisions.js";
 import {
   CONFORMANCE_DIVERSITY_WINDOW,
@@ -835,14 +836,20 @@ export function checkConformance(
       for (const r of records) {
         if ((r.kind === "manifest" || r.kind === "gap") && r.outward !== undefined) declared = new Set(r.outward.map((c) => c.id));
         if (undeclared !== undefined || declared === undefined) continue;
-        if (r.kind !== "activity" || r.activityKind !== "emission") continue;
+        if (r.kind !== "activity") continue;
+        // What was sent a model outside the host left it too, by a declared channel.
+        if (r.activityKind === "exchange") {
+          if (isOutsideHost(r.to) && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
+          continue;
+        }
+        if (r.activityKind !== "emission") continue;
         const toStore = r.action !== null && typeof r.action === "object" && (r.action as { kind?: unknown }).kind === "query";
         if (!toStore && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
       }
     }
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
-        ? [claim("every emission that left the agent names an outward channel the host had declared (§9, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
+        ? [claim("every emission that left the agent, and everything sent a model outside the host, names an outward channel the host had declared (§9, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
         : [];
     const contentClaims: ClaimCheck[] = carriesContent
       ? [
@@ -894,7 +901,7 @@ export function checkConformance(
               : unreadable
                 ? `${unreadable} (§9, v0.4.0)`
               : undeclared
-                ? `an emission at cycle ${undeclared.cycle} left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
+                ? `at cycle ${undeclared.cycle} something left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",

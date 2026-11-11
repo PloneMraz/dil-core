@@ -108,6 +108,22 @@ export interface OutwardChannel {
   readonly to: string;
 }
 
+/**
+ * Whether an address is outside the host: any but the host's own (`localhost`,
+ * a loopback address). Declared reading, not derived: a model served on the
+ * same machine is the host's; one reached over a network is not. What goes to
+ * an address outside the host leaves it (protocol v0.4.0 §9).
+ */
+export function isOutsideHost(url: string): boolean {
+  let name: string;
+  try {
+    name = new URL(url).hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  } catch {
+    return true; // what cannot be read as an address is not known to be the host's
+  }
+  return !(name === "localhost" || name.endsWith(".localhost") || name === "::1" || /^127(\.\d{1,3}){3}$/.test(name));
+}
+
 export interface HostDeclaration {
   /**
    * E1 — Differentiability. A boundary permitting an internal/external

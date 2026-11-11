@@ -318,6 +318,36 @@ export interface EmissionActivity {
 }
 
 /**
+ * An exchange with a model (v0.4.0 §9, "What leaves the store"): what the mind
+ * sent a model it thinks with, and what came back, word for word. So that when
+ * something went wrong it can be told whether the prompt said the wrong thing
+ * or the model made the wrong thing of it (Plone, 2026-11-11). Recorded for a
+ * model inside the host as for one outside it; where it is outside, what was
+ * sent left the host, by the outward channel the host declared for it (`via`).
+ * Like an emission's, the line is the cycle datum's.
+ */
+export interface ExchangeActivity {
+  readonly kind: "activity";
+  readonly activityKind: "exchange";
+  /** The cycle datum the exchange belongs to. */
+  readonly datumId: string;
+  readonly cycleMark: number;
+  /** The layer whose work asked (T5, where the mind sits). */
+  readonly issuingLayer: LayerIndex;
+  /** The model's address. */
+  readonly to: string;
+  /** Its name there, when it has one. */
+  readonly model?: string;
+  /** The outward channel it went by; absent for a model inside the host. */
+  readonly via?: string;
+  /** What was sent, word for word. */
+  readonly sent: unknown;
+  /** What came back, word for word — an answer, or why there was none. */
+  readonly returned: unknown;
+  readonly t: number;
+}
+
+/**
  * Crystallization — the ONE-TIME event where T2 first draws the self/environment
  * distinction (§7: "the self crystallizes at that T2 [of cycle-0]"). It records
  * the *act* of distinguishing self from environment — a trace a third party reads
@@ -408,6 +438,7 @@ export type ActivityRecord =
   | ResistanceReadingActivity
   | RevisionActivity
   | EntryActivity
+  | ExchangeActivity
   | ReadActivity
   | ReadRecordActivity;
 
@@ -707,6 +738,25 @@ export function recordManifest(
 /** Build a `commit` line: a restore point was taken at this place in the log. */
 export function recordCommit(restorePoint: string, place: number, cycle: number, t: number): CommitRecord {
   return { kind: "commit", restorePoint, place, cycle, t };
+}
+
+/** Build an `exchange` line: what was sent a model and what came back, word for word. */
+export function recordExchange(
+  datumId: string,
+  cycleMark: number,
+  issuingLayer: LayerIndex,
+  exchange: { readonly to: string; readonly model?: string; readonly via?: string; readonly sent: unknown; readonly returned: unknown },
+  t: number,
+): ExchangeActivity {
+  return {
+    kind: "activity", activityKind: "exchange", datumId, cycleMark, issuingLayer,
+    to: exchange.to,
+    ...(exchange.model !== undefined ? { model: exchange.model } : {}),
+    ...(exchange.via !== undefined ? { via: exchange.via } : {}),
+    sent: exchange.sent,
+    returned: exchange.returned,
+    t,
+  };
 }
 
 /** Build a `part` line: a part of the agent stopped, or started again. */

@@ -35,6 +35,7 @@ import {
   recordProvenance,
   recordEmission,
   recordEntry,
+  recordExchange,
   recordCrystallization,
   recordExpectation,
   recordResistanceReading,
@@ -754,6 +755,13 @@ export function createCycle(deps: CycleDeps): Cycle {
       record = undefined;
       for (const [purpose, seqs] of cycleRecordReads ?? []) {
         events.append(recordReadRecord(datumId(), cycle, 5, purpose, seqs, now()));
+      }
+
+      // ── What the mind sent its model, and what came back (v0.4.0 §9) ──
+      // Word for word, one line for each: so that what a model made of what it
+      // was told can be read beside what it was told.
+      for (const x of pass.t5.exchanges ?? []) {
+        events.append(recordExchange(datumId(), cycle, 5, x, now()));
       }
 
       // ── The store answers the queries raised this cycle (§6.4, §9 open layer) ──
