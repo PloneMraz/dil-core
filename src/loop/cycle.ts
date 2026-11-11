@@ -307,10 +307,12 @@ export function createCycle(deps: CycleDeps): Cycle {
       if (recordReads !== mine) throw new Error("the record's view is read within its cycle only");
     };
     return {
-      recent: (purpose, limit) => (open(), inner.recent(purpose, limit)),
-      about: (datumId, purpose, limit) => (open(), inner.about(datumId, purpose, limit)),
-      scars: (sourceId, purpose, limit) => (open(), inner.scars(sourceId, purpose, limit)),
-      cycles: (purpose, limit) => (open(), inner.cycles(purpose, limit)),
+      before: inner.before,
+      scan: inner.scan,
+      recent: (purpose, limit, from) => (open(), inner.recent(purpose, limit, from)),
+      about: (datumId, purpose, limit, from) => (open(), inner.about(datumId, purpose, limit, from)),
+      scars: (sourceId, purpose, limit, from) => (open(), inner.scars(sourceId, purpose, limit, from)),
+      cycles: (purpose, limit, from) => (open(), inner.cycles(purpose, limit, from)),
     };
   }
   /**

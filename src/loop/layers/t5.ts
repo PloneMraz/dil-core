@@ -76,9 +76,12 @@ export interface StoreView {
  * record"). The whole store is the agent's history; `[data]` is its memory and
  * `[event]` the record of what happened, which the agent reads and never alters.
  * The link is open: the driver hands it to the rule every cycle, and whether to
- * read is the rule's. Each way of reading goes back from the newest record
- * before the cycle that reads, at most `RECORD_SCAN` records, and returns at
- * most `limit`: `recent`, every record; `about`, the records of one datum (its
+ * read is the rule's. Each way of reading goes back from a place in the chain
+ * (`from`; by default `before`, the newest record before the cycle that reads),
+ * through at most `scan` records, and returns at most `limit`. The bound is on
+ * one read, never on the reach (v0.4.0 §9): a read may begin at any place the
+ * log held before the cycle, so by reading again from `from - scan` the rule
+ * reaches any record of its history, back to the first. The ways of reading: `recent`, every record; `about`, the records of one datum (its
  * entry, its moves, its revisions, the lines it left, and for a cycle datum its
  * seal and the lines of its cycle); `scars`, the scars recorded against one
  * resistance source; `cycles`, the seals of the latest cycles — what each
@@ -89,10 +92,14 @@ export interface StoreView {
  * read among what the datum was built from as `event:<seq>`.
  */
 export interface RecordView {
-  recent(purpose: string, limit?: number): readonly SeqRecord[];
-  about(datumId: string, purpose: string, limit?: number): readonly SeqRecord[];
-  scars(sourceId: string, purpose: string, limit?: number): readonly SeqRecord[];
-  cycles(purpose: string, limit?: number): readonly SeqRecord[];
+  /** How many records the log held before the cycle that reads: where a read begins by default. */
+  readonly before: number;
+  /** How many records one read goes back through, at most. */
+  readonly scan: number;
+  recent(purpose: string, limit?: number, from?: number): readonly SeqRecord[];
+  about(datumId: string, purpose: string, limit?: number, from?: number): readonly SeqRecord[];
+  scars(sourceId: string, purpose: string, limit?: number, from?: number): readonly SeqRecord[];
+  cycles(purpose: string, limit?: number, from?: number): readonly SeqRecord[];
 }
 
 export interface T5Input {

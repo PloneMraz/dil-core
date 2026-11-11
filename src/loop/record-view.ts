@@ -11,8 +11,9 @@
  * reach into `[data]` or correct the store. It sees what the log held before the
  * cycle that reads (`before`, a place in the chain): what is being appended in
  * this cycle is met in it, not yet history. Each way of reading goes back from
- * there, newest first, through at most `scan` records — read only as far as it
- * needs — and returns at most `limit`; what it returns is what was read, and `onRead` is told, by purpose,
+ * there, or from any earlier place the reader names (`from`: the whole log is
+ * within the agent's reach, v0.4.0 §9), newest first, through at most `scan`
+ * records — read only as far as it needs — and returns at most `limit`; what it returns is what was read, and `onRead` is told, by purpose,
  * so the driver records it — a layer does not write the log.
  */
 
@@ -38,10 +39,13 @@ export function createRecordView(
   onRead: (purpose: string, seqs: readonly number[]) => void,
   scan: number = RECORD_SCAN,
 ): RecordView {
-  function read(purpose: string, keep: (r: LogRecord) => boolean, limit: number): readonly SeqRecord[] {
+  function read(purpose: string, keep: (r: LogRecord) => boolean, limit: number, from: number): readonly SeqRecord[] {
+    if (!Number.isInteger(from) || from < 0 || from > before) {
+      throw new Error(`the record is read back from a place it held before this cycle (0 to ${before}), not from ${String(from)}`);
+    }
     const out: SeqRecord[] = [];
     if (limit <= 0) return out;
-    for (const r of log.iterBack(before, scan)) {
+    for (const r of log.iterBack(from, scan)) {
       if (!keep(r.record)) continue;
       out.push(r);
       if (out.length >= limit) break;
@@ -50,11 +54,13 @@ export function createRecordView(
     return out;
   }
   return {
-    recent: (purpose, limit = scan) => read(purpose, () => true, limit),
-    about: (datumId, purpose, limit = scan) => read(purpose, (r) => datumOf(r) === datumId, limit),
-    scars: (sourceId, purpose, limit = scan) =>
-      read(purpose, (r) => r.kind === "scar" && r.event.source_id === sourceId, limit),
-    cycles: (purpose, limit = scan) =>
-      read(purpose, (r) => r.kind === "activity" && r.activityKind === "cycle-seal", limit),
+    before,
+    scan,
+    recent: (purpose, limit = scan, from = before) => read(purpose, () => true, limit, from),
+    about: (datumId, purpose, limit = scan, from = before) => read(purpose, (r) => datumOf(r) === datumId, limit, from),
+    scars: (sourceId, purpose, limit = scan, from = before) =>
+      read(purpose, (r) => r.kind === "scar" && r.event.source_id === sourceId, limit, from),
+    cycles: (purpose, limit = scan, from = before) =>
+      read(purpose, (r) => r.kind === "activity" && r.activityKind === "cycle-seal", limit, from),
   };
 }

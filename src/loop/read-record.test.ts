@@ -179,3 +179,82 @@ test("the durable log read record by record stops where the reader stops, and ag
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ── v0.4.0 §9: the agent's reach is the whole log; the bound is on one read ──
+
+import { createRecordView } from "./record-view.js";
+import { recordLayerExit, recordEmission } from "../store/resist-event.js";
+
+test("by successive reads the rule reaches every record of its history, back to the first", () => {
+  const events = createEventLog();
+  for (let i = 0; i < 23; i++) events.append(recordLayerExit(`d-${i}`, i, 1, i));
+  const before = 20; // the cycle that reads began when the log held 20 records
+  const read: number[][] = [];
+  const view = createRecordView(events, before, (_p, seqs) => read.push([...seqs]), 6);
+  assert.equal(view.before, 20);
+  assert.equal(view.scan, 6);
+
+  const met: number[] = [];
+  for (let from = view.before; from > 0; from -= view.scan) {
+    for (const r of view.recent("history", view.scan, Math.max(from, 0))) met.push(r.seq);
+  }
+  assert.deepEqual(met, Array.from({ length: 20 }, (_, i) => 19 - i), "every record before the cycle, once, newest first");
+  assert.equal(read.length, 4, "each read told the driver what it read");
+
+  // One read is still bounded, wherever it begins; and a filtered read begins there too.
+  assert.deepEqual(view.recent("history", 100, 9).map((r) => r.seq), [8, 7, 6, 5, 4, 3]);
+  assert.deepEqual(view.about("d-2", "one datum", 5, 4).map((r) => r.seq), [2]);
+  assert.deepEqual(view.about("d-2", "one datum", 5, 2).map((r) => r.seq), [], "it lies at the place read from, not before it");
+
+  // What this cycle is appending is not history yet: no read begins past `before`.
+  assert.throws(() => view.recent("ahead", 1, 21), /held before this cycle/);
+  assert.throws(() => view.recent("nowhere", 1, -1), /held before this cycle/);
+  assert.throws(() => view.recent("nowhere", 1, 2.5), /held before this cycle/);
+});
+
+test("a read that begins far back in the durable log finds its place, across segments and past long lines", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dil-reach-"));
+  try {
+    // Small segments, so the log spans many; some lines far longer than a block read.
+    const log = createDurableEventLog(dir, { maxSegmentBytes: 40_000 });
+    const all = createEventLog();
+    for (let i = 0; i < 400; i++) {
+      const action = i % 37 === 5 ? { big: "x".repeat(150_000 + i) } : i % 11 === 0 ? { mid: "y".repeat(3000) } : { n: i };
+      const rec = recordEmission(`cycle-${i}`, i, 8, action, i);
+      log.append(rec);
+      all.append(rec);
+    }
+    log.sync();
+    assert.ok(fs.readdirSync(dir).length > 5, "the log spans several segments");
+
+    for (const before of [400, 399, 250, 212, 191, 117, 43, 42, 6, 5, 1, 0, 1000]) {
+      for (const scan of [1, 7, 50]) {
+        assert.deepEqual(
+          log.back(before, scan).map((r) => r.seq),
+          all.back(before, scan).map((r) => r.seq),
+          `before ${before}, scan ${scan}`,
+        );
+      }
+    }
+    assert.deepEqual(log.back(118, 3), all.back(118, 3), "the records themselves, not only their places");
+    log.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("through the cycle, a read from far back leaves its line and the checker accepts it", () => {
+  const events = createEventLog();
+  const clock = { cycle: 0 };
+  const rule: PredictRule = (entityId, window, observed, contribute, ask, write, _test, _field, _read, record) => {
+    if (record && clock.cycle === 5) {
+      const first = record.recent("where it began", 2, 2);
+      assert.deepEqual(first.map((r) => r.seq), [1, 0]);
+    }
+    return persistence(entityId, window, observed, contribute, ask, write);
+  };
+  run(events, rule, clock, 7);
+  const lines = readRecordLines(events).filter((l) => l.purpose === "where it began");
+  assert.deepEqual(lines.map((l) => [l.cycleMark, l.records]), [[5, [1, 0]]]);
+  assert.notEqual(checkConformance(events).results.find((r) => r.id === "6")!.verdict, "fail");
+});

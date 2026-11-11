@@ -675,12 +675,66 @@ export function readLogRecordsBack(
   return [...iterLogRecordsBack(dir, before, scan)];
 }
 
+/** The first place at or after `pos` at which a line begins; the segment's size when none does. */
+function nextLineStart(fd: number, pos: number, size: number): number {
+  if (pos <= 0) return 0;
+  const block = Buffer.alloc(1 << 12);
+  for (let at = pos - 1; at < size; ) {
+    const n = fs.readSync(fd, block, 0, Math.min(block.length, size - at), at);
+    if (n <= 0) break;
+    const i = block.subarray(0, n).indexOf(0x0a);
+    if (i >= 0) return at + i + 1;
+    at += n;
+  }
+  return size;
+}
+
+/**
+ * The place in the chain of the line beginning at `pos`, read from its first
+ * bytes: every line opens `{"seq":N,` (hash-chain.ts). Undefined when no line
+ * begins there, or one that does not open so.
+ */
+function seqAt(fd: number, pos: number, size: number): number | undefined {
+  if (pos >= size) return undefined;
+  const head = Buffer.alloc(32);
+  const n = fs.readSync(fd, head, 0, Math.min(head.length, size - pos), pos);
+  const m = /^\{"seq":(\d+)[,}]/.exec(head.subarray(0, n).toString("latin1"));
+  return m ? Number(m[1]) : undefined;
+}
+
+/**
+ * Where, in a segment, the line of record `seq` begins — or, when the segment's
+ * records all come before it, the segment's size. The lines of a segment are in
+ * the order of the chain, so the place is found by halving, a few short reads,
+ * however long the segment: a read that begins far back in the log costs what
+ * it scans from there, not what lies between there and the log's end.
+ */
+function lineStartOf(fd: number, size: number, seq: number): number {
+  // Every line beginning before `lo` comes before `seq`; `hi` is the segment's
+  // size, or where a line at or after `seq` begins. Both are where lines begin.
+  let lo = 0;
+  let hi = size;
+  while (lo < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    let at = mid === lo ? lo : nextLineStart(fd, mid, hi);
+    if (at >= hi) at = lo; // no line begins in [mid, hi): ask the one at `lo`
+    const found = seqAt(fd, at, size);
+    if (found === undefined) return size; // not a chained line: read from the end, as before
+    if (found >= seq) hi = at;
+    else lo = nextLineStart(fd, at + 1, hi);
+  }
+  return lo;
+}
+
 /**
  * The records before `before` (a place in the chain), newest first, at most
- * `scan` of them — read from the end of the newest segment backward, a block at
- * a time, and only as far as the reader goes, so what it costs is what it scans,
- * never the whole log (v0.3.9 §9, "Reading the record"). The records of the
- * cycle that reads, still being appended, lie past `before` and are passed over.
+ * `scan` of them — read backward, a block at a time, and only as far as the
+ * reader goes, so what it costs is what it scans, never the whole log (v0.3.9
+ * §9, "Reading the record"). `before` may be any place in the log (v0.4.0: the
+ * agent's reach is the whole log): a segment whose records all lie at or past
+ * it is passed over unread, and in the segment that holds it the reading begins
+ * at its line (`lineStartOf`). The records of the cycle that reads, still being
+ * appended, lie past `before`.
  */
 export function* iterLogRecordsBack(
   dir: string,
@@ -694,7 +748,10 @@ export function* iterLogRecordsBack(
   for (let s = segments.length - 1; s >= 0; s--) {
     const fd = fs.openSync(segments[s]!.file, "r");
     try {
-      let pos = fs.fstatSync(fd).size;
+      const size = fs.fstatSync(fd).size;
+      const first = seqAt(fd, 0, size);
+      if (first !== undefined && first >= before) continue; // wholly at or past `before`
+      let pos = lineStartOf(fd, size, before);
       let rest = Buffer.alloc(0);
       for (;;) {
         const lines: Buffer[] = [];
