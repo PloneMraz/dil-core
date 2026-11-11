@@ -6,6 +6,33 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 18:00 — feat: ba phần có thể ngừng trong khi loop chạy; host khai kênh ra
+**Commit:** `3d3f8cf`
+
+Protocol v0.4.0 §4, §6.5, §9.
+
+**Ba công tắc** (`daemon.setPart`, [daemon.ts](src/runtime/daemon.ts), [cycle.ts](src/loop/cycle.ts)):
+
+- **Giác quan ngừng:** daemon không lấy tín hiệu từ nguồn; loop chờ, không dừng.
+- **Effector ngừng:** thứ cycle phát ra cho region được ghi `withheld` và không được trao đi. T2 không nhận "hành động vừa phát" nào để so, và cycle kế tiếp không nợ phản hồi nào.
+- **Mind ngừng:** T5 không hỏi luật nào, kể cả luật mặc định `persistence`, nên không có kỳ vọng và không gì ra lệnh phát. Thứ đến vẫn qua cổng, được ghi, và được tích luỹ như thứ đã đến; khi mind chạy lại, số lần lặp đã đếm tiếp.
+- **Không nợ phản hồi thì T7 không ghi vắng mặt**, nên agent không học sai rằng region im lặng trong khi chính nó bị giữ tay. Đã thử có đối chứng: cùng kịch bản, chạy đủ thì có scar vắng mặt, effector ngừng thì không.
+- Mỗi lần đổi công tắc để lại bản ghi `part`; mỗi cycle-seal ghi phần nào đang ngừng; khởi động lại thì đọc lại từ log, nên phần đã ngừng trước khi host tắt vẫn ngừng khi host lên.
+- Bộ kiểm đọc cả ba điều từ trace, ở tiêu chí 3.
+
+**Kênh ra** ([declaration.ts](src/host/declaration.ts), [gate.ts](src/precondition/gate.ts)):
+
+- Host khai `outward`. Cổng có điều kiện mới `OUT`: không khai, hoặc phát được mà không khai kênh tới region, thì không khởi động.
+- Khai báo được ghi ở bản ghi đầu của log và ở mỗi lần khởi động lại.
+- Emission cho region ghi kênh nó đi (`via`); emission tới store của chính agent thì không. Bộ kiểm đánh trượt log có emission đi bằng kênh chưa khai.
+- Phần truyền tin của mind ([endpoint.ts](src/mind/endpoint.ts)) không gửi gì tới mô hình ngoài host nếu endpoint không mang kênh host đã khai. "Ngoài host" là mọi địa chỉ không phải `localhost` hay loopback.
+
+**Chưa làm, cần Plone quyết định:** nội dung mind gửi cho mô hình ngoài host chưa được ghi thành emission. Theo protocol, nội dung chỉ rời store bằng emission và emission nào cũng được ghi; nhưng ghi nguyên văn mỗi prompt sẽ làm `[event]` nặng lên nhiều.
+
+474 test qua (thêm 12).
+
+---
+
 ### 17:50 — feat: khởi động lại thì ghi khoảng mù
 **Commit:** `e19127d`
 
