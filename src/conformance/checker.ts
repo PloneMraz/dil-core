@@ -218,6 +218,15 @@ function wellFormedStore(rec: LogRecord): string | null {
     }
     return null;
   }
+  // A commit or a recovery (v0.4.0 §9): log-level too, naming a restore point
+  // by its content address and the place in the chain it was taken at.
+  if (rec.kind === "commit" || rec.kind === "recovery") {
+    if (typeof rec.restorePoint !== "string" || !/^[0-9a-f]{64}$/.test(rec.restorePoint)) {
+      return `a ${rec.kind} record names no restore point by its content address`;
+    }
+    if (!Number.isInteger(rec.place) || rec.place < 0) return `a ${rec.kind} record names no place in the chain`;
+    return null;
+  }
   // Lean trace lines (layer-exit / provenance): only a datumId + the move.
   if (rec.kind === "activity" && rec.activityKind !== "cycle-seal") {
     if (typeof rec.datumId !== "string" || rec.datumId.length === 0) {
@@ -321,7 +330,7 @@ export function checkConformance(
    */
   const cycleBegins = new Map<number, number>();
   records.forEach((r, seq) => {
-    if (r.kind === "manifest") return;
+    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery") return;
     // Host data admitted before any cycle: its entry belongs to none.
     if (r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === null) return;
     const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : (r.cycleMark as number);

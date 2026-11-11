@@ -19,7 +19,7 @@
 
 import type { EventRecord, LogRecord } from "./resist-event.js";
 import type { EventSink, JsonlSinkOptions } from "./event-sink.js";
-import { createJsonlFileSink, iterLogRecordsBack, readLogRecords, readLogRecordsBack } from "./event-sink.js";
+import { chainHashAt, createJsonlFileSink, iterLogRecords, iterLogRecordsBack, readLogRecords, readLogRecordsBack } from "./event-sink.js";
 import { INDEX_KEYS } from "./decisions.js";
 
 /** Recursively freeze an object so no nested field can be altered. */
@@ -54,6 +54,11 @@ export interface ReadableEventLog {
   back(before: number, scan: number): readonly SeqRecord[];
   /** `back`, record by record, read only as far as the reader goes. */
   iterBack(before: number, scan: number): Iterable<SeqRecord>;
+  /**
+   * The records oldest first, one at a time, and from the first each time it is
+   * read: the whole log read through without the whole of it held (rebuild.ts).
+   */
+  forward(): Iterable<LogRecord>;
 }
 
 /** A record with its place in the chain: `seq`, as its line carries it. */
@@ -127,11 +132,14 @@ export function createEventLog(sink?: EventSink): EventLog {
       return [...iterBack(before, scan)];
     },
     iterBack,
+    forward: () => records,
   };
 }
 
 /** A durable [event] log whose source of truth is the substrate (disk). */
 export interface DurableEventLog extends EventLog {
+  /** The hash of the line at a place in the chain; undefined when there is none. */
+  hashAt(seq: number): string | undefined;
   /** The current tamper-evidence chain head (for external anchoring). */
   head(): string;
   /** Close the underlying file handle. */
@@ -161,7 +169,7 @@ export function createDurableEventLog(
 ): DurableEventLog {
   const sink = createJsonlFileSink(dir, opts);
   // Resume the counter from whatever the substrate already holds.
-  let count = readLogRecords(dir).length;
+  let count = sink.count();
 
   return {
     append(record: LogRecord): void {
@@ -185,6 +193,8 @@ export function createDurableEventLog(
     iterBack(before: number, scan: number): Iterable<SeqRecord> {
       return iterLogRecordsBack(dir, before, scan);
     },
+    forward: () => ({ [Symbol.iterator]: () => iterLogRecords(dir) }),
+    hashAt: (seq: number) => chainHashAt(dir, seq),
     head: () => sink.head(),
     close: () => sink.close(),
     syncEachCycle: () => sink.syncEachCycle(),

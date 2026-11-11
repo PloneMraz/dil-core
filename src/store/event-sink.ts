@@ -186,6 +186,18 @@ export interface SerializedManifest {
   readonly t: number;
 }
 
+/** Serialized form of a `commit` or a `recovery` line (v0.4.0 §9): log-level, of no datum. */
+export interface SerializedCommit {
+  readonly form: "commit";
+  readonly restorePoint: string;
+  readonly place: number;
+  readonly cycle: number;
+  readonly t: number;
+}
+export interface SerializedRecovery extends Omit<SerializedCommit, "form"> {
+  readonly form: "recovery";
+}
+
 /** A serialized [event] line, discriminated by `form`. */
 export type SerializedEventRecord =
   | SerializedDatumRecord
@@ -197,6 +209,8 @@ export type SerializedEventRecord =
   | SerializedResistanceReading
   | SerializedRevision
   | SerializedEntry
+  | SerializedCommit
+  | SerializedRecovery
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -233,6 +247,9 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
   }
   if (rec.kind === "manifest") {
     return { form: "manifest", protocol: rec.protocol, schemaVersion: rec.schemaVersion, decisions: rec.decisions, t: rec.t };
+  }
+  if (rec.kind === "commit" || rec.kind === "recovery") {
+    return { form: rec.kind, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
   switch (rec.activityKind) {
     case "cycle-seal":
@@ -343,6 +360,8 @@ export interface FileEventSink extends EventSink {
    * anchors this outside its own write reach to make a total rewrite detectable.
    */
   head(): string;
+  /** How many records the chain holds: the place the next one takes. */
+  count(): number;
 }
 
 export interface JsonlSinkOptions {
@@ -469,6 +488,7 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
       if (fd !== null) fs.fsyncSync(fd);
     },
     head: () => prev,
+    count: () => seq,
   };
 }
 
@@ -498,6 +518,9 @@ export function readJsonlSink(dir: string): SerializedEventRecord[] {
  * from the substrate.
  */
 export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
+  if (rec.form === "commit" || rec.form === "recovery") {
+    return { kind: rec.form, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
+  }
   if (rec.form === "layer-exit") {
     return {
       kind: "activity",
@@ -661,6 +684,67 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
 /** All LogRecords across the directory's segments, read from the substrate. */
 export function readLogRecords(dir: string): LogRecord[] {
   return readJsonlSink(dir).map(deserializeEventRecord);
+}
+
+/**
+ * The chained lines of the log in chain order, a line at a time: read forward a
+ * block at a time, so that reading the whole log holds one line, not the log.
+ */
+export function* iterChainedLines(dir: string): Generator<ChainedEventLine> {
+  const BLOCK = 1 << 16;
+  for (const segment of listSegments(dir)) {
+    const fd = fs.openSync(segment.file, "r");
+    try {
+      const block = Buffer.alloc(BLOCK);
+      let rest = Buffer.alloc(0);
+      for (let pos = 0; ; ) {
+        const n = fs.readSync(fd, block, 0, BLOCK, pos);
+        if (n <= 0) break;
+        pos += n;
+        let buf = rest.length > 0 ? Buffer.concat([rest, block.subarray(0, n)]) : block.subarray(0, n);
+        for (let i = buf.indexOf(0x0a); i >= 0; i = buf.indexOf(0x0a)) {
+          if (i > 0) yield JSON.parse(buf.subarray(0, i).toString("utf8")) as ChainedEventLine;
+          buf = buf.subarray(i + 1);
+        }
+        rest = Buffer.from(buf);
+      }
+      if (rest.length > 0) yield JSON.parse(rest.toString("utf8")) as ChainedEventLine;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+}
+
+/** The records of the log in chain order, one at a time (`iterChainedLines`). */
+export function* iterLogRecords(dir: string): Generator<LogRecord> {
+  for (const line of iterChainedLines(dir)) yield deserializeEventRecord(line.record);
+}
+
+/**
+ * The hash of the line at place `seq` in the chain, found without reading what
+ * lies around it; undefined when the log holds no such line. What a restore
+ * point is checked against: the head the chain had when it was taken.
+ */
+export function chainHashAt(dir: string, seq: number): string | undefined {
+  if (!Number.isInteger(seq) || seq < 0) return undefined;
+  const segments = listSegments(dir);
+  for (let s = segments.length - 1; s >= 0; s--) {
+    const fd = fs.openSync(segments[s]!.file, "r");
+    try {
+      const size = fs.fstatSync(fd).size;
+      const first = seqAt(fd, 0, size);
+      if (first === undefined || first > seq) continue;
+      const at = lineStartOf(fd, size, seq);
+      if (seqAt(fd, at, size) !== seq) return undefined;
+      const end = nextLineStart(fd, at + 1, size);
+      const line = Buffer.alloc(end - at);
+      fs.readSync(fd, line, 0, line.length, at);
+      return (JSON.parse(line.toString("utf8")) as ChainedEventLine).hash;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  return undefined;
 }
 
 /**

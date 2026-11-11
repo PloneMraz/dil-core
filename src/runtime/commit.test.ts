@@ -1,5 +1,5 @@
 /**
- * Smoke test — the §9 commit/snapshot/recovery mechanism.
+ * Smoke test — the §9 commit / restore point / recovery mechanism.
  *
  * Fixed checks: a commit fires on the scar rhythm at a cycle boundary; markers
  * are content-addressed, parent-linked (a DAG) and write-once; recovery
@@ -7,6 +7,12 @@
  * predict correctly, so no false scar); the [event] log is NEVER rolled back —
  * it keeps recording through a recovery; and the fork marker stamps the
  * rollback into the DAG (parent = recoveredFrom).
+ *
+ * v0.4.0: a restore point holds what the log does not — the state of every
+ * stateful layer, the field, the driver — and no copy of `[data]`, which is
+ * read back from the log up to the place the restore point names; every commit
+ * and every recovery leaves a record in the log; a restore point taken on
+ * another log is refused.
  */
 
 import { test } from "node:test";
@@ -27,7 +33,11 @@ import { createT5 } from "../loop/layers/t5.js";
 import { createT6 } from "../loop/layers/t6.js";
 import { createT7 } from "../loop/layers/t7.js";
 import { createT8 } from "../loop/layers/t8.js";
-import { createDataStore } from "../store/data-store.js";
+import { createDataStore, type DataStore } from "../store/data-store.js";
+import { rebuildData } from "../store/rebuild.js";
+import { layoutFor } from "../store/substrate.js";
+import { checkConformance } from "../conformance/checker.js";
+import type { CommitRecord, RecoveryRecord } from "../store/resist-event.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import type { HostDeclaration } from "../host/declaration.js";
 import type { HostCycleInput, Layers } from "../loop/cycle.js";
@@ -58,23 +68,24 @@ function tmpDir(): string {
 
 function makeDaemon(
   inputs: readonly HostCycleInput[],
-  opts: { commitsDir?: string; commitEvery?: number; events?: EventLog; recoverFrom?: string } = {},
+  opts: { commitsDir?: string; commitEvery?: number; events?: EventLog; recoverFrom?: string; data?: DataStore } = {},
 ) {
   const events = opts.events ?? createEventLog();
+  const data = opts.data ?? createDataStore();
   const commits = opts.commitsDir ? createDirCommitStore(opts.commitsDir) : undefined;
   const deps: DaemonDeps = {
     host,
     source: scriptedSource(inputs),
     layers: freshLayers(),
     glob: createGlobMod({ appraisalGain: 1 }, 0),
-    data: createDataStore(),
+    data,
     events,
     initialEmission: { action: "boot" },
     ...(commits ? { commits } : {}),
     ...(opts.commitEvery !== undefined ? { commitEvery: opts.commitEvery } : {}),
     ...(opts.recoverFrom !== undefined ? { recoverFrom: opts.recoverFrom } : {}),
   };
-  return { daemon: createDaemon(deps), events, commits };
+  return { daemon: createDaemon(deps), events, commits, data };
 }
 
 /** Inputs where 'weather' alternates → a scar every cycle after the first. */
@@ -211,9 +222,14 @@ test("rollback undoes the LEARNING but never the LOG; the fork marker stamps the
       [{ signals: [sig("weather", "sun")], changes: [] }],
       { commitsDir: dir, events, recoverFrom: clean },
     );
+    const logBefore = [...events.all()];
     c.daemon.start();
-    // The [event] log was NOT rolled back — every record is still there…
-    assert.equal(events.size(), logAfterPoison);
+    // The [event] log was NOT rolled back — every record is still there, and the
+    // recovery added its own (v0.4.0): where it returned to, and the fork's commit.
+    assert.deepEqual(events.all().slice(0, logAfterPoison), logBefore);
+    const recovery = events.all().slice(logAfterPoison).find((r): r is RecoveryRecord => r.kind === "recovery")!;
+    assert.equal(recovery.restorePoint, clean);
+    assert.equal(recovery.place, c.commits!.getMarker(clean).eventCount);
     // …the fork is stamped into the DAG…
     const fork = c.commits!.getMarker(c.commits!.head()!);
     assert.equal(fork.recoveredFrom, clean);
@@ -231,4 +247,116 @@ test("without a commit store no commits fire and commit() returns null", () => {
   daemon.start();
   daemon.run();
   assert.equal(daemon.commit(), null);
+});
+
+// ── v0.4.0 §9: what a restore point holds, and what it leaves to the log ──
+
+test("a restore point holds the state of every stateful layer and no copy of [data]", () => {
+  const dir = tmpDir();
+  try {
+    const { daemon, commits, data } = makeDaemon(alternating(6), { commitsDir: dir, commitEvery: 3 });
+    daemon.start();
+    daemon.run();
+    assert.ok(data.size() > 6, "the store holds data");
+    const state = commits!.getState(commits!.getMarker(commits!.head()!).stateHash) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(state).sort(), ["driver", "glob", "layers"]);
+    // T1, T3 and T4 accrue state too (silence held, cues asked, sightings): they were left out before.
+    assert.deepEqual(Object.keys(state.layers as object).sort(), ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("every commit leaves a record in the log naming its restore point and its place", () => {
+  const dir = tmpDir();
+  try {
+    const { daemon, commits, events } = makeDaemon(alternating(8), { commitsDir: dir, commitEvery: 3 });
+    daemon.start();
+    daemon.run();
+    const lines = events.all().filter((r): r is CommitRecord => r.kind === "commit");
+    assert.equal(lines.length, commits!.list().length);
+    assert.deepEqual([...lines.map((l) => l.restorePoint)].sort(), [...commits!.list()].sort());
+    for (const line of lines) {
+      const marker = commits!.getMarker(line.restorePoint);
+      assert.equal(line.place, marker.eventCount);
+      assert.equal(line.cycle, marker.cycle);
+      // The record follows the place it names: the restore point is of the log before it.
+      assert.equal(events.all()[line.place], line);
+    }
+    assert.equal(lines[lines.length - 1]!.restorePoint, commits!.head());
+    // A log with commit records is well-formed, and its store still reads back (one
+    // source only in this run, so §13.7's diversity is not what is asked here).
+    const failed = checkConformance(events).results.filter((r) => r.verdict === "fail" && r.id !== "7");
+    assert.deepEqual(failed.map((r) => `${r.id}: ${r.detail}`), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("recovery reads [data] back from the log as at the restore point, and the log goes on reading back after it", () => {
+  const dir = tmpDir();
+  try {
+    const events = createEventLog();
+    const a = makeDaemon(alternating(5), { commitsDir: dir, events });
+    a.daemon.start();
+    a.daemon.run();
+    const clean = a.daemon.commit()!;
+    const atClean = a.data.entries();
+
+    // The line goes on, on the same store, past the restore point.
+    const b = makeDaemon(alternating(4), { commitsDir: dir, events, recoverFrom: clean, data: a.data });
+    b.daemon.start();
+    b.daemon.run();
+    assert.ok(a.data.size() > atClean.length, "the store moved on");
+
+    // A fresh store, recovered to `clean`: [data] is what it was then, datum for datum.
+    const c = makeDaemon(alternating(3), { commitsDir: dir, events, recoverFrom: clean });
+    c.daemon.start();
+    assert.deepEqual(c.data.entries(), atClean);
+
+    // And after the recovery the whole log still reads back to what [data] holds:
+    // the abandoned stretch is in the log, and undone in the reading as in the store.
+    c.daemon.run();
+    assert.deepEqual([...rebuildData(events.all())], c.data.entries());
+    assert.equal(events.all().filter((r) => r.kind === "recovery").length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a restore point taken on another log is refused: the place it names is not in this one", () => {
+  const rootA = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-a-"));
+  const rootB = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-b-"));
+  try {
+    const onDisk = (root: string, n: number, recoverFrom?: string) =>
+      createDaemon({
+        host: { ...host, store: { persistsAcrossCycles: true, root } },
+        source: scriptedSource(alternating(n)),
+        layers: freshLayers(),
+        glob: createGlobMod({ appraisalGain: 1 }, 0),
+        initialEmission: { action: "boot" },
+        ...(recoverFrom !== undefined ? { recoverFrom } : {}),
+      });
+    const a = onDisk(rootA, 6);
+    a.start();
+    a.run();
+    const ofA = a.commit()!;
+    a.close();
+    const b = onDisk(rootB, 8);
+    b.start();
+    b.run();
+    b.close();
+
+    // A's restore point, carried over to B's commit store, file for file.
+    fs.cpSync(layoutFor(rootA).commits, layoutFor(rootB).commits, { recursive: true, force: true });
+    assert.throws(() => onDisk(rootB, 1, ofA).start(), /was not taken on this log/);
+
+    // On its own log it recovers.
+    const again = onDisk(rootA, 1, ofA);
+    assert.equal(again.start().outcome, "qualify");
+    again.close();
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+  }
 });

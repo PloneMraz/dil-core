@@ -62,7 +62,7 @@ function loop() {
 
 /** The time a record says it happened at. A seal is written as the cycle closes. */
 function timeOf(r: LogRecord): number | undefined {
-  if (r.kind === "manifest") return r.t;
+  if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery") return r.t;
   if (r.kind === "scar") return r.event.t;
   if (r.activityKind === "cycle-seal") return r.activity.closedAt;
   return r.t;

@@ -38,7 +38,8 @@ import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
-import { recordEntry } from "../store/resist-event.js";
+import { recordCommit, recordEntry, recordRecovery } from "../store/resist-event.js";
+import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
 import { measureAbsorption } from "./absorption.js";
@@ -160,7 +161,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     syncStore(); // a marker points at what is on disk
     const stateHash =
       extra.stateHash ??
-      commits.putState(takeSnapshot(deps.layers, deps.glob, cycle.snapshot(), data));
+      commits.putState(takeSnapshot(deps.layers, deps.glob, cycle.snapshot()));
     const marker: CommitMarker = {
       // A fork marker branches FROM the restored point (git semantics: the new
       // line's parent is where you checked out, not the abandoned tip).
@@ -182,7 +183,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       },
     };
     scarsSinceCommit = 0;
-    return commits.putMarker(marker);
+    const hash = commits.putMarker(marker);
+    // v0.4.0 §9: every commit leaves a record carrying the address of its restore point.
+    events.append(recordCommit(hash, marker.eventCount, marker.cycle, marker.at));
+    return hash;
   }
 
   function step(): boolean {
@@ -237,28 +241,44 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // party reading only [event] knows the law it ran under. Hash-chained like
       // every line, it is tamper-evident and inseparable from the run. A resumed
       // (non-empty) log already carries its genesis manifest — never a second one.
+      const clock = deps.now ?? Date.now;
       const fresh = events.size() === 0;
       if (fresh) {
-        events.append(collectManifest((deps.now ?? Date.now)()));
-      }
-      // Host data existing before the loop ran entered through the gate as
-      // `prior`; each owes the log its entry, the datum as it entered (v0.4.0
-      // §9). On a fresh log that is everything `[data]` holds; on a resumed one,
-      // what this start admitted (an item held already entered at an earlier one).
-      for (const [id, datum] of fresh ? data.entries() : (requisitioned?.entered ?? [])) {
-        events.append(recordEntry(id, datum, (deps.now ?? Date.now)()));
+        events.append(collectManifest(clock()));
       }
 
-      // Recovery (before the cycle runs): restore the full accrued state.
+      // Recovery (before the cycle runs): the state the restore point holds is
+      // re-instated, and `[data]` is read back from the log as at its place
+      // (v0.4.0 §9). The log is not rolled back: what came after that place
+      // stays in it, and the recovery leaves a record of its own.
       let resume: DriverState | undefined;
       let recoveredFrom: { hash: string; marker: CommitMarker } | null = null;
       if (deps.recoverFrom !== undefined) {
         if (!commits) throw new Error("recoverFrom requires a commit store");
         const marker = commits.getMarker(deps.recoverFrom);
+        // The place the restore point names is in this log, under the head the
+        // chain had when it was taken: a restore point of another log is refused.
+        if (!Number.isInteger(marker.eventCount) || marker.eventCount < 1 || marker.eventCount > events.size()) {
+          throw new Error(`recovery: restore point ${deps.recoverFrom} names place ${marker.eventCount}, which this log does not hold`);
+        }
+        if (requisitioned && marker.chainHead !== null && requisitioned.events.hashAt(marker.eventCount - 1) !== marker.chainHead) {
+          throw new Error(`recovery: restore point ${deps.recoverFrom} was not taken on this log — the chain at place ${marker.eventCount} is not the one it names`);
+        }
         const snap = commits.getState(marker.stateHash) as SystemSnapshot;
-        resume = restoreSnapshot(snap, deps.layers, deps.glob, data);
+        resume = restoreSnapshot(snap, deps.layers, deps.glob, data, rebuildData(events.forward(), marker.eventCount));
+        events.append(recordRecovery(deps.recoverFrom, marker.eventCount, marker.cycle, clock()));
+        // Host data this very start admitted entered after that place: it is held still.
+        for (const [id, datum] of requisitioned?.entered ?? []) data.put(id, datum);
         recoveredFrom = { hash: deps.recoverFrom, marker };
         totalScars = marker.scarCount;
+      }
+
+      // Host data existing before the loop ran entered through the gate as
+      // `prior`; each owes the log its entry, the datum as it entered (v0.4.0
+      // §9). On a fresh log that is everything `[data]` holds; on a resumed one,
+      // what this start admitted (an item held already entered at an earlier one).
+      for (const [id, datum] of fresh ? data.entries() : (requisitioned?.entered ?? [])) {
+        events.append(recordEntry(id, datum, clock()));
       }
 
       cycle = createCycle({

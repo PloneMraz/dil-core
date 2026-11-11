@@ -11,6 +11,10 @@
  * written — exactly, and checked: a revision whose changes do not fit what the
  * datum held, or whose digest does not match what they make, stops the reading.
  *
+ * A `recovery` line returns `[data]` to what it was at the restore point's
+ * place: the records between are the abandoned stretch, and what they did to
+ * `[data]` was undone by the recovery, as the reading undoes it.
+ *
  * It reads the log and writes nothing: neither the log nor `[data]`. The place
  * it reads to is a cycle boundary; inside a cycle the floor-tags in `[data]`
  * trail the lines, by design (data-store.ts, `stampLayer`).
@@ -31,13 +35,22 @@ export class RebuildError extends Error {
 /**
  * What `[data]` held after the given records, in the order data entered. `upTo`
  * is how many records to read (a place in the chain); all of them by default.
+ * The records are read from the first each time they are read (an array, or a
+ * log's `forward()`): a recovery is read by reading again, up to its place.
  */
 export function rebuildData(records: Iterable<LogRecord>, upTo = Infinity): Map<string, TaggedDatum> {
-  const held = new Map<string, TaggedDatum>();
+  let held = new Map<string, TaggedDatum>();
   let seq = -1;
   for (const rec of records) {
     seq += 1;
     if (seq >= upTo) break;
+    if (rec.kind === "recovery") {
+      if (!Number.isInteger(rec.place) || rec.place < 0 || rec.place > seq) {
+        throw new RebuildError(`record #${seq}: the recovery names a place the log did not hold before it`);
+      }
+      held = rebuildData(records, rec.place);
+      continue;
+    }
     if (rec.kind !== "activity") continue;
     switch (rec.activityKind) {
       case "entry": {

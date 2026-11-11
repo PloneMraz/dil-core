@@ -3,7 +3,10 @@
  *
  * A COMMIT MARKER is the tiny commit-object: parent-linked (the DAG), it points
  * INTO the [event] log via the hash-chain head and at its snapshot payload via
- * a content address. The PAYLOAD is the whole-system state, stored as a tree of
+ * a content address. The PAYLOAD is the state of the system that the log does
+ * not itself hold — every stateful layer, the field, the driver (v0.4.0 §9; a
+ * restore point holds no copy of `[data]`, which is read back from the log up
+ * to the place the marker names, `eventCount`) — stored as a tree of
  * content-addressed objects, as git stores a commit's tree (choice 2-(b); Plone,
  * 2026-09-27): every object or array in it whose JSON is at least
  * MIN_OBJECT_BYTES long is stored once, under `objects/`, by the sha256 of its

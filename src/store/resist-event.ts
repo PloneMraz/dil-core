@@ -412,10 +412,46 @@ export interface ManifestRecord {
 }
 
 /**
- * What the [event] log holds: scars (experience), activity records (trace), and a
- * one-time manifest (the constitution the run operates under).
+ * A commit (v0.4.0 §9): "every commit MUST leave a record in the `[event]` log
+ * carrying the content address of its restore point". Log-level, like the
+ * manifest: it belongs to no datum. `place` is how many records the log held
+ * when the restore point was taken — the place in the chain up to which the
+ * log, with the restore point, holds the entire system.
  */
-export type LogRecord = EventRecord | ActivityRecord | ManifestRecord;
+export interface CommitRecord {
+  readonly kind: "commit";
+  /** The content address of the restore point (its marker in the commit store). */
+  readonly restorePoint: string;
+  readonly place: number;
+  /** The cycle boundary it was taken at. */
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * A recovery (v0.4.0 §9): the system was returned to a restore point. From this
+ * record on, `[data]` is what it was at that restore point's `place`: the
+ * records between there and here are the abandoned stretch — still in the log,
+ * read by the agent, altered by nothing. Who ordered it, under which key and on
+ * what grounds, join this record when recovery by order is built.
+ */
+export interface RecoveryRecord {
+  readonly kind: "recovery";
+  /** The restore point returned to. */
+  readonly restorePoint: string;
+  /** The place in the chain that restore point was taken at. */
+  readonly place: number;
+  /** The cycle the loop resumes at. */
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * What the [event] log holds: scars (experience), activity records (trace), a
+ * one-time manifest (the constitution the run operates under), and the records
+ * of commits and recoveries.
+ */
+export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord;
 
 /**
  * Build the per-cycle cycle-seal activity record. The datum must have run (bear a
@@ -571,6 +607,16 @@ export function recordManifest(
   t: number,
 ): ManifestRecord {
   return { kind: "manifest", protocol, schemaVersion, decisions, t };
+}
+
+/** Build a `commit` line: a restore point was taken at this place in the log. */
+export function recordCommit(restorePoint: string, place: number, cycle: number, t: number): CommitRecord {
+  return { kind: "commit", restorePoint, place, cycle, t };
+}
+
+/** Build a `recovery` line: the system was returned to this restore point. */
+export function recordRecovery(restorePoint: string, place: number, cycle: number, t: number): RecoveryRecord {
+  return { kind: "recovery", restorePoint, place, cycle, t };
 }
 
 /** Note an emission — a layer's committed action pushed to the region (§6.4). */

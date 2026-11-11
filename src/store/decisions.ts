@@ -289,16 +289,32 @@ export const COMMIT_EVERY = 9;
 /**
  * Rationale (tunable, NOT derived): the cadence counts scars, not all records —
  * state changes most when collisions are digested (the author's chosen rhythm).
- * Because activity records carry entity ids, not full observation content,
- * replay between commits is PARTIAL: a marker is a real restore point, not a
- * mere accelerator — hence a dense-ish cadence. Two declared valves: a quiet
+ * Since v0.4.0 `[data]` reads back from the log at any place, so a restore
+ * point holds only what the log does not: the state of every stateful layer,
+ * the field, the driver (runtime/commit.ts). That state is not replayed from
+ * the log, so a marker is still a real restore point, not a mere accelerator —
+ * hence a dense-ish cadence, which now costs little: a commit weighs what that
+ * state weighs, not what the store does. Two declared valves: a quiet
  * stretch produces no automatic commit (an intended property of scar-rhythm;
  * crash during it falls back to the last marker), and the daemon exposes a
  * manual commit() for out-of-loop triggers (e.g. right before attaching an
  * untrusted source).
  */
 
-/** How the marker/payload repo retains snapshots. */
+/**
+ * How often a full copy of `[data]` is kept beside a restore point (v0.4.0 §9:
+ * "an implementation MAY also keep a full copy of `[data]` at some restore
+ * points, so that reading back need not start from the first record").
+ */
+export const DATA_COPY_EVERY = "never (minimal host): [data] is read back from the first record" as const;
+/**
+ * Rationale (declared, not derived): reading back costs one pass over the log
+ * up to the restore point, a record at a time, and is paid only at a recovery.
+ * A deployment whose log is long enough for that to matter keeps a copy at
+ * intervals and reads back from the nearest; none is kept here.
+ */
+
+/** How the marker/payload repo retains restore points. */
 export const SNAPSHOTS_RETAINED = "all (minimal host: nothing is pruned)" as const;
 /** If a deployment prunes payloads, it MUST keep at least this many newest restore points. */
 export const MIN_SNAPSHOTS_RETAINED = 9;
