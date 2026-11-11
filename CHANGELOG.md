@@ -6,6 +6,17 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 12:24 — docs: protocol v0.4.0, phần quy phạm của đặc tả v10
+**Commit:** `85dbef9`
+
+Plone duyệt bản nháp (2026-11-11). [DIL-protocol-v0.4.0.md](DIL-protocol-v0.4.0.md) (đổi tên từ `DIL-protocol-v0.3.9.md`) chuyển những gì đặc tả v10 nói về store thành yêu cầu. §9 thêm bốn điều khoản: "Whom the store is for"; "The store is closed; it is opened by consent" (khoá do agent giữ, mở toàn phần, chỉ theo ba đường, mỗi lần mở do loop ghi lại); "Rights over the store" (mở chỉ cấp quyền đọc; `[event]` chỉ đọc với mọi người đọc, không ngoại lệ; quyền sửa `[data]` cấp riêng, và người ngoài sửa thì phải có bản ghi); "What leaves the store" (chỉ bằng emission, qua kênh ra host đã khai, kể cả endpoint của mô hình nằm ngoài host). Ba điều khoản viết lại: cổng gắn tag (nội dung lúc vào phải lấy lại được từ bản ghi), revision (ghi phần bị sửa và digest; "bare record" của v0.3.3 bị rút), đọc `[event]` (giới hạn là của một lần đọc, không phải của tầm với). §3, §4 (E4, kênh ra), §8.1, §8.4, §11, §12 (tag B, F, tag I mới), §13 (câu mở đầu, tiêu chí 6) và §14 sửa theo. [AGENTS.md](AGENTS.md), [CONTEXT.md](CONTEXT.md), [README.md](README.md) và [LICENSE](LICENSE) trỏ tới file mới; `AGENTS.md` có thêm một mục tóm tắt luật mới của store, ghi rõ là chưa xây. 442 test qua.
+
+**Để ngỏ, chờ thảo luận (Plone):** commit, snapshot và khôi phục (nguyên văn v0.3.9); tag I.
+
+**Còn lệch:** mã vẫn hiện thực v0.3.9 (mục Deferred của README liệt kê phần chưa xây); claim của store vẫn `0.3.5` và sẽ phải nâng khi định dạng bản ghi revision và bản ghi nhập đổi. Bản sao protocol trong `Plones_documents` vẫn là v0.3.9 (repo khác). Chưa push.
+
+---
+
 ### 12:07 — docs: đặc tả v10, store là của agent trước, đóng, và mở khi được cho phép
 **Commit:** `b4feddb`
 
