@@ -6,6 +6,27 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 01:42 — feat: mở store theo ba đường; người ngoài đọc qua agent, có thời hạn
+**Commit:** `0a5b62c`
+
+Protocol v0.4.0 §9 "The store is closed; it is opened by consent" và "Rights over the store".
+
+- **Người ngoài chỉ đọc qua daemon** ([daemon.ts](src/runtime/daemon.ts): `askOpening`, `reading`, `alter`). Họ không đọc file của store và không cầm chìa giải mã.
+- **Quyền và chìa đọc.** Quyền là bản ghi `opening` trong log: ai, theo đường nào, được đọc hay được sửa, từ lúc nào đến lúc nào, kèm digest của chìa đọc. Chìa đọc là một bí mật trao cho người đọc; nó không giải mã gì. Mỗi lần đọc đều được kiểm lại theo quyền và thời hạn. Mỗi loại quyền chỉ có một chìa hiệu lực; cấp chìa mới thì chìa cũ hết hiệu lực và bản ghi nêu điều đó. Thời hạn tối đa một ngày (`OPENING_MAX_TERM_MS`, đã khai).
+- **Consent:** agent phát một emission tới chính daemon của nó (`{kind: "open-store"}`). Emission này không đi qua kênh ra nào, không bị giữ lại khi effector ngừng, và không thể có khi mind ngừng. Host nhận chìa đọc qua `onOpening` để trao cho người agent đã chỉ định.
+- **Delegation:** emission `{kind: "delegate"}`, rút lại bằng `"withdraw"`. Để lại bản ghi `delegation` nêu người được uỷ quyền bằng khoá công khai. Bảng người được uỷ quyền được giữ cạnh store ở dạng niêm phong (`rights.sealed`), để khởi động lại không phải đọc cả log.
+- **Guardianship:** host khai `guardian` bằng khoá công khai; được ghi ở mỗi lần khởi động.
+- **Người được uỷ quyền và Người Giám Hộ phải ký yêu cầu** bằng khoá của mình ([rights.ts](src/runtime/rights.ts), Ed25519). Yêu cầu không phải của họ, bị sửa sau khi ký, hoặc đã cũ quá 5 phút đều bị từ chối.
+- **Việc mở là tín hiệu:** nó đi vào loop qua kênh riêng của daemon (`OWN_CHANNEL`), qua cổng gắn tag như mọi thứ đến, và làm quay một cycle kể cả khi giác quan đang ngừng. Nó không đến lần nữa thì không bị coi là vắng mặt.
+- **Quyền sửa `[data]` cấp riêng** với quyền đọc. Chỉ sửa được datum store đang có; việc sửa được ghi như một revision có tên người sửa (`by`), và agent gặp nó như một tín hiệu. Sau khi bị sửa, log vẫn dựng lại đúng `[data]`.
+- Bộ kiểm đọc từ trace rằng không có hai chìa cùng hiệu lực.
+
+**Chưa làm:** đường truyền cho người đọc ở ngoài tiến trình. Daemon phục vụ việc đọc qua giao diện của chính nó; mang giao diện đó qua socket là việc của deployment.
+
+500 test qua (thêm 10).
+
+---
+
 ### 01:34 — feat: store được mã hoá trên đĩa, chìa do host giữ
 **Commit:** `2388c20`
 
