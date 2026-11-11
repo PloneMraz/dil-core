@@ -227,6 +227,11 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (!Number.isInteger(rec.place) || rec.place < 0) return `a ${rec.kind} record names no place in the chain`;
     return null;
   }
+  // A gap (v0.4.0 §9): the loop did not run between two times.
+  if (rec.kind === "gap") {
+    if (typeof rec.lastAt !== "number" || typeof rec.startedAt !== "number") return "a gap record does not say from when to when";
+    return null;
+  }
   // Lean trace lines (layer-exit / provenance): only a datumId + the move.
   if (rec.kind === "activity" && rec.activityKind !== "cycle-seal") {
     if (typeof rec.datumId !== "string" || rec.datumId.length === 0) {
@@ -330,7 +335,7 @@ export function checkConformance(
    */
   const cycleBegins = new Map<number, number>();
   records.forEach((r, seq) => {
-    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery") return;
+    if (r.kind === "manifest" || r.kind === "commit" || r.kind === "recovery" || r.kind === "gap") return;
     // Host data admitted before any cycle: its entry belongs to none.
     if (r.kind === "activity" && r.activityKind === "entry" && r.cycleMark === null) return;
     const c = r.kind === "scar" ? r.anchor.cycle : r.activityKind === "cycle-seal" ? r.activity.cycle : (r.cycleMark as number);

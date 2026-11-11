@@ -58,6 +58,9 @@ export function inspectEventLog(log: EventLog): string {
     if (r.kind === "commit" || r.kind === "recovery") {
       return `  #${i}  [${r.kind}] restore point ${r.restorePoint.slice(0, 12)}… at place ${r.place} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "gap") {
+      return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}`;
+    }
     if (r.kind === "manifest") {
       return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}`;
     }

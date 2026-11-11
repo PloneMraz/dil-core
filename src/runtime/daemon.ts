@@ -38,7 +38,7 @@ import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
-import { recordCommit, recordEntry, recordRecovery } from "../store/resist-event.js";
+import { recordCommit, recordEntry, recordGap, recordRecovery, recordTime } from "../store/resist-event.js";
 import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
@@ -245,6 +245,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const fresh = events.size() === 0;
       if (fresh) {
         events.append(collectManifest(clock()));
+      } else {
+        // The gap (v0.4.0 §9): the log already holds records, so the loop was
+        // stopped and starts again. From the last record to now it did not run,
+        // and what happened to the store then left no record.
+        const last = events.back(events.size(), 1)[0]!;
+        events.append(recordGap(recordTime(last.record), clock()));
       }
 
       // Recovery (before the cycle runs): the state the restore point holds is

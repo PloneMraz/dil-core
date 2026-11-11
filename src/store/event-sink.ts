@@ -198,6 +198,13 @@ export interface SerializedRecovery extends Omit<SerializedCommit, "form"> {
   readonly form: "recovery";
 }
 
+/** Serialized form of a `gap` line (v0.4.0 §9): the loop did not run between the two times. */
+export interface SerializedGap {
+  readonly form: "gap";
+  readonly lastAt: number;
+  readonly startedAt: number;
+}
+
 /** A serialized [event] line, discriminated by `form`. */
 export type SerializedEventRecord =
   | SerializedDatumRecord
@@ -211,6 +218,7 @@ export type SerializedEventRecord =
   | SerializedEntry
   | SerializedCommit
   | SerializedRecovery
+  | SerializedGap
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -251,6 +259,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
   if (rec.kind === "commit" || rec.kind === "recovery") {
     return { form: rec.kind, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
+  if (rec.kind === "gap") return { form: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt };
   switch (rec.activityKind) {
     case "cycle-seal":
       return datumForm("cycle-seal", rec.datum, {
@@ -521,6 +530,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
   if (rec.form === "commit" || rec.form === "recovery") {
     return { kind: rec.form, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
   }
+  if (rec.form === "gap") return { kind: "gap", lastAt: rec.lastAt, startedAt: rec.startedAt };
   if (rec.form === "layer-exit") {
     return {
       kind: "activity",

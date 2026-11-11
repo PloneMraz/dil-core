@@ -128,3 +128,48 @@ test("a substrate-backed daemon resumes prior [event] records on reopen (INV-5)"
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// ── v0.4.0 §9, "The gap" ──
+
+import { recordTime, type GapRecord } from "../store/resist-event.js";
+
+test("a start on a log that already holds records leaves a gap: from its last record to the start", () => {
+  const root = tmpRoot();
+  try {
+    const host: HostDeclaration = {
+      boundary: { present: true },
+      channels: [{ id: "ch", canReturn: true }],
+      store: { persistsAcrossCycles: true, root },
+      trace: { externallyReadable: true },
+      emitter: { canEmitFirstAction: true },
+      resilience: { wipesStateOnMismatch: false },
+    };
+    const runFrom = (start: number, cycles: number) => {
+      let t = start;
+      const d = createDaemon({
+        host,
+        source: scriptedSource(Array.from({ length: cycles }, (_, i) => ({ signals: [sig("weather", i % 2 ? "rain" : "sun")], changes: [] }))),
+        layers: layers(),
+        glob: createGlobMod({ appraisalGain: 1 }, 0),
+        initialEmission: { action: "boot" },
+        now: () => t++,
+      });
+      assert.equal(d.start().outcome, "qualify");
+      d.run();
+      d.close();
+    };
+    runFrom(1_000, 3);
+    const first = readLogRecords(layoutFor(root).eventLog);
+    assert.equal(first.filter((r) => r.kind === "gap").length, 0, "a first start has nothing before it");
+    const lastAt = recordTime(first[first.length - 1]!);
+
+    runFrom(50_000, 2); // the power came back much later
+    const second = readLogRecords(layoutFor(root).eventLog);
+    const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
+    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000 }]);
+    assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");
+    assert.equal(verifyJsonlSink(layoutFor(root).eventLog).ok, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

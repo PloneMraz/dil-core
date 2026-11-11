@@ -447,11 +447,34 @@ export interface RecoveryRecord {
 }
 
 /**
+ * A gap (v0.4.0 §9, "The gap"): the daemon started on a log that already held
+ * records. Between the last record before the stop and this start the loop did
+ * not run — and "whoever held both the disk and the key could read the store
+ * with no record made". The record cannot say whether anyone did; it says when
+ * the agent could not have known.
+ */
+export interface GapRecord {
+  readonly kind: "gap";
+  /** The time of the last record before the stop. */
+  readonly lastAt: number;
+  /** The time of this start. */
+  readonly startedAt: number;
+}
+
+/**
  * What the [event] log holds: scars (experience), activity records (trace), a
  * one-time manifest (the constitution the run operates under), and the records
- * of commits and recoveries.
+ * of commits, recoveries and gaps.
  */
-export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord;
+export type LogRecord = EventRecord | ActivityRecord | ManifestRecord | CommitRecord | RecoveryRecord | GapRecord;
+
+/** The time a record says it was written at (a seal's: when its cycle closed). */
+export function recordTime(r: LogRecord): number {
+  if (r.kind === "scar") return r.event.t;
+  if (r.kind === "gap") return r.startedAt;
+  if (r.kind === "activity" && r.activityKind === "cycle-seal") return r.activity.closedAt ?? r.activity.t;
+  return r.t;
+}
 
 /**
  * Build the per-cycle cycle-seal activity record. The datum must have run (bear a
@@ -612,6 +635,11 @@ export function recordManifest(
 /** Build a `commit` line: a restore point was taken at this place in the log. */
 export function recordCommit(restorePoint: string, place: number, cycle: number, t: number): CommitRecord {
   return { kind: "commit", restorePoint, place, cycle, t };
+}
+
+/** Build a `gap` line: the loop did not run from `lastAt` to `startedAt`. */
+export function recordGap(lastAt: number, startedAt: number): GapRecord {
+  return { kind: "gap", lastAt, startedAt };
 }
 
 /** Build a `recovery` line: the system was returned to this restore point. */
