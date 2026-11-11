@@ -6,6 +6,13 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-11
 
+### 17:50 — feat: khởi động lại thì ghi khoảng mù
+**Commit:** `e19127d`
+
+Protocol v0.4.0 §9 "The gap". Khi daemon khởi động trên một log đã có bản ghi, thứ đầu tiên nó ghi là bản ghi `gap`: thời điểm của bản ghi cuối trước khi dừng, và thời điểm khởi động ([daemon.ts](src/runtime/daemon.ts), [resist-event.ts](src/store/resist-event.ts)). Bản ghi không nói được có ai đọc store trong lúc đó hay không; nó nói khoảng thời gian agent không thể biết. Lần khởi động đầu tiên không có gì trước nó nên không ghi. 462 test qua (thêm 1).
+
+---
+
 ### 17:48 — feat: điểm khôi phục chỉ giữ phần log không có; hết phình bậc hai
 **Commit:** `ac5e1c0`
 
