@@ -29,6 +29,7 @@ import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
 import { MAX_SEGMENT_BYTES } from "./decisions.js";
+import { StoreClosedError, type StoreCipher } from "./cipher.js";
 import {
   CHAIN_GENESIS,
   chainNext,
@@ -431,6 +432,59 @@ export interface JsonlSinkOptions {
   readonly maxSegmentBytes?: number;
   /** UTC yyyymmdd stamp provider — a seam for tests and deployments. */
   readonly dateStamp?: () => string;
+  /**
+   * The store's cipher (v0.4.0 §9): with it every line is sealed as it is
+   * written, and lines found sealed are opened. Absent, the log is written in
+   * the clear — a fixture, never a store that rests on a host's disk.
+   */
+  readonly cipher?: StoreCipher;
+}
+
+/**
+ * A line as it lies on disk, read: in the clear it is the chained line itself;
+ * sealed, it is `{"seq":N,"enc":"…"}` — its place in the clear, so that a read
+ * may begin at any place in the log without opening what lies before, and the
+ * chained line sealed under the segment's key at that place (cipher.ts).
+ */
+function decodeLine(text: string, file: string, cipher?: StoreCipher): ChainedEventLine {
+  const parsed = JSON.parse(text) as ChainedEventLine | { seq: number; enc: string };
+  if (typeof (parsed as { enc?: unknown }).enc !== "string") return parsed as ChainedEventLine;
+  if (cipher === undefined) throw new StoreClosedError("its log is encrypted, and no key was given");
+  const sealed = parsed as { seq: number; enc: string };
+  return JSON.parse(cipher.openLine(path.basename(file), sealed.seq, sealed.enc)) as ChainedEventLine;
+}
+
+/** The last line of a segment, read from its end; undefined when it holds none. */
+function lastLineOf(file: string): string | undefined {
+  const fd = fs.openSync(file, "r");
+  try {
+    const size = fs.fstatSync(fd).size;
+    const BLOCK = 1 << 16;
+    let end = size;
+    let tail = Buffer.alloc(0);
+    for (let pos = size; pos > 0; ) {
+      const n = Math.min(BLOCK, pos);
+      pos -= n;
+      const block = Buffer.alloc(n);
+      fs.readSync(fd, block, 0, n, pos);
+      tail = Buffer.concat([block, tail]);
+      // Drop the newline that ends the file, then look for the one before the last line.
+      let stop = tail.length;
+      while (stop > 0 && tail[stop - 1] === 0x0a) stop--;
+      const nl = tail.lastIndexOf(0x0a, stop - 1);
+      if (stop === 0) {
+        if (pos === 0) return undefined;
+        continue;
+      }
+      if (nl >= 0) return tail.subarray(nl + 1, stop).toString("utf8");
+      if (pos === 0) return tail.subarray(0, stop).toString("utf8");
+      void end;
+      end = pos;
+    }
+    return undefined;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 function utcStamp(): string {
@@ -478,9 +532,17 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   let prev = CHAIN_GENESIS;
   const existing = listSegments(dir);
   const lastSeg = existing[existing.length - 1];
+  const cipher = opts.cipher;
   if (lastSeg) {
-    const lines = readSegmentLines(lastSeg.file);
-    const last = lines[lines.length - 1];
+    // The chain resumes from the log's last line: read from the end, not the whole segment.
+    const lastText = lastLineOf(lastSeg.file);
+    let last: ChainedEventLine | undefined;
+    try {
+      last = lastText === undefined ? undefined : decodeLine(lastText, lastSeg.file, cipher);
+    } catch (err) {
+      if (err instanceof StoreClosedError) throw err;
+      throw new Error(`event sink: cannot resume chain in ${lastSeg.file} — unparsable tail; refusing to append past corruption`);
+    }
     if (last) {
       if (typeof last.hash !== "string" || typeof last.seq !== "number") {
         throw new Error(
@@ -493,6 +555,7 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   }
 
   let fd: number | null = null;
+  let currentFile = "";
   let currentDate = "";
   let currentSeq = 0;
   let currentBytes = 0;
@@ -513,6 +576,7 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
       target = { file: path.join(dir, segmentName(date, (tail?.seq ?? 0) + 1)), date, seq: (tail?.seq ?? 0) + 1 };
     }
     fd = fs.openSync(target.file, "a"); // append-only; never truncates
+    currentFile = target.file;
     currentDate = date;
     currentSeq = target.seq;
     currentBytes = fs.fstatSync(fd).size;
@@ -521,13 +585,21 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   return {
     write(record: LogRecord): void {
       const chained = chainNext(prev, seq, serializeEventRecord(record));
-      const line = JSON.stringify(chained) + "\n";
-      const lineBytes = Buffer.byteLength(line, "utf8");
+      const text = JSON.stringify(chained);
+      // Sealed, a line is bound to its segment and its place; in the clear it is the chained line.
+      const encode = (): string =>
+        (cipher === undefined ? text : JSON.stringify({ seq, enc: cipher.sealLine(path.basename(currentFile), seq, text) })) + "\n";
+      let line = encode();
+      let lineBytes = Buffer.byteLength(line, "utf8");
       const today = stamp();
       // Rotate on date change or when the segment would exceed the cap; a
       // record is never split across files.
       if (fd === null || today !== currentDate || currentBytes + lineBytes > cap) {
         openSegment(today, lineBytes);
+        if (cipher !== undefined) {
+          line = encode(); // sealed again, for the segment it lands in
+          lineBytes = Buffer.byteLength(line, "utf8");
+        }
       }
       fs.writeSync(fd!, line);
       if (syncEach) fs.fsyncSync(fd!); // durability: flush to disk before returning
@@ -554,22 +626,22 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   };
 }
 
-function readSegmentLines(file: string): ChainedEventLine[] {
+function readSegmentLines(file: string, cipher?: StoreCipher): ChainedEventLine[] {
   return fs
     .readFileSync(file, "utf8")
     .split("\n")
     .filter((line) => line.length > 0)
-    .map((line) => JSON.parse(line) as ChainedEventLine);
+    .map((line) => decodeLine(line, file, cipher));
 }
 
 /** All chained lines across the directory's segments, in chain order. */
-export function readChainedLines(dir: string): ChainedEventLine[] {
-  return listSegments(dir).flatMap((s) => readSegmentLines(s.file));
+export function readChainedLines(dir: string, cipher?: StoreCipher): ChainedEventLine[] {
+  return listSegments(dir).flatMap((s) => readSegmentLines(s.file, cipher));
 }
 
 /** All serialized records (chain envelope unwrapped), tags in fixed order. */
-export function readJsonlSink(dir: string): SerializedEventRecord[] {
-  return readChainedLines(dir).map((line) => line.record);
+export function readJsonlSink(dir: string, cipher?: StoreCipher): SerializedEventRecord[] {
+  return readChainedLines(dir, cipher).map((line) => line.record);
 }
 
 /**
@@ -765,15 +837,15 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
 }
 
 /** All LogRecords across the directory's segments, read from the substrate. */
-export function readLogRecords(dir: string): LogRecord[] {
-  return readJsonlSink(dir).map(deserializeEventRecord);
+export function readLogRecords(dir: string, cipher?: StoreCipher): LogRecord[] {
+  return readJsonlSink(dir, cipher).map(deserializeEventRecord);
 }
 
 /**
  * The chained lines of the log in chain order, a line at a time: read forward a
  * block at a time, so that reading the whole log holds one line, not the log.
  */
-export function* iterChainedLines(dir: string): Generator<ChainedEventLine> {
+export function* iterChainedLines(dir: string, cipher?: StoreCipher): Generator<ChainedEventLine> {
   const BLOCK = 1 << 16;
   for (const segment of listSegments(dir)) {
     const fd = fs.openSync(segment.file, "r");
@@ -786,12 +858,12 @@ export function* iterChainedLines(dir: string): Generator<ChainedEventLine> {
         pos += n;
         let buf = rest.length > 0 ? Buffer.concat([rest, block.subarray(0, n)]) : block.subarray(0, n);
         for (let i = buf.indexOf(0x0a); i >= 0; i = buf.indexOf(0x0a)) {
-          if (i > 0) yield JSON.parse(buf.subarray(0, i).toString("utf8")) as ChainedEventLine;
+          if (i > 0) yield decodeLine(buf.subarray(0, i).toString("utf8"), segment.file, cipher);
           buf = buf.subarray(i + 1);
         }
         rest = Buffer.from(buf);
       }
-      if (rest.length > 0) yield JSON.parse(rest.toString("utf8")) as ChainedEventLine;
+      if (rest.length > 0) yield decodeLine(rest.toString("utf8"), segment.file, cipher);
     } finally {
       fs.closeSync(fd);
     }
@@ -799,8 +871,8 @@ export function* iterChainedLines(dir: string): Generator<ChainedEventLine> {
 }
 
 /** The records of the log in chain order, one at a time (`iterChainedLines`). */
-export function* iterLogRecords(dir: string): Generator<LogRecord> {
-  for (const line of iterChainedLines(dir)) yield deserializeEventRecord(line.record);
+export function* iterLogRecords(dir: string, cipher?: StoreCipher): Generator<LogRecord> {
+  for (const line of iterChainedLines(dir, cipher)) yield deserializeEventRecord(line.record);
 }
 
 /**
@@ -808,7 +880,7 @@ export function* iterLogRecords(dir: string): Generator<LogRecord> {
  * lies around it; undefined when the log holds no such line. What a restore
  * point is checked against: the head the chain had when it was taken.
  */
-export function chainHashAt(dir: string, seq: number): string | undefined {
+export function chainHashAt(dir: string, seq: number, cipher?: StoreCipher): string | undefined {
   if (!Number.isInteger(seq) || seq < 0) return undefined;
   const segments = listSegments(dir);
   for (let s = segments.length - 1; s >= 0; s--) {
@@ -822,7 +894,7 @@ export function chainHashAt(dir: string, seq: number): string | undefined {
       const end = nextLineStart(fd, at + 1, size);
       const line = Buffer.alloc(end - at);
       fs.readSync(fd, line, 0, line.length, at);
-      return (JSON.parse(line.toString("utf8")) as ChainedEventLine).hash;
+      return decodeLine(line.toString("utf8").replace(/\n$/, ""), segments[s]!.file, cipher).hash;
     } finally {
       fs.closeSync(fd);
     }
@@ -838,8 +910,9 @@ export function readLogRecordsBack(
   dir: string,
   before: number,
   scan: number,
+  cipher?: StoreCipher,
 ): { seq: number; record: LogRecord }[] {
-  return [...iterLogRecordsBack(dir, before, scan)];
+  return [...iterLogRecordsBack(dir, before, scan, cipher)];
 }
 
 /** The first place at or after `pos` at which a line begins; the segment's size when none does. */
@@ -907,6 +980,7 @@ export function* iterLogRecordsBack(
   dir: string,
   before: number,
   scan: number,
+  cipher?: StoreCipher,
 ): Generator<{ seq: number; record: LogRecord }> {
   if (scan <= 0) return;
   let taken = 0;
@@ -942,7 +1016,11 @@ export function* iterLogRecordsBack(
           rest = buf.subarray(0, end);
         }
         for (const line of lines) {
-          const parsed = JSON.parse(line.toString("utf8")) as ChainedEventLine;
+          const text = line.toString("utf8");
+          // A line past `before` is passed over by its place, without being opened.
+          const place = /^\{"seq":(\d+)[,}]/.exec(text);
+          if (place !== null && Number(place[1]) >= before) continue;
+          const parsed = decodeLine(text, segments[s]!.file, cipher);
           if (parsed.seq >= before) continue;
           yield { seq: parsed.seq, record: deserializeEventRecord(parsed.record) };
           if (++taken >= scan) return;
@@ -959,6 +1037,6 @@ export function* iterLogRecordsBack(
  * Verify the whole chain across all segments: detects any altered, removed,
  * inserted, or reordered line (relative to a trusted head — hash-chain.ts).
  */
-export function verifyJsonlSink(dir: string): ChainVerification {
-  return verifyChain(readChainedLines(dir));
+export function verifyJsonlSink(dir: string, cipher?: StoreCipher): ChainVerification {
+  return verifyChain(readChainedLines(dir, cipher));
 }

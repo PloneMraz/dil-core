@@ -6,6 +6,7 @@
  * then nothing but the log on disk: replayed, it gives what SQLite holds.
  */
 
+import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -61,6 +62,7 @@ function runOnDisk(root: string, cycles: number): void {
     store: {
       persistsAcrossCycles: true,
       root,
+      key: FIXTURE_KEY,
       preexisting: {
         scan: () => [
           { id: "seed", payload: { note: "prior fact" }, open: { domain: "note", kind: "text", source: "host" } },
@@ -101,10 +103,10 @@ function runOnDisk(root: string, cycles: number): void {
 
 function onDisk(root: string): { records: LogRecord[]; held: readonly (readonly [string, unknown])[] } {
   const layout = layoutFor(root);
-  const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"));
+  const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), fixtureCipher(root));
   const held = data.entries();
   data.close();
-  return { records: readLogRecords(layout.eventLog), held };
+  return { records: readLogRecords(layout.eventLog, fixtureCipher(root)), held };
 }
 
 test("what `[data]` holds reads back from the log alone, datum for datum", () => {

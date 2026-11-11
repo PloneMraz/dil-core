@@ -161,6 +161,15 @@ export interface HostDeclaration {
      * admit (a fresh minimal host).
      */
     readonly preexisting?: PreexistingMemory;
+    /**
+     * The host's key to the store (protocol v0.4.0 §9): "the key that decrypts
+     * it is the agent's and does not leave the host: the host loads it once,
+     * when the daemon starts". Thirty-two bytes, from wherever the host keeps
+     * them — a file only it can read (`fileKey`), a keyring, a hardware module.
+     * Asked once, at requisition. A host that declares a substrate declares a
+     * key: a store does not rest on a disk in the clear.
+     */
+    readonly key?: () => Uint8Array;
   };
 
   /**

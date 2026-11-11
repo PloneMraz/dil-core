@@ -15,6 +15,7 @@
  * another log is refused.
  */
 
+import { FIXTURE_KEY } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -328,10 +329,11 @@ test("recovery reads [data] back from the log as at the restore point, and the l
 test("a restore point taken on another log is refused: the place it names is not in this one", () => {
   const rootA = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-a-"));
   const rootB = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-b-"));
+  const rootC = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-c-"));
   try {
     const onDisk = (root: string, n: number, recoverFrom?: string) =>
       createDaemon({
-        host: { ...host, store: { persistsAcrossCycles: true, root } },
+        host: { ...host, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } },
         source: scriptedSource(alternating(n)),
         layers: freshLayers(),
         glob: createGlobMod({ appraisalGain: 1 }, 0),
@@ -348,9 +350,21 @@ test("a restore point taken on another log is refused: the place it names is not
     b.run();
     b.close();
 
-    // A's restore point, carried over to B's commit store, file for file.
+    // A's restore point, carried over to B's commit store, file for file. B's
+    // store is sealed under a data key of its own: what A sealed does not open.
     fs.cpSync(layoutFor(rootA).commits, layoutFor(rootB).commits, { recursive: true, force: true });
-    assert.throws(() => onDisk(rootB, 1, ofA).start(), /was not taken on this log/);
+    assert.throws(() => onDisk(rootB, 1, ofA).start(), /does not open under this key/);
+
+    // And where two stores were sealed under one data key, the restore point is
+    // still of its own log: the place it names is not in the other's.
+    fs.mkdirSync(path.dirname(layoutFor(rootC).keyFile), { recursive: true });
+    fs.copyFileSync(layoutFor(rootA).keyFile, layoutFor(rootC).keyFile);
+    const c = onDisk(rootC, 8);
+    c.start();
+    c.run();
+    c.close();
+    fs.cpSync(layoutFor(rootA).commits, layoutFor(rootC).commits, { recursive: true, force: true });
+    assert.throws(() => onDisk(rootC, 1, ofA).start(), /was not taken on this log/);
 
     // On its own log it recovers.
     const again = onDisk(rootA, 1, ofA);
@@ -359,5 +373,6 @@ test("a restore point taken on another log is refused: the place it names is not
   } finally {
     fs.rmSync(rootA, { recursive: true, force: true });
     fs.rmSync(rootB, { recursive: true, force: true });
+    fs.rmSync(rootC, { recursive: true, force: true });
   }
 });

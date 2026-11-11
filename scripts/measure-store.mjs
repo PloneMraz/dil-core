@@ -32,11 +32,13 @@ const { createDaemon } = await load("runtime/daemon.js");
 const { createGlobMod } = await load("loop/glob-mod.js");
 const L = await load("loop/layers/index.js");
 const { layoutFor } = await load("store/substrate.js");
+const { fileKey } = await load("host/key.js");
 
 const host = {
   boundary: { present: true },
   channels: [{ id: "ch", canReturn: true }],
-  store: { persistsAcrossCycles: true, root },
+  // The host's key, kept outside the substrate the store is written to.
+  store: { persistsAcrossCycles: true, root, key: fileKey(`${root}.key`) },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -105,4 +107,7 @@ while (daemon.step()) {
 }
 daemon.close();
 console.log(`# ${daemon.cyclesRun()} cycles in ${((Date.now() - started) / 1000).toFixed(1)} s; store at ${root}${given ? "" : " (removed)"}`);
-if (!given) fs.rmSync(root, { recursive: true, force: true });
+if (!given) {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(`${root}.key`, { force: true });
+}

@@ -138,6 +138,44 @@ export const ENTRY_CONTENT = "inline: the `entry` record carries the datum whole
  */
 export const SPLICE_MIN = 64;
 
+/**
+ * DECIDE@IMPL tag F — the cipher and format of the store's encryption (v0.4.0
+ * §9: "It is encrypted where it rests, and the key that decrypts it is the
+ * agent's and does not leave the host").
+ */
+export const STORE_ENCRYPTION =
+  "AES-256-GCM, each record sealed on its own under a key derived (HKDF-SHA256) from the store's data key for its segment, its datum or its object; the data key kept wrapped (AES-KW, RFC 3394) under the host's key in store/DIL-KEY.json" as const;
+/**
+ * Rationale (declared, not derived; cipher.ts):
+ *   - TWO KEYS, as Cryptomator's published vault format keeps them. The host's
+ *     key wraps the data key and seals nothing else, so who holds the host's
+ *     key can change without the store being encrypted again. The host's key is
+ *     asked once, at requisition (`host.store.key`), and written nowhere.
+ *   - EACH RECORD ON ITS OWN (Plone, 2026-11-11: this first, then measure). A
+ *     line of the log stays a line, opening with its place in the chain in the
+ *     clear, so a read may begin at any place without opening what lies before
+ *     it — the agent's reach over the whole log (§9) costs what it scans. The
+ *     price is compression: a record is deflated before it is sealed, alone,
+ *     and what records share is not squeezed out. Sealing closed segments in
+ *     blocks would win that back at the cost of opening a block to read a line.
+ *   - A KEY FOR EACH segment, datum and object, derived from the data key, so
+ *     that no key seals more than a bounded number of messages under random
+ *     96-bit nonces.
+ *   - WHAT STAYS IN THE CLEAR: the layout (file names, segment dates, sizes), a
+ *     record's place in the chain, a datum's id in `[data]`, the names of the
+ *     commit store's objects (hashes of what they hold), and DIL-CLAIM.json.
+ *     None is content; a deployment that must hide them too puts the store on
+ *     an encrypted volume as well.
+ */
+
+/**
+ * DECIDE@IMPL — how many opened data the `[data]` store keeps at hand while the
+ * store is encrypted (sqlite-data-store.ts). A bound on memory: the store of
+ * record is the sealed row on disk, and a kept datum is used only while the row
+ * still holds the text it was opened from.
+ */
+export const DATA_OPENED_AT_HAND = 4096;
+
 /** DECIDE@IMPL tag F — index keys. */
 export const INDEX_KEYS = ["source_id", "provenance"] as const;
 /**

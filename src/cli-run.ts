@@ -14,7 +14,8 @@
  */
 
 import * as fs from "node:fs";
-import { layoutFor } from "./store/substrate.js";
+import { layoutFor, readStoreCipher } from "./store/substrate.js";
+import { StoreClosedError, type StoreCipher } from "./store/cipher.js";
 import { verifyJsonlSink, readLogRecords } from "./store/event-sink.js";
 import { inspectEventLog } from "./store/inspector.js";
 import { checkConformance } from "./conformance/checker.js";
@@ -33,6 +34,10 @@ Usage:
   dil verify <store-dir>       verify the [event] hash chain (tamper-evidence)
   dil inspect <store-dir>      print the [event] datum-activity journal
   dil conformance <store-dir>  score the §13 conformance criteria from traces
+
+  --key <file>                 the key to a store that is encrypted where it
+                               rests: thirty-two bytes in hex, as its guardian
+                               holds them. Without it such a store is closed.
   dil --help                   this message
 
 <store-dir> is the host store root — the directory that holds store/event-log/.
@@ -89,7 +94,16 @@ function resolveEventLog(dir: string | undefined, err: Out): string | null {
 
 /** Run one CLI invocation. Returns the exit code; never calls process.exit. */
 export function run(argv: readonly string[], out: Out, err: Out): number {
-  const [cmd, arg] = argv;
+  // `--key <file>`: the key to a store that is encrypted where it rests (v0.4.0
+  // §9) — the copy its guardian holds, thirty-two bytes in hex. Without it such
+  // a store is closed to this tool, as to any reader it was not opened to.
+  const at = argv.indexOf("--key");
+  const keyFile = at >= 0 ? argv[at + 1] : undefined;
+  if (at >= 0 && keyFile === undefined) {
+    err.write("dil: --key takes the file that holds the key\n");
+    return 1;
+  }
+  const [cmd, arg] = at >= 0 ? [...argv.slice(0, at), ...argv.slice(at + 2)] : argv;
 
   if (cmd === undefined) {
     err.write(USAGE);
@@ -104,9 +118,14 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
     const eventLog = resolveEventLog(arg, err);
     if (eventLog === null) return 1;
     try {
+      let cipher: StoreCipher | undefined;
+      if (keyFile !== undefined) {
+        const key = Buffer.from(fs.readFileSync(keyFile, "utf8").trim(), "hex");
+        cipher = readStoreCipher(layoutFor(arg!), key);
+      }
       switch (cmd) {
         case "verify": {
-          const v = verifyJsonlSink(eventLog);
+          const v = verifyJsonlSink(eventLog, cipher);
           if (v.ok) {
             out.write(`ok — ${v.count} record(s), head ${v.head}\n`);
             return 0;
@@ -115,15 +134,19 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
           return 2; // ran fine, but the chain does not verify
         }
         case "inspect": {
-          out.write(inspectEventLog(readOnlyLog(readLogRecords(eventLog))) + "\n");
+          out.write(inspectEventLog(readOnlyLog(readLogRecords(eventLog, cipher))) + "\n");
           return 0;
         }
         case "conformance": {
-          out.write(renderConformance(checkConformance(readOnlyLog(readLogRecords(eventLog)), {})) + "\n");
+          out.write(renderConformance(checkConformance(readOnlyLog(readLogRecords(eventLog, cipher)), {})) + "\n");
           return 0;
         }
       }
     } catch (e) {
+      if (e instanceof StoreClosedError) {
+        err.write(`dil: ${e.message}${keyFile === undefined ? " (--key <file>, for whoever holds the store's key)" : ""}\n`);
+        return 2;
+      }
       // A malformed/corrupt store surfaces as an honest error, not a stack trace.
       err.write(`dil: cannot read the store at ${eventLog}: ${(e as Error).message}\n`);
       return 2;

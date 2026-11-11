@@ -16,9 +16,12 @@
 export type {
   HostDeclaration,
   ChannelDeclaration,
+  OutwardChannel,
   StoreProbe,
   TraceProbe,
 } from "./host/declaration.js";
+export { isOutsideHost } from "./host/declaration.js";
+export { fileKey, HostKeyError } from "./host/key.js";
 
 export {
   checkPrecondition,

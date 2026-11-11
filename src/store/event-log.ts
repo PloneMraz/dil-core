@@ -168,6 +168,7 @@ export function createDurableEventLog(
   opts?: JsonlSinkOptions,
 ): DurableEventLog {
   const sink = createJsonlFileSink(dir, opts);
+  const cipher = opts?.cipher;
   // Resume the counter from whatever the substrate already holds.
   let count = sink.count();
 
@@ -177,24 +178,24 @@ export function createDurableEventLog(
       count += 1;
     },
     all(): readonly LogRecord[] {
-      return readLogRecords(dir);
+      return readLogRecords(dir, cipher);
     },
     size(): number {
       return count;
     },
     bySourceId(source_id: string): readonly EventRecord[] {
-      return readLogRecords(dir).filter(
+      return readLogRecords(dir, cipher).filter(
         (r): r is EventRecord => r.kind === "scar" && r.event.source_id === source_id,
       );
     },
     back(before: number, scan: number): readonly SeqRecord[] {
-      return readLogRecordsBack(dir, before, scan);
+      return readLogRecordsBack(dir, before, scan, cipher);
     },
     iterBack(before: number, scan: number): Iterable<SeqRecord> {
-      return iterLogRecordsBack(dir, before, scan);
+      return iterLogRecordsBack(dir, before, scan, cipher);
     },
-    forward: () => ({ [Symbol.iterator]: () => iterLogRecords(dir) }),
-    hashAt: (seq: number) => chainHashAt(dir, seq),
+    forward: () => ({ [Symbol.iterator]: () => iterLogRecords(dir, cipher) }),
+    hashAt: (seq: number) => chainHashAt(dir, seq, cipher),
     head: () => sink.head(),
     close: () => sink.close(),
     syncEachCycle: () => sink.syncEachCycle(),

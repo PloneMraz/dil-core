@@ -33,7 +33,7 @@ If a design ever has DIL generating output to the world, commanding the model, o
 
 ## Status
 
-All six build stages are implemented, and the codebase implements **protocol v0.3.9** and, of v0.4.0, what is listed as built under *Deferred* below: **480 tests, 0 failures.** The law is now **v0.4.0**. The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All six build stages are implemented, and the codebase implements **protocol v0.3.9** and, of v0.4.0, what is listed as built under *Deferred* below: **490 tests, 0 failures.** The law is now **v0.4.0**. The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -103,16 +103,20 @@ Wire a daemon over a declared host, run it continuously, then read its conforman
 import {
   createDaemon, scriptedSource, createGlobMod,
   createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
-  createDurableEventLog, layoutFor,
+  createDurableEventLog, layoutFor, openStoreCipher, fileKey,
   checkConformance, renderConformance, inspectEventLog,
 } from "dil-core";
+
+// The host's key to its store, kept outside the store, where only the host reads it.
+const key = fileKey("./host-keys/store.key");
 
 // The host declares its structural faculties (the precondition gate reads this)
 // and WHERE its durable substrate is — DIL requisitions it at startup.
 const host = {
   boundary: { present: true },
   channels: [{ id: "ch", canReturn: true }],
-  store: { persistsAcrossCycles: true, root: "./host-store" }, // a directory / partition
+  // a directory / partition, and the host's key to it: the store is encrypted where it rests
+  store: { persistsAcrossCycles: true, root: "./host-store", key },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }], // every way content can leave the host
@@ -144,9 +148,12 @@ const gate = daemon.start();  // precondition-gated + requisition; qualify | non
 daemon.run();                 // run cycles until the source is idle
 daemon.close();               // release the substrate handles (the on-disk log stays)
 
-// An independent auditor reads the durable [event] log from disk — the trusted
-// artifact, anchored outside the process's RAM (verifyJsonlSink checks its chain).
-const audit = createDurableEventLog(layoutFor("./host-store").eventLog);
+// The durable [event] log, read back from disk — the trusted artifact, anchored
+// outside the process's RAM (verifyJsonlSink checks its chain). The store is
+// closed: it is read here with the host's own key. Without the key its files
+// show nothing; the guardian, who holds a copy, reads it with `dil --key`.
+const layout = layoutFor("./host-store");
+const audit = createDurableEventLog(layout.eventLog, { cipher: openStoreCipher(layout, key()) });
 console.log(inspectEventLog(audit));
 console.log(renderConformance(checkConformance(audit, { gate })));
 ```
@@ -154,31 +161,35 @@ console.log(renderConformance(checkConformance(audit, { gate })));
 `inspectEventLog` renders the datum-activity journal — lean lines for each move, scars by their *derived* name (tags are structured properties, not baked into names):
 
 ```
-[event-log] — 69 record(s)
-  #0  [manifest] protocol=0.3.5 schema=5 · DECIDE@IMPL: tagA_representation, tagB_thresholds, … 10:00:00  ← the run's constitution, once, at genesis
-  #1  [layer-exit] cycle-0 @T1 (c0) 10:00:00
-  #2  [layer-exit] signal-0-0 @T1 (c0) 10:00:00
+[event-log] — 72 record(s)
+  #0  [manifest] protocol=0.4.0 schema=6 · DECIDE@IMPL: tagA_representation, tagB_thresholds, … 10:00:00  ← the run's constitution, once, at genesis
+  #1  [entry] signal-0-0 [20261111]_[10:00:00]_[c0]_[running]_[T1]_[domain:region]_[format:object]_[source:ch] payload={"entity":"weather","value":"sun"} (c0) 10:00:00  ← what entered, as it entered
+  #2  [layer-exit] cycle-0 @T1 (c0) 10:00:00
   …
-  #17  [crystallization] cycle-0 self|env (c0) 10:00:00           ← §7, once, at cycle-0's T2
-  #18  [expectation] weather conf=0.00 rec=0 err=0 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error
-  #19  [emission] cycle-0 @T8 ↔ {"kind":"respond","cycle":0,"valence":0} (c0) 10:00:00
-  #20  [20261104]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather scars=0
+  #18  [crystallization] cycle-0 self|env (c0) 10:00:00           ← §7, once, at cycle-0's T2
+  #19  [expectation] weather conf=0.00 rec=0 err=0 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error
+  #20  [emission] cycle-0 @T8 ↔ {"kind":"respond","cycle":0,"valence":0} (c0) 10:00:00
+  #21  [20261111]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather scars=0
   …
-  #63  [provenance] signal-2-0 running→scar (c2) 10:00:00
-  #64  [20261104]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
+  #66  [provenance] signal-2-0 running→scar (c2) 10:00:00
+  #67  [20261111]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
   …
-  #68  [20261104]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
+  #71  [20261111]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
 ```
 
 ### Audit a store from the command line
 
-The same read-only audit, without writing code — for a **third party** pointing at a foreign store on disk. `npm install -g` (or `npx dil`) exposes a `dil` command; every subcommand is a thin wrapper over the exported functions above and only ever **reads** the store:
+The same read-only audit, without writing code — for whoever holds the store's key (its guardian, with the copy it keeps), or for a store that rests in the clear, as those written before v0.4.0 do. `npm install -g` (or `npx dil`) exposes a `dil` command; every subcommand is a thin wrapper over the exported functions above and only ever **reads** the store:
 
 ```bash
 dil verify <store-dir>       # verify the [event] hash chain — ok | BROKEN (exit 2)
 dil inspect <store-dir>      # print the datum-activity journal (inspectEventLog)
 dil conformance <store-dir>  # score the §13 criteria from traces alone
+
+dil verify <store-dir> --key <file>   # a store encrypted where it rests: the key, 32 bytes in hex
 ```
+
+A store written under v0.4.0 is closed: without `--key` the tool reports that it is, and reads nothing.
 
 `<store-dir>` is the store root (the directory holding `store/event-log/`). Exit code is `0` on success, `2` when the chain fails to verify, `1` on a usage or bad-path error. Read-only: it opens no writable sink and touches nothing. Since no precondition gate is available from a store on disk, `dil conformance` reports **§13.2 Host** as `unverifiable` rather than assuming it — honest about what the trace alone can establish.
 
@@ -228,7 +239,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 ### Deferred (unbuilt core work — marked, not faked)
 
-**The protocol is ahead of the code.** [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) (§6.5, §9; parent spec [`DIL-en-v10.md`](DIL-en-v10.md)) says whom the store is for — the agent first, an outside reader second — and what follows from it. This codebase implements v0.3.9 and is being brought to v0.4.0. **Built:** the `entry` record, carrying each datum as it entered, content and all, and the `revision` record carrying what changed and a digest — so that what `[data]` held at any place in the log reads back from the log alone (`rebuildData`), which the conformance checker now does for criterion 6 (a log is judged under the law its own first record declares, and the report says which: one written before v0.4.0 is not asked what v0.4.0 asks); and the agent's reach over the whole log — a read of `[event]` is still bounded by `RECORD_SCAN`, and may begin at any place the log held before its cycle, found on disk without reading what lies between; and restore points that hold the state of every stateful layer and leave `[data]` to the log, each commit and each recovery leaving a record; the record of the gap when the daemon starts on a log that already holds records; sensing, mind and effector each able to stop while the loop runs (`daemon.setPart`) — an emission withheld recorded as withheld, no expectation formed and no rule asked while the mind is stopped, no absence made a scar where no return was owed (the host says, channel by channel, which return of themselves and so still owe theirs), the parts kept as they were left across a restart; and the host's declaration of its outward channels, checked at the gate (`OUT`), recorded at each start, named by every emission that leaves, with the mind's transport sending nothing to a model outside the host that the host did not declare, and every prompt the mind sends its model recorded word for word with what came back (`exchange`). **Not yet built:** the store encrypted where it rests, its key kept in the host; reading from outside through the agent only, for a term, under a right and a read key, each opening entering the loop as a signal; the right to alter `[data]` granted apart from the right to read it; the backup outside the store, its keys, and its binding to the agent's first record (restore points are under `store/commits/`, unencrypted); and recovery by a signed order, announced, with the agent's hold.
+**The protocol is ahead of the code.** [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) (§6.5, §9; parent spec [`DIL-en-v10.md`](DIL-en-v10.md)) says whom the store is for — the agent first, an outside reader second — and what follows from it. This codebase implements v0.3.9 and is being brought to v0.4.0. **Built:** the `entry` record, carrying each datum as it entered, content and all, and the `revision` record carrying what changed and a digest — so that what `[data]` held at any place in the log reads back from the log alone (`rebuildData`), which the conformance checker now does for criterion 6 (a log is judged under the law its own first record declares, and the report says which: one written before v0.4.0 is not asked what v0.4.0 asks); and the agent's reach over the whole log — a read of `[event]` is still bounded by `RECORD_SCAN`, and may begin at any place the log held before its cycle, found on disk without reading what lies between; and restore points that hold the state of every stateful layer and leave `[data]` to the log, each commit and each recovery leaving a record; the record of the gap when the daemon starts on a log that already holds records; sensing, mind and effector each able to stop while the loop runs (`daemon.setPart`) — an emission withheld recorded as withheld, no expectation formed and no rule asked while the mind is stopped, no absence made a scar where no return was owed (the host says, channel by channel, which return of themselves and so still owe theirs), the parts kept as they were left across a restart; and the host's declaration of its outward channels, checked at the gate (`OUT`), recorded at each start, named by every emission that leaves, with the mind's transport sending nothing to a model outside the host that the host did not declare, and every prompt the mind sends its model recorded word for word with what came back (`exchange`); and the store encrypted where it rests — the log, `[data]` and the restore points sealed record by record under keys derived from a data key that is kept wrapped under the host's key (`host.store.key`, `fileKey`), so that the store's files show nothing without it and a host that declares a substrate and no key is refused. **Not yet built:** reading from outside through the agent only, for a term, under a right and a read key, each opening entering the loop as a signal; the right to alter `[data]` granted apart from the right to read it; the backup outside the store, its keys, and its binding to the agent's first record (restore points are under `store/commits/`, sealed under the store's key); and recovery by a signed order, announced, with the agent's hold.
 
 **Beyond that, empty.** The codebase implements **protocol v0.3.9** (parent spec `DIL-en-v9`): the six-position provenance graph with `nascent` for what the agent writes (`write` from the predict rule, arriving SELF_WRITTEN the next cycle, recording what it was built from), every datum that meets a mismatch scarred — the return and each datum the expectation is (`held_by`), a scar used again returning to `running`, entries by origin through the tagging-gate (region returns and the cycle datum at `running`), the `revision` record, cues that may ask by provenance, the predict rule reading `[data]` directly through the cycle's view with each read recorded (`read`, v0.3.7), and reading `[event]` through the record's view, open to it every cycle, each read recorded by its place in the chain (`read-record`, v0.3.9) — §10's resistance-retrieval channel, on which recollection is one law a rule may think by; and, from v0.3.2, `layer_trace` dropped and the path read from `[event]`; the `[event]` log as a datum-activity journal (layer-exit / provenance / emission / revision lines); the `simulated`/`projected` states with the §13.6 edge check; §6.4 Emission (`Directive`, `issuing_layer`, no-arbiter; T5's *test*, an action the predict rule pushes to the region, recorded from T5 and handed to the host as `CycleResult.tests`); Mode-B **return-not-write** (read-only `[event]` view); forward-building §6.2 with **tag H** (situations genuinely visit `simulated`/`projected`, emergently); the store requisitioned onto a durable substrate (SQLite `[data]`, disk `[event]`, RAM bounded); wall-clock timestamps. Everything still open is open *by design*, below.
 

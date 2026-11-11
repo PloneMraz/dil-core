@@ -31,6 +31,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
+import { isSealed, StoreClosedError, type StoreCipher } from "./cipher.js";
 
 /** The tiny commit object. All content beyond it lives behind hashes. */
 export interface CommitMarker {
@@ -74,9 +75,13 @@ function sha256(text: string): string {
 }
 
 /** Write-once, content-addressed put. Identical content deduplicates. */
-function putObject(file: string, text: string): void {
+function putObject(file: string, text: string, cipher?: StoreCipher): void {
+  // Same address ⇒ same content: what is stored already is not sealed again to be thrown away.
+  if (fs.existsSync(file)) return;
+  // Named by the hash of what it holds in the clear; sealed, under that name, on disk.
+  const down = cipher === undefined ? text : cipher.sealObject(path.basename(file, ".json"), text);
   try {
-    fs.writeFileSync(file, text, { flag: "wx" });
+    fs.writeFileSync(file, down, { flag: "wx" });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     // same address ⇒ same content: already stored, nothing to do
@@ -84,8 +89,12 @@ function putObject(file: string, text: string): void {
 }
 
 /** Read + verify a content-addressed object (tampering breaks its own name). */
-function getObject(file: string, expectedHash: string, kind: string): string {
-  const text = fs.readFileSync(file, "utf8");
+function getObject(file: string, expectedHash: string, kind: string, cipher?: StoreCipher): string {
+  const onDisk = fs.readFileSync(file, "utf8");
+  if (isSealed(onDisk) && cipher === undefined) {
+    throw new StoreClosedError(`${kind} ${expectedHash} is encrypted, and no key was given`);
+  }
+  const text = isSealed(onDisk) ? cipher!.openObject(expectedHash, onDisk) : onDisk;
   if (sha256(text) !== expectedHash) {
     throw new Error(
       `commit store: ${kind} ${expectedHash} fails its content address — the file was altered`,
@@ -107,7 +116,7 @@ const ESC = "#dil-esc";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-export function createDirCommitStore(dir: string): CommitStore {
+export function createDirCommitStore(dir: string, cipher?: StoreCipher): CommitStore {
   const stateDir = path.join(dir, "state");
   const objectDir = path.join(dir, "objects");
   fs.mkdirSync(stateDir, { recursive: true });
@@ -131,7 +140,7 @@ export function createDirCommitStore(dir: string): CommitStore {
     const text = JSON.stringify(node);
     if (text.length < MIN_OBJECT_BYTES) return node;
     const hash = sha256(text);
-    putObject(path.join(objectDir, `${hash}.json`), text);
+    putObject(path.join(objectDir, `${hash}.json`), text, cipher);
     return { [REF]: hash };
   }
 
@@ -142,7 +151,7 @@ export function createDirCommitStore(dir: string): CommitStore {
     const keys = Object.keys(value);
     if (keys.length === 1 && keys[0] === REF && typeof value[REF] === "string") {
       const hash = value[REF] as string;
-      return load(JSON.parse(getObject(path.join(objectDir, `${hash}.json`), hash, "object")) as Json);
+      return load(JSON.parse(getObject(path.join(objectDir, `${hash}.json`), hash, "object", cipher)) as Json);
     }
     if (keys.length === 1 && keys[0] === ESC) {
       const inner = value[ESC] as { [key: string]: Json };
@@ -161,24 +170,24 @@ export function createDirCommitStore(dir: string): CommitStore {
       const plain = JSON.parse(JSON.stringify(state)) as Json;
       const text = JSON.stringify(children(plain));
       const hash = sha256(text);
-      putObject(path.join(stateDir, `${hash}.json`), text);
+      putObject(path.join(stateDir, `${hash}.json`), text, cipher);
       return hash;
     },
     putMarker(marker: CommitMarker): string {
       const text = JSON.stringify(marker);
       const hash = sha256(text);
-      putObject(path.join(dir, `${hash}.json`), text);
+      putObject(path.join(dir, `${hash}.json`), text, cipher);
       fs.writeFileSync(headFile, hash); // the one movable pointer (a git ref)
       return hash;
     },
     getMarker(hash: string): CommitMarker {
       return JSON.parse(
-        getObject(path.join(dir, `${hash}.json`), hash, "marker"),
+        getObject(path.join(dir, `${hash}.json`), hash, "marker", cipher),
       ) as CommitMarker;
     },
     getState(stateHash: string): unknown {
       return load(JSON.parse(
-        getObject(path.join(stateDir, `${stateHash}.json`), stateHash, "state payload"),
+        getObject(path.join(stateDir, `${stateHash}.json`), stateHash, "state payload", cipher),
       ) as Json);
     },
     head(): string | null {

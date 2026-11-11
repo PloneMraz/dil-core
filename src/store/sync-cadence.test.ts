@@ -6,6 +6,7 @@
  * hash-chained. A daemon declared so syncs at each cycle's close.
  */
 
+import { FIXTURE_KEY, fixtureCipher } from "./fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -97,7 +98,7 @@ function hostAt(root: string): HostDeclaration {
   return {
     boundary: { present: true },
     channels: [{ id: "ch", canReturn: true }],
-    store: { persistsAcrossCycles: true, root },
+    store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -125,10 +126,10 @@ test("a daemon declared to sync once a cycle leaves each cycle on disk at its cl
     // Two cycles closed: their [data] committed, seen from another connection.
     const file = path.join(layoutFor(root).memory, "data.sqlite");
     assert.ok(rowsSeenFromOutside(file) >= 2, "each closed cycle's data is committed");
-    assert.ok(readLogRecords(layoutFor(root).eventLog).length >= 2, "each record written to its file as it came");
+    assert.ok(readLogRecords(layoutFor(root).eventLog, fixtureCipher(root)).length >= 2, "each record written to its file as it came");
     daemon.run();
     daemon.close();
-    assert.equal(verifyJsonlSink(layoutFor(root).eventLog).ok, true, "the [event] chain verifies");
+    assert.equal(verifyJsonlSink(layoutFor(root).eventLog, fixtureCipher(root)).ok, true, "the [event] chain verifies");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

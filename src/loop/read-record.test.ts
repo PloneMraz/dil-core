@@ -258,3 +258,38 @@ test("through the cycle, a read from far back leaves its line and the checker ac
   assert.deepEqual(lines.map((l) => [l.cycleMark, l.records]), [[5, [1, 0]]]);
   assert.notEqual(checkConformance(events).results.find((r) => r.id === "6")!.verdict, "fail");
 });
+
+import { createStoreCipher, newDataKey } from "../store/cipher.js";
+
+test("a sealed log is read from any place as a log in the clear is: a line's place is not sealed with it", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dil-reach-sealed-"));
+  try {
+    const cipher = createStoreCipher(newDataKey());
+    const log = createDurableEventLog(dir, { maxSegmentBytes: 20_000, cipher });
+    const all = createEventLog();
+    for (let i = 0; i < 300; i++) {
+      // Contents that do not deflate away, so the segments fill and the lines differ in length.
+      const action = { n: i, noise: Array.from({ length: i % 9 === 4 ? 4000 : 20 }, (_, k) => (i * 7919 + k * 104729) % 9973) };
+      const rec = recordEmission(`cycle-${i}`, i, 8, action, i);
+      log.append(rec);
+      all.append(rec);
+    }
+    log.sync();
+    assert.ok(fs.readdirSync(dir).length > 5, "the log spans several segments");
+    for (const before of [300, 299, 201, 133, 57, 5, 1, 0]) {
+      assert.deepEqual(log.back(before, 6), all.back(before, 6), `before ${before}`);
+    }
+    assert.equal(log.hashAt(299), log.head(), "the chain's head is the hash of its last line");
+    assert.equal(typeof log.hashAt(120), "string");
+    assert.equal(log.hashAt(300), undefined);
+    assert.deepEqual([...log.forward()], [...all.forward()]);
+    log.close();
+
+    // Reopened under its key, the chain resumes from the last line.
+    const again = createDurableEventLog(dir, { maxSegmentBytes: 20_000, cipher });
+    assert.equal(again.size(), 300);
+    again.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -17,6 +17,8 @@
 import { DatabaseSync } from "node:sqlite";
 import type { TaggedDatum } from "./tags.js";
 import type { DataStore } from "./data-store.js";
+import { isSealed, StoreClosedError, type StoreCipher } from "./cipher.js";
+import { DATA_OPENED_AT_HAND } from "./decisions.js";
 
 export interface SqliteDataStore extends DataStore {
   /** Close the underlying database handle. */
@@ -35,7 +37,29 @@ export interface SqliteDataStore extends DataStore {
  * `store/memory/` for a durable store, or `":memory:"` for an ephemeral test
  * store (still SQLite, no file on disk).
  */
-export function createSqliteDataStore(dbPath: string): SqliteDataStore {
+export function createSqliteDataStore(dbPath: string, cipher?: StoreCipher): SqliteDataStore {
+  // With the store's cipher (v0.4.0 §9), what each datum holds is sealed under
+  // its id before it is written; the id itself stays readable, and says only
+  // what kind of datum it is and of which cycle. A value found sealed is not
+  // read without the key.
+  const down = (id: string, datum: TaggedDatum): string =>
+    cipher === undefined ? JSON.stringify(datum) : cipher.sealValue(id, JSON.stringify(datum));
+  // What was last opened is kept at hand, a bounded number of data
+  // (DATA_OPENED_AT_HAND): the loop reads what it holds far more often than it
+  // changes it, and to open a datum costs many times what reading it in the
+  // clear did. Each is kept with the sealed text it came from, and is used only
+  // while the store still holds that text — RAM is a cache, never the store.
+  const opened = new Map<string, { sealed: string; datum: TaggedDatum }>();
+  const up = (id: string, v: string): TaggedDatum => {
+    if (!isSealed(v)) return JSON.parse(v) as TaggedDatum;
+    if (cipher === undefined) throw new StoreClosedError("[data] is encrypted, and no key was given");
+    const at = opened.get(id);
+    if (at !== undefined && at.sealed === v) return at.datum;
+    const datum = JSON.parse(cipher.openValue(id, v)) as TaggedDatum;
+    if (opened.size >= DATA_OPENED_AT_HAND) opened.delete(opened.keys().next().value as string);
+    opened.set(id, { sealed: v, datum });
+    return datum;
+  };
   const db = new DatabaseSync(dbPath);
   db.exec("CREATE TABLE IF NOT EXISTS data (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
 
@@ -70,11 +94,11 @@ export function createSqliteDataStore(dbPath: string): SqliteDataStore {
   return {
     put(id: string, datum: TaggedDatum): void {
       writing();
-      putStmt.run(id, JSON.stringify(datum));
+      putStmt.run(id, down(id, datum));
     },
     get(id: string): TaggedDatum | undefined {
       const row = getStmt.get(id) as { v: string } | undefined;
-      return row ? (JSON.parse(row.v) as TaggedDatum) : undefined;
+      return row ? up(id, row.v) : undefined;
     },
     has(id: string): boolean {
       return hasStmt.get(id) !== undefined;
@@ -92,7 +116,7 @@ export function createSqliteDataStore(dbPath: string): SqliteDataStore {
     },
     entries(): readonly (readonly [string, TaggedDatum])[] {
       const rows = allStmt.all() as { k: string; v: string }[];
-      return rows.map((r) => [r.k, JSON.parse(r.v) as TaggedDatum] as const);
+      return rows.map((r) => [r.k, up(r.k, r.v)] as const);
     },
     close(): void {
       commit();

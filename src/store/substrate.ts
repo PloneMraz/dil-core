@@ -25,6 +25,7 @@
 import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { SCHEMA_VERSION, SCHEMA_VERSIONED_SINCE } from "./decisions.js";
+import { createStoreCipher, KEY_BYTES, newDataKey, unwrapDataKey, wrapDataKey, type StoreCipher } from "./cipher.js";
 
 /**
  * The law DIL stamps onto a substrate. A resume whose stored claim does not match
@@ -53,6 +54,8 @@ export interface StoreLayout {
   readonly commits: string;
   /** The DIL-CLAIM marker file. */
   readonly claimFile: string;
+  /** The store's data key, wrapped under the host's key (cipher.ts). */
+  readonly keyFile: string;
 }
 
 /**
@@ -94,6 +97,7 @@ export function layoutFor(root: string, sub: Substrate = fsSubstrate()): StoreLa
     eventLog: sub.join(root, "store", "event-log"),
     commits: sub.join(root, "store", "commits"),
     claimFile: sub.join(root, "store", "DIL-CLAIM.json"),
+    keyFile: sub.join(root, "store", "DIL-KEY.json"),
   };
 }
 
@@ -171,4 +175,43 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
   }
 
   return layout;
+}
+
+/**
+ * The store's cipher, from the host's key (protocol v0.4.0 §9). The data key is
+ * made once, when the store is first given a key, and kept wrapped under the
+ * host's key in `DIL-KEY.json`; here it is unwrapped — or the key is refused as
+ * not this store's. The host's key itself is written nowhere.
+ */
+export function openStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher {
+  return storeCipher(layout, hostKey, sub, true)!;
+}
+
+/**
+ * The cipher of a store that is only read (an audit, with the copy of the key
+ * the guardian holds): nothing is written. Undefined where the store holds no
+ * wrapped key — it rests in the clear.
+ */
+export function readStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher | undefined {
+  return storeCipher(layout, hostKey, sub, false);
+}
+
+function storeCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate, make: boolean): StoreCipher | undefined {
+  if (hostKey.length !== KEY_BYTES) {
+    throw new SubstrateClaimError(`the host's key to the store is ${hostKey.length} bytes; it is ${KEY_BYTES}`);
+  }
+  if (sub.exists(layout.keyFile)) {
+    let kept: { wrapped?: unknown };
+    try {
+      kept = JSON.parse(sub.readText(layout.keyFile)) as { wrapped?: unknown };
+    } catch {
+      throw new SubstrateClaimError(`${layout.keyFile} is not readable JSON; the store's key cannot be recovered from it`);
+    }
+    if (typeof kept.wrapped !== "string") throw new SubstrateClaimError(`${layout.keyFile} holds no wrapped key`);
+    return createStoreCipher(unwrapDataKey(hostKey, kept.wrapped));
+  }
+  if (!make) return undefined;
+  const dataKey = newDataKey();
+  sub.writeText(layout.keyFile, JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), createdAt: Date.now() }, null, 2) + "\n");
+  return createStoreCipher(dataKey);
 }

@@ -21,7 +21,8 @@
 
 import * as path from "node:path";
 
-import { claimSubstrate, type StoreLayout } from "../store/substrate.js";
+import { claimSubstrate, openStoreCipher, type StoreLayout } from "../store/substrate.js";
+import type { StoreCipher } from "../store/cipher.js";
 import { createSqliteDataStore, type SqliteDataStore } from "../store/sqlite-data-store.js";
 import { createDurableEventLog, type DurableEventLog } from "../store/event-log.js";
 import { createDirCommitStore, type CommitStore } from "../store/commit-store.js";
@@ -44,6 +45,8 @@ export interface Requisitioned {
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
   readonly commits: CommitStore;
+  /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
+  readonly cipher: StoreCipher;
   /** Pre-existing host items admitted as `prior` by this requisition. */
   readonly admitted: number;
   /** Those items, as they entered: each owes the log its `entry` (v0.4.0 §9). */
@@ -68,10 +71,18 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     );
   }
 
+  // A store does not rest on a disk in the clear (v0.4.0 §9): a host that
+  // declares a substrate declares its key to it. Asked once, here.
+  if (host.store.key === undefined) {
+    throw new RequisitionError(
+      "host declares a substrate and no key to it (store.key); the store is encrypted where it rests, and the key is the host's to hold",
+    );
+  }
   const layout = claimSubstrate(root);
-  const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"));
-  const events = createDurableEventLog(layout.eventLog);
-  const commits = createDirCommitStore(layout.commits);
+  const cipher = openStoreCipher(layout, host.store.key());
+  const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
+  const events = createDurableEventLog(layout.eventLog, { cipher });
+  const commits = createDirCommitStore(layout.commits, cipher);
 
   // Scan the host's pre-existing memory; admit each through the tagging-gate as
   // `prior`. No side door: an item that cannot be honestly tagged is rejected.
@@ -107,6 +118,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     data,
     events,
     commits,
+    cipher,
     admitted,
     entered,
     rejected,

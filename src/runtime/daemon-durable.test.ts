@@ -7,6 +7,7 @@
  * host's physical memory, never RAM.
  */
 
+import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -46,6 +47,7 @@ test("a substrate-backed daemon requisitions at startup and records [event] on d
       store: {
         persistsAcrossCycles: true,
         root,
+        key: FIXTURE_KEY,
         preexisting: {
           scan: () => [
             { id: "seed", payload: { note: "prior fact" }, open: { domain: "note", kind: "text", source: "host" } },
@@ -85,10 +87,10 @@ test("a substrate-backed daemon requisitions at startup and records [event] on d
     assert.ok(fs.existsSync(layout.claimFile), "DIL-CLAIM written");
     assert.ok(fs.existsSync(path.join(layout.memory, "data.sqlite")), "[data] SQLite on disk");
 
-    const records = readLogRecords(layout.eventLog);
+    const records = readLogRecords(layout.eventLog, fixtureCipher(root));
     assert.ok(records.length >= 5, "activity + scars recorded on disk");
     assert.ok(records.some((r) => r.kind === "scar"), "collisions recorded as scars");
-    assert.equal(verifyJsonlSink(layout.eventLog).ok, true, "the [event] chain verifies");
+    assert.equal(verifyJsonlSink(layout.eventLog, fixtureCipher(root)).ok, true, "the [event] chain verifies");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -100,7 +102,7 @@ test("a substrate-backed daemon resumes prior [event] records on reopen (INV-5)"
     const host: HostDeclaration = {
       boundary: { present: true },
       channels: [{ id: "ch", canReturn: true }],
-      store: { persistsAcrossCycles: true, root },
+      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
       outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -121,11 +123,11 @@ test("a substrate-backed daemon resumes prior [event] records on reopen (INV-5)"
       d.close();
     };
     run(3);
-    const after1 = readLogRecords(layoutFor(root).eventLog).length;
+    const after1 = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root)).length;
     run(3);
-    const after2 = readLogRecords(layoutFor(root).eventLog).length;
+    const after2 = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root)).length;
     assert.ok(after2 > after1, "the [event] log kept growing across restarts, never rolled back");
-    assert.equal(verifyJsonlSink(layoutFor(root).eventLog).ok, true, "one chain across restarts");
+    assert.equal(verifyJsonlSink(layoutFor(root).eventLog, fixtureCipher(root)).ok, true, "one chain across restarts");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -141,7 +143,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
     const host: HostDeclaration = {
       boundary: { present: true },
       channels: [{ id: "ch", canReturn: true }],
-      store: { persistsAcrossCycles: true, root },
+      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
       outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -162,16 +164,16 @@ test("a start on a log that already holds records leaves a gap: from its last re
       d.close();
     };
     runFrom(1_000, 3);
-    const first = readLogRecords(layoutFor(root).eventLog);
+    const first = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
     assert.equal(first.filter((r) => r.kind === "gap").length, 0, "a first start has nothing before it");
     const lastAt = recordTime(first[first.length - 1]!);
 
     runFrom(50_000, 2); // the power came back much later
-    const second = readLogRecords(layoutFor(root).eventLog);
+    const second = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
     const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
     assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }] }]);
     assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");
-    assert.equal(verifyJsonlSink(layoutFor(root).eventLog).ok, true);
+    assert.equal(verifyJsonlSink(layoutFor(root).eventLog, fixtureCipher(root)).ok, true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

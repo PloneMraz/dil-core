@@ -103,6 +103,8 @@ export {
   readChainedLines,
   verifyJsonlSink,
   listSegments,
+  iterLogRecords,
+  chainHashAt,
   type EventSink,
   type FileEventSink,
   type JsonlSinkOptions,
@@ -152,8 +154,42 @@ export {
   fsSubstrate,
   layoutFor,
   claimSubstrate,
+  openStoreCipher,
+  readStoreCipher,
   SubstrateClaimError,
   type DilClaim,
   type StoreLayout,
   type Substrate,
 } from "./substrate.js";
+
+// v0.4.0 §9: what a datum held and what a revision changed; `[data]` read back
+// from the log; the store's lock.
+export {
+  applyChanges,
+  canonical,
+  contentDigest,
+  contentOf,
+  ContentDiffError,
+  diffContent,
+  digestOf,
+  revertChanges,
+  type ContentChange,
+  type ContentPath,
+  type DatumContent,
+  type PartChange,
+  type SpliceChange,
+} from "./content-diff.js";
+
+export { rebuildData, RebuildError } from "./rebuild.js";
+
+export {
+  createStoreCipher,
+  isSealed,
+  newDataKey,
+  StoreClosedError,
+  unwrapDataKey,
+  wrapDataKey,
+  type StoreCipher,
+} from "./cipher.js";
+
+export { FIXTURE_KEY, fixtureCipher } from "./fixture-key.js";
