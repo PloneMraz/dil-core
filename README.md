@@ -14,7 +14,7 @@ tags:
 
 # DIL — Data Integration Loop
 
-`dil-core` is a reference implementation of the **DIL protocol** ([`DIL-protocol-v0.3.9.md`](DIL-protocol-v0.3.9.md)): a self-enriching data-integration loop operating in a purely informational environment, with an audit-ready `[event]` trail (durable when backed by the JSONL file sink).
+`dil-core` is a reference implementation of the **DIL protocol** ([`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md)): a self-enriching data-integration loop operating in a purely informational environment, with an audit-ready `[event]` trail (durable when backed by the JSONL file sink).
 
 DIL is **not** a model, a controller, or a library the host calls. It is the **condition under which a self forms**. Keep this line in front of you:
 
@@ -25,7 +25,7 @@ host + self = agent.      DIL produces the self.      the AGENT responds — not
 If a design ever has DIL generating output to the world, commanding the model, or holding the steering wheel, it has left DIL. DIL is the **law of how the machine runs, not an actor within it**: it fixes the mechanism — the invariants, the flow of data — but never acts, emits, or commands. It changes *how* an existing machine operates, not *what* it is made of; run that operation continuously and a self appears — and the agent, not DIL, is what acts.
 
 > Read this alongside:
-> - [`DIL-protocol-v0.3.9.md`](DIL-protocol-v0.3.9.md) — the **law** (normative; where this and the protocol differ, the protocol wins).
+> - [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) — the **law** (normative; where this and the protocol differ, the protocol wins).
 > - [`CONTEXT.md`](CONTEXT.md) — how to turn that law into running code.
 > - [`AGENTS.md`](AGENTS.md) — coding rules for agents working in this repo.
 
@@ -33,7 +33,7 @@ If a design ever has DIL generating output to the world, commanding the model, o
 
 ## Status
 
-All six build stages are implemented, and the codebase implements **protocol v0.3.9** (the store's claim stays `0.3.5`; v0.3.9's `read-record` record moves the tag schema to 5): **442 tests, 0 failures.**
+All six build stages are implemented, and the codebase implements **protocol v0.3.9** (the store's claim stays `0.3.5`; v0.3.9's `read-record` record moves the tag schema to 5): **442 tests, 0 failures.** The law is now **v0.4.0**; what it adds to §9 is not built yet (*Deferred*, below).
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -227,7 +227,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 ### Deferred (unbuilt core work — marked, not faked)
 
-**The specification is ahead of the protocol and the code.** [`DIL-en-v10.md`](DIL-en-v10.md) (§9) says whom the store is for — the agent first, an outside reader second — and what follows from it; protocol v0.3.9 derives from `DIL-en-v9` and does not carry it yet, and neither does this codebase. Not yet built: the store's lock and its three ways of opening (consent, delegation, guardianship), with the trace each opening leaves; the `revision` record carrying what changed, and a datum's entering content recoverable from `[event]`; the agent's reach over the whole log (a read is bounded by `RECORD_SCAN`, and nothing reaches further back); the host's declaration of its outward channels; and the snapshot kept outside the store (it is under `store/commits/`).
+**The protocol is ahead of the code.** [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) (§9; parent spec [`DIL-en-v10.md`](DIL-en-v10.md)) says whom the store is for — the agent first, an outside reader second — and what follows from it. This codebase implements v0.3.9 and does not carry it yet. Not yet built: the store's lock and its three ways of opening (consent, delegation, guardianship), with the record each opening leaves; the right to alter `[data]` granted apart from the right to read it, and the record of an alteration by anyone other than the agent; the `revision` record carrying what changed and a digest, and a datum's entering content recoverable from `[event]`; the agent's reach over the whole log (a read is bounded by `RECORD_SCAN`, and nothing reaches further back); the host's declaration of its outward channels, a model's endpoint among them; and the snapshot kept outside the store (it is under `store/commits/`).
 
 **Beyond that, empty.** The codebase implements **protocol v0.3.9** (the store's claim still `0.3.5`, the tag schema at 5) (parent spec `DIL-en-v9`): the six-position provenance graph with `nascent` for what the agent writes (`write` from the predict rule, arriving SELF_WRITTEN the next cycle, recording what it was built from), every datum that meets a mismatch scarred — the return and each datum the expectation is (`held_by`), a scar used again returning to `running`, entries by origin through the tagging-gate (region returns and the cycle datum at `running`), the `revision` record, cues that may ask by provenance, the predict rule reading `[data]` directly through the cycle's view with each read recorded (`read`, v0.3.7), and reading `[event]` through the record's view, open to it every cycle, each read recorded by its place in the chain (`read-record`, v0.3.9) — §10's resistance-retrieval channel, on which recollection is one law a rule may think by; and, from v0.3.2, `layer_trace` dropped and the path read from `[event]`; the `[event]` log as a datum-activity journal (layer-exit / provenance / emission / revision lines); the `simulated`/`projected` states with the §13.6 edge check; §6.4 Emission (`Directive`, `issuing_layer`, no-arbiter; T5's *test*, an action the predict rule pushes to the region, recorded from T5 and handed to the host as `CycleResult.tests`); Mode-B **return-not-write** (read-only `[event]` view); forward-building §6.2 with **tag H** (situations genuinely visit `simulated`/`projected`, emergently); the store requisitioned onto a durable substrate (SQLite `[data]`, disk `[event]`, RAM bounded); wall-clock timestamps. Everything still open is open *by design*, below.
 
@@ -268,7 +268,7 @@ Machine-readable metadata lives in [`CITATION.cff`](CITATION.cff) (CFF 1.2.0) �
 }
 ```
 
-To cite the **protocol** rather than this implementation, name the specification file and its version: `DIL-protocol-v0.3.9.md` (v0.3.9). Where the two differ, the protocol is normative — see the note at the top of this file.
+To cite the **protocol** rather than this implementation, name the specification file and its version: `DIL-protocol-v0.4.0.md` (v0.4.0). Where the two differ, the protocol is normative — see the note at the top of this file.
 
 ---
 
@@ -276,6 +276,6 @@ To cite the **protocol** rather than this implementation, name the specification
 
 [PolyForm Noncommercial 1.0.0](LICENSE) © Huỳnh Mai Phúc (Plone Mraz). Noncommercial use is free; commercial use needs a separate licence from the author.
 
-The exception is the specification ([`DIL-en-v10.md`](DIL-en-v10.md), with its figures) and the protocol ([`DIL-protocol-v0.3.9.md`](DIL-protocol-v0.3.9.md)), which are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may share and adapt them, for any purpose, with credit.
+The exception is the specification ([`DIL-en-v10.md`](DIL-en-v10.md), with its figures) and the protocol ([`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md)), which are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): anyone may share and adapt them, for any purpose, with credit.
 
 Versions published before this change, up to commit `f0cefab`, were released under MIT-0, and those copies keep those terms. That includes the DOI snapshot cited above (`38af037`).
