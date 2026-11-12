@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 22:57 — test: gửi lại toàn bộ log qua phần đã nén, rồi khôi phục sang host khác
+**Commit:** `3267aaf`
+
+Điểm 8 trong danh sách còn mở (Plone, 2026-11-12). Test chạy daemon đủ lâu để các segment đầu bị nén; sau đó agent chỉ định một người được Uỷ Quyền có quyền khôi phục, tức tập người giữ chìa đổi, và toàn bộ log phải được gửi lại từ bản ghi đầu tiên, với đoạn đầu đọc qua các file nén ([recovery.test.ts](src/runtime/recovery.test.ts)).
+
+Test kiểm:
+- ít nhất hai segment đã bị nén trước lúc chỉ định, và file nén đầu tiên kết thúc trước bản ghi chỉ định;
+- bản sao lưu của kỳ mới chỉ mở được bằng chìa của người được Uỷ Quyền, chứa đúng từng dòng như trong store (kể cả các dòng đã nén), kéo dài qua bản ghi chỉ định, và có điểm khôi phục mới nhất;
+- chỉ với bản sao lưu đó, người được Uỷ Quyền khôi phục được agent sang host khác, với đúng bản ghi đầu tiên của nó, và chuỗi hash kiểm được ở host mới.
+
+Test qua ngay lần đầu: các đường đọc dùng chung đã xử lý được trường hợp này. Không phải sửa mã. 535 test qua (thêm 1).
+
+---
+
 ### 22:02 — feat: bản sao chìa của Người Giám Hộ, và công cụ dil-keeper
 **Commit:** `9c81bbf`
 
