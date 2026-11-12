@@ -117,6 +117,13 @@ export interface DaemonDeps {
    */
   readonly onOpening?: (opening: Opening) => void;
   /**
+   * Told what the agent asks of those who provide for it (an emission
+   * `{kind: "request"}`): a place for its archives, storage, anything it
+   * names. The host carries it to whoever stands as guardian; what is given
+   * comes back as a declaration at a later start, never by this call.
+   */
+  readonly onRequest?: (request: { readonly what: string; readonly why?: string; readonly cycle: number }) => void;
+  /**
    * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
    * signed by as many holders of a key as must open the backup together; the
    * restore point it names, opened by them, since the host cannot open it; and,
@@ -375,9 +382,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const stopArchiving = (why: unknown): void => {
     if (!archiving) return;
     archiving = false;
+    // It is told why, and where its archives would go: if it needs a place of
+    // its own for them, it may ask (`{kind: "request", what: "archive-place"}`).
     ownSignals.push({
       source_id: OWN_CHANNEL,
-      raw_payload: { entity: "archive:stopped", value: { why: why instanceof Error ? why.message : String(why) } },
+      raw_payload: {
+        entity: "archive:stopped",
+        value: { why: why instanceof Error ? why.message : String(why), place: deps.host.store.archivePlace ?? "beside the log" },
+      },
       t: clockNow(),
     });
   };
@@ -495,6 +507,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         events.append(recordDelegation({ name, publicKey: held.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
         delegates.delete(name);
         shipBackup();
+      } else if (a.kind === "request") {
+        // The agent asks; providing is not its to do, nor DIL's.
+        const what = str(a.what);
+        if (what === undefined) continue;
+        if (deps.onRequest === undefined) {
+          refuse("request", what, "the host carries no requests: no one is there to provide");
+          continue;
+        }
+        deps.onRequest({ what, ...(str(a.why) !== undefined ? { why: str(a.why)! } : {}), cycle: cycle.cycleCount() - 1 });
       } else if (a.kind === "keys-together") {
         // "By default one key opens the backup; the agent MAY instead require
         // that several open it together, and MUST declare which."

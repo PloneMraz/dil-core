@@ -32,7 +32,7 @@ import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
 import { MAX_SEGMENT_BYTES } from "./decisions.js";
 import { StoreClosedError, type StoreCipher } from "./cipher.js";
-import { ARCHIVE_SUFFIX, blockOf, readArchiveIndex, readBlock } from "./archive-format.js";
+import { ARCHIVE_SUFFIX, blockOf, isWholeArchive, readArchiveIndex, readBlock } from "./archive-format.js";
 import {
   CHAIN_GENESIS,
   chainNext,
@@ -511,7 +511,24 @@ function utcStamp(): string {
   return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
-const SEGMENT_RE = /^event-log-(\d{8})(?:-(\d{3}))?\.(jsonl|arch)$/;
+const SEGMENT_RE = /^event-log-(\d{8})(?:-(\d{3}))?(?:~(\d+))?\.(jsonl|arch)$/;
+
+/**
+ * The file in the log's directory naming the places, other than the log's own,
+ * where its closed segments are archived (`store.archivePlace`). Every place
+ * ever named stays named: an archive written in one is read from it.
+ */
+export const ARCHIVE_PLACES = "ARCHIVE-PLACES.json";
+
+/** The places a log's archives may be in: its own directory, and every one named. */
+export function archivePlaces(dir: string): string[] {
+  try {
+    const named = (JSON.parse(fs.readFileSync(path.join(dir, ARCHIVE_PLACES), "utf8")) as { places?: unknown }).places;
+    return [dir, ...(Array.isArray(named) ? named.filter((p): p is string => typeof p === "string") : [])];
+  } catch {
+    return [dir];
+  }
+}
 
 interface Segment {
   readonly file: string;
@@ -529,16 +546,31 @@ interface Segment {
  */
 export function listSegments(dir: string): Segment[] {
   if (!fs.existsSync(dir)) return [];
-  const all = fs
-    .readdirSync(dir)
-    .map((name) => {
+  const all: (Segment & { attempt: number })[] = [];
+  for (const place of archivePlaces(dir)) {
+    if (!fs.existsSync(place)) continue;
+    for (const name of fs.readdirSync(place)) {
       const m = SEGMENT_RE.exec(name);
-      return m ? { file: path.join(dir, name), date: m[1]!, seq: m[2] ? Number(m[2]) : 1, archived: m[3] === "arch" } : null;
-    })
-    .filter((s): s is Segment => s !== null);
+      if (m === null) continue;
+      const archived = m[4] === "arch";
+      // A live segment is the log's own; only archives are looked for elsewhere.
+      if (!archived && place !== dir) continue;
+      all.push({ file: path.join(place, name), date: m[1]!, seq: m[2] ? Number(m[2]) : 1, archived, attempt: m[3] ? Number(m[3]) : 1 });
+    }
+  }
   const live = new Set(all.filter((s) => !s.archived).map((s) => `${s.date}-${s.seq}`));
-  return all
-    .filter((s) => !s.archived || !live.has(`${s.date}-${s.seq}`))
+  // For each segment: itself while it stands; else its newest whole archive (an
+  // attempt cut short, in a place written once, has no index and is passed over).
+  const chosen = new Map<string, Segment & { attempt: number }>();
+  for (const s of all) {
+    const stem = `${s.date}-${s.seq}`;
+    if (s.archived && live.has(stem)) continue;
+    if (s.archived && !isWholeArchive(s.file)) continue;
+    const had = chosen.get(stem);
+    if (had === undefined || (s.archived && had.archived && s.attempt > had.attempt)) chosen.set(stem, s);
+  }
+  return [...chosen.values()]
+    .map(({ attempt: _a, ...seg }) => seg)
     .sort((a, b) => (a.date === b.date ? a.seq - b.seq : a.date < b.date ? -1 : 1));
 }
 

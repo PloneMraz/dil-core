@@ -37,6 +37,13 @@ export interface ArchiveIndex {
   readonly "dil-archive": 1;
   /** The segment it was made of. */
   readonly segment: string;
+  /**
+   * The name its blocks are sealed under: the archive's name as it was first
+   * meant. Where a place written once already holds that name (an attempt cut
+   * short), the file lies under another (`~2`, `~3`…), and its blocks still
+   * open under this one.
+   */
+  readonly name?: string;
   /** The first place in the chain it holds, and one past the last. */
   readonly from: number;
   readonly to: number;
@@ -58,8 +65,32 @@ export function packBlock(lines: readonly string[], archive: string, index: numb
   return cipher === undefined ? packed : cipher.sealBlock(archive, index, packed);
 }
 
-/** The index at the end of an archive. */
+// Indexes read, kept: an archive is never written again, so its index is known by its file and size.
+const indexes = new Map<string, ArchiveIndex>();
+
+/** The index at the end of an archive. Throws where there is none: an archive cut short holds no index. */
 export function readArchiveIndex(file: string): ArchiveIndex {
+  const st = fs.statSync(file);
+  const key = `${file}|${st.size}|${st.mtimeMs}`;
+  const kept = indexes.get(key);
+  if (kept !== undefined) return kept;
+  const index = readIndexOf(file);
+  if (indexes.size >= 4096) indexes.delete(indexes.keys().next().value as string);
+  indexes.set(key, index);
+  return index;
+}
+
+/** Whether a file is a whole archive: its index reads. */
+export function isWholeArchive(file: string): boolean {
+  try {
+    readArchiveIndex(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readIndexOf(file: string): ArchiveIndex {
   const fd = fs.openSync(file, "r");
   try {
     const size = fs.fstatSync(fd).size;
@@ -102,7 +133,7 @@ export function readBlock(file: string, index: ArchiveIndex, i: number, cipher?:
   } finally {
     fs.closeSync(fd);
   }
-  const name = path.basename(file);
+  const name = index.name ?? path.basename(file);
   const packed = index.sealed ? cipher!.openBlock(name, i, raw) : raw;
   const lines = brotliDecompressSync(packed).toString("utf8").split("\n").map((l) => JSON.parse(l) as ChainedEventLine);
   if (lines.length !== b.count || lines[0]?.seq !== b.from) throw new Error(`block ${i} of ${name} does not hold what its index says`);

@@ -6,16 +6,23 @@
  * A closed segment is read a block of ARCHIVE_BLOCK_LINES lines at a time,
  * each line checked as it comes — its place the next in the chain, its `prev`
  * the hash before it, its own hash holding over what it says — and the block
- * compressed and sealed into a new file. When the last block is in, the file's
- * index is written, it is synced, renamed into place, and read back whole: what
- * it holds must be, line for line, what the segment held. Only then is it done,
- * and the daemon records an `archive` line and removes the segment.
+ * compressed and sealed. When the last block is in, the archive is written and
+ * read back whole: what it holds must be, line for line, what the segment held.
+ * Only then is it done, and the daemon records an `archive` line and removes
+ * the segment.
+ *
+ * Where the archive goes. By default beside the log, under a temporary name,
+ * renamed into place once whole. Or, where the host declares one (`store.
+ * archivePlace`), in a place of its own — storage written once and never
+ * removed from (WORM), say, which the guardian provides. There nothing is
+ * renamed and nothing removed: the archive is held in memory until whole and
+ * written once, under its name or, where an attempt cut short holds that name
+ * already, under the next (`~2`, `~3`…). An archive cut short has no index, and
+ * no reader takes it for one.
  *
  * No line is altered and none is lost: from the first byte written to the
  * segment's removal, the segment is there and is what is read; after, the
- * archive is. A daemon stopped half way leaves a file under a temporary name,
- * which the next start removes and begins again; or an archive beside its
- * segment, which it verifies and completes.
+ * archive is.
  */
 
 import * as fs from "node:fs";
@@ -23,7 +30,9 @@ import * as path from "node:path";
 import { createHash, type Hash } from "node:crypto";
 import { hashChainEntry, CHAIN_GENESIS, type ChainedEventLine } from "./hash-chain.js";
 import { chainHashAt, iterChainedLines, listSegments, readLinesAt } from "./event-sink.js";
-import { ARCHIVE_SUFFIX, indexBytes, packBlock, readArchiveIndex, readBlock, type ArchiveBlock, type ArchiveIndex } from "./archive-format.js";
+import {
+  ARCHIVE_SUFFIX, indexBytes, isWholeArchive, packBlock, readArchiveIndex, readBlock, type ArchiveBlock, type ArchiveIndex,
+} from "./archive-format.js";
 import { ARCHIVE_BLOCK_LINES } from "./decisions.js";
 import type { StoreCipher } from "./cipher.js";
 
@@ -51,16 +60,18 @@ export interface Archiver {
   /** Remove the segment an archive was made of. Called once the `archive` record is in the log. */
   retire(done: ArchiveDone): void;
   /**
-   * At a start: remove what a stop left half made; and return each archive
-   * that stands beside its segment, verified against it — for the daemon to
-   * record, if the log does not already, and to retire.
+   * At a start: remove what a stop left half made (where it can be removed);
+   * and return each archive that stands beside its segment, verified against
+   * it — for the daemon to record, if the log does not already, and to retire.
    */
   recover(): ArchiveDone[];
 }
 
 const TMP = ".tmp";
+const STEM_OF = /^(event-log-\d{8}(?:-\d{3})?)(?:~\d+)?\.arch$/;
 
-const archiveNameOf = (segment: string): string => segment.replace(/\.jsonl$/, ARCHIVE_SUFFIX);
+/** The archive a segment is first meant to become. */
+const archiveNameOf = (segment: string): string => path.basename(segment).replace(/\.jsonl$/, ARCHIVE_SUFFIX);
 
 /** The digest of a stretch of lines, as an archive holds them. */
 function digestLines(lines: Iterable<ChainedEventLine>): string {
@@ -74,12 +85,35 @@ function digestLines(lines: Iterable<ChainedEventLine>): string {
   return h.digest("hex");
 }
 
-export function createArchiver(dir: string, cipher?: StoreCipher): Archiver {
+/** Which attempt an archive's file is: 1 for its own name, k for `~k`. */
+export function attemptOf(file: string): number {
+  const m = /~(\d+)\.arch$/.exec(file);
+  return m ? Number(m[1]) : 1;
+}
+
+/** Every whole archive of a segment in a place. */
+function archivesOf(place: string, segment: string): string[] {
+  if (!fs.existsSync(place)) return [];
+  const stem = segment.replace(/\.jsonl$/, "");
+  return fs
+    .readdirSync(place)
+    .filter((n) => STEM_OF.exec(n)?.[1] === stem)
+    .map((n) => path.join(place, n))
+    .filter(isWholeArchive);
+}
+
+export function createArchiver(dir: string, cipher?: StoreCipher, place?: string): Archiver {
+  /** Where archives go: beside the log, or the place the host declared. */
+  const into = place ?? dir;
+  const writtenOnce = place !== undefined;
   interface Job {
     segment: string;
     file: string;
-    tmp: string;
-    fd: number;
+    name: string;
+    /** Beside the log: the temporary file written block by block. In a place of its own: the blocks held until whole. */
+    tmp?: string;
+    fd?: number;
+    held: Buffer[];
     pos: number;
     offset: number;
     blocks: ArchiveBlock[];
@@ -94,23 +128,38 @@ export function createArchiver(dir: string, cipher?: StoreCipher): Archiver {
   /** The closed segments not yet archived, oldest first: every live segment but the last of all. */
   const closed = () => {
     const all = listSegments(dir);
-    return all.slice(0, -1).filter((s) => !s.archived && !fs.existsSync(archiveNameOf(s.file)));
+    return all.slice(0, -1).filter((s) => !s.archived && archivesOf(into, path.basename(s.file)).length === 0);
   };
 
   function begin(): Job | null {
     const seg = closed()[0];
     if (seg === undefined) return null;
     const segment = path.basename(seg.file);
-    const tmp = path.join(dir, archiveNameOf(segment) + TMP);
-    fs.rmSync(tmp, { force: true });
+    const name = archiveNameOf(segment);
     const head = readLinesAt(seg.file, 0, 1, cipher).lines[0];
     if (head === undefined) return null;
+    let tmp: string | undefined;
+    let fd: number | undefined;
+    if (!writtenOnce) {
+      tmp = path.join(into, name + TMP);
+      fs.rmSync(tmp, { force: true });
+      fd = fs.openSync(tmp, "wx");
+    }
     return {
-      segment, file: seg.file, tmp, fd: fs.openSync(tmp, "wx"), pos: 0, offset: 0, blocks: [],
+      segment, file: seg.file, name, ...(tmp !== undefined ? { tmp, fd } : {}), held: [], pos: 0, offset: 0, blocks: [],
       digest: createHash("sha256"), first: true,
       prev: head.seq === 0 ? CHAIN_GENESIS : (chainHashAt(dir, head.seq - 1, cipher) ?? ""),
       next: head.seq, from: head.seq,
     };
+  }
+
+  /** The name an archive is written under in a place written once: its own, or the next free after an attempt cut short. */
+  function freeName(name: string): string {
+    if (!fs.existsSync(path.join(into, name))) return name;
+    for (let k = 2; ; k++) {
+      const next = name.replace(/\.arch$/, `~${k}.arch`);
+      if (!fs.existsSync(path.join(into, next))) return next;
+    }
   }
 
   function finish(j: Job): ArchiveDone {
@@ -119,23 +168,35 @@ export function createArchiver(dir: string, cipher?: StoreCipher): Archiver {
     if (after !== undefined && (after.seq !== j.next || after.prev !== j.prev)) {
       throw new ArchiveError(`${j.segment} does not lead into the segment after it`);
     }
-    const name = path.basename(archiveNameOf(j.file));
     const index: ArchiveIndex = {
-      "dil-archive": 1, segment: j.segment, from: j.from, to: j.next, blocks: j.blocks,
+      "dil-archive": 1, segment: j.segment, name: j.name, from: j.from, to: j.next, blocks: j.blocks,
       sealed: cipher !== undefined, digest: j.digest.digest("hex"),
     };
-    fs.writeSync(j.fd, indexBytes(index));
-    fs.fsyncSync(j.fd);
-    fs.closeSync(j.fd);
-    const final = path.join(dir, name);
-    fs.renameSync(j.tmp, final);
+    let final: string;
+    if (writtenOnce) {
+      // Written once, whole, never renamed.
+      final = path.join(into, freeName(j.name));
+      const fd = fs.openSync(final, "wx");
+      try {
+        fs.writeSync(fd, Buffer.concat([...j.held, indexBytes(index)]));
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    } else {
+      fs.writeSync(j.fd!, indexBytes(index));
+      fs.fsyncSync(j.fd!);
+      fs.closeSync(j.fd!);
+      final = path.join(into, j.name);
+      fs.renameSync(j.tmp!, final);
+    }
     // Read back whole: what it holds is, line for line, what the segment held.
     const back = readArchiveIndex(final);
     if (digestLines(back.blocks.flatMap((_, i) => [...readBlock(final, back, i, cipher)])) !== index.digest) {
-      fs.rmSync(final, { force: true });
-      throw new ArchiveError(`${name} does not read back as ${j.segment}`);
+      try { fs.rmSync(final, { force: true }); } catch { /* a place written once keeps it; the segment is still what is read */ }
+      throw new ArchiveError(`${path.basename(final)} does not read back as ${j.segment}`);
     }
-    return { segment: j.segment, archive: name, from: index.from, to: index.to, digest: index.digest };
+    return { segment: j.segment, archive: path.basename(final), from: index.from, to: index.to, digest: index.digest };
   }
 
   return {
@@ -160,46 +221,53 @@ export function createArchiver(dir: string, cipher?: StoreCipher): Archiver {
             j.prev = l.hash;
             j.next = l.seq + 1;
           }
-          const bytes = packBlock(lines.map((l) => JSON.stringify(l)), path.basename(archiveNameOf(j.file)), j.blocks.length, cipher);
-          fs.writeSync(j.fd, bytes);
+          const bytes = packBlock(lines.map((l) => JSON.stringify(l)), j.name, j.blocks.length, cipher);
+          if (writtenOnce) j.held.push(bytes);
+          else fs.writeSync(j.fd!, bytes);
           j.blocks.push({ from: lines[0]!.seq, count: lines.length, offset: j.offset, length: bytes.length });
           j.offset += bytes.length;
           j.pos = next;
         }
         return null;
       } catch (err) {
-        try { fs.closeSync(j.fd); } catch { /* closed already */ }
-        fs.rmSync(j.tmp, { force: true });
+        if (j.fd !== undefined) {
+          try { fs.closeSync(j.fd); } catch { /* closed already */ }
+        }
+        if (j.tmp !== undefined) fs.rmSync(j.tmp, { force: true });
         job = null;
         throw err;
       }
     },
     retire(done: ArchiveDone): void {
       const file = path.join(dir, done.segment);
-      if (!fs.existsSync(path.join(dir, done.archive))) throw new ArchiveError(`${done.archive} is not there; ${done.segment} stays`);
+      if (!fs.existsSync(path.join(into, done.archive))) throw new ArchiveError(`${done.archive} is not there; ${done.segment} stays`);
       fs.rmSync(file, { force: true });
     },
     recover(): ArchiveDone[] {
-      if (!fs.existsSync(dir)) return [];
+      if (!fs.existsSync(into)) return [];
       const out: ArchiveDone[] = [];
-      for (const name of fs.readdirSync(dir)) {
-        if (name.endsWith(ARCHIVE_SUFFIX + TMP)) fs.rmSync(path.join(dir, name), { force: true });
+      if (!writtenOnce) {
+        for (const name of fs.readdirSync(into)) {
+          if (name.endsWith(ARCHIVE_SUFFIX + TMP)) fs.rmSync(path.join(into, name), { force: true });
+        }
       }
-      for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(ARCHIVE_SUFFIX))) {
-        const segment = name.replace(new RegExp(`\\${ARCHIVE_SUFFIX}$`), ".jsonl");
-        if (!fs.existsSync(path.join(dir, segment))) continue;
-        const file = path.join(dir, name);
+      const live = new Set(fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl")) : []);
+      for (const segment of live) {
+        // The newest whole archive of a segment still standing.
+        const made = archivesOf(into, segment).sort((a, b) => attemptOf(b) - attemptOf(a))[0];
+        if (made === undefined) continue;
         let index: ArchiveIndex;
         try {
-          index = readArchiveIndex(file);
-          const held = digestLines(index.blocks.flatMap((_, i) => [...readBlock(file, index, i, cipher)]));
+          index = readArchiveIndex(made);
+          const held = digestLines(index.blocks.flatMap((_, i) => [...readBlock(made, index, i, cipher)]));
           const was = digestLines(readLinesAt(path.join(dir, segment), 0, Number.MAX_SAFE_INTEGER, cipher).lines);
           if (held !== index.digest || was !== index.digest) throw new ArchiveError("does not match");
         } catch {
-          fs.rmSync(file, { force: true }); // made half, or not what the segment holds: it is made again
+          // Made half, or not what the segment holds: it is made again. Where it cannot be removed, it stays, unread.
+          try { fs.rmSync(made, { force: true }); } catch { /* written once */ }
           continue;
         }
-        out.push({ segment, archive: name, from: index.from, to: index.to, digest: index.digest });
+        out.push({ segment, archive: path.basename(made), from: index.from, to: index.to, digest: index.digest });
       }
       return out;
     },

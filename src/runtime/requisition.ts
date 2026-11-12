@@ -25,6 +25,7 @@ import * as path from "node:path";
 import { claimSubstrate, openStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
 import { createArchiver, type Archiver } from "../store/archive.js";
+import { ARCHIVE_PLACES, archivePlaces } from "../store/event-sink.js";
 import { createSqliteDataStore, type SqliteDataStore } from "../store/sqlite-data-store.js";
 import { createDurableEventLog, type DurableEventLog } from "../store/event-log.js";
 import { admitHostData } from "../store/tagging-gate.js";
@@ -139,6 +140,15 @@ export function requisition(
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
   const events = createDurableEventLog(layout.eventLog, { ...segments, cipher });
   const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");
+  // Where closed segments are archived, when the host gives a place of its own
+  // (storage written once, say). It is named beside the log, with every place
+  // named before, so that every reader finds the archives wherever they lie.
+  const archivePlace = host.store.archivePlace;
+  if (archivePlace !== undefined) {
+    fs.mkdirSync(archivePlace, { recursive: true });
+    const named = archivePlaces(layout.eventLog).slice(1);
+    if (!named.includes(archivePlace)) writeWhole(path.join(layout.eventLog, ARCHIVE_PLACES), JSON.stringify({ places: [...named, archivePlace] }));
+  }
   const resumeFile = path.join(layout.memory, "resume.sealed");
 
   // Scan the host's pre-existing memory; admit each through the tagging-gate as
@@ -174,7 +184,7 @@ export function requisition(
     layout,
     data,
     events,
-    archiver: createArchiver(layout.eventLog, cipher),
+    archiver: createArchiver(layout.eventLog, cipher, archivePlace),
     cipher,
     admitted,
     entered,

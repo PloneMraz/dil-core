@@ -186,6 +186,14 @@ export interface HostDeclaration {
      * from (WORM): the log then stays as it was written, segment by segment.
      */
     readonly archive?: boolean;
+    /**
+     * Where closed segments are archived, when not beside the log: a directory
+     * the guardian provides — storage written once and never removed from
+     * (WORM), say. There an archive is written once, whole, never renamed and
+     * never removed. Absent: beside the log. The agent may ask for one (an
+     * emission `{kind: "request"}`); providing it is not the agent's to do.
+     */
+    readonly archivePlace?: string;
   };
 
   /**
