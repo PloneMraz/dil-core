@@ -26,6 +26,7 @@ import * as fs from "node:fs";
 import * as nodePath from "node:path";
 import { SCHEMA_VERSION, SCHEMA_VERSIONED_SINCE } from "./decisions.js";
 import { createStoreCipher, KEY_BYTES, newDataKey, unwrapDataKey, wrapDataKey, type StoreCipher } from "./cipher.js";
+import { openFrom, sealTo, type Sealed } from "./box.js";
 
 /**
  * The law DIL stamps onto a substrate. A resume whose stored claim does not match
@@ -68,6 +69,8 @@ export interface Substrate {
   exists(path: string): boolean;
   readText(path: string): string;
   writeText(path: string, text: string): void;
+  /** Write a file whole or not at all (temporary name, synced, renamed); `writeText` where a substrate has no such thing. */
+  writeWhole?(path: string, text: string): void;
 }
 
 /** The default filesystem substrate (node:fs) — the minimal host's disk. */
@@ -78,6 +81,17 @@ export function fsSubstrate(): Substrate {
     exists: (path) => fs.existsSync(path),
     readText: (path) => fs.readFileSync(path, "utf8"),
     writeText: (path, text) => fs.writeFileSync(path, text),
+    writeWhole: (path, text) => {
+      const tmp = `${path}.tmp`;
+      const fd = fs.openSync(tmp, "w");
+      try {
+        fs.writeSync(fd, text);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(tmp, path);
+    },
   };
 }
 
@@ -212,6 +226,71 @@ function storeCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate, m
   }
   if (!make) return undefined;
   const dataKey = newDataKey();
-  sub.writeText(layout.keyFile, JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), createdAt: Date.now() }, null, 2) + "\n");
+  (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), createdAt: Date.now() }, null, 2) + "\n");
   return createStoreCipher(dataKey);
+}
+
+/** What the guardian's copy of the store's key is sealed to, and bound to. */
+const GUARDIAN_COPY = "dil/store-key/guardian";
+
+/** The store's key file as it is kept: the data key wrapped under the host's key, and the guardian's copy, if there is a guardian. */
+interface KeptKey {
+  readonly wrap?: string;
+  readonly wrapped: string;
+  readonly createdAt?: number;
+  readonly guardian?: { readonly name: string; readonly boxPublicKey: string } & Sealed;
+}
+
+function readKept(layout: StoreLayout, sub: Substrate): KeptKey {
+  try {
+    const kept = JSON.parse(sub.readText(layout.keyFile)) as KeptKey;
+    if (typeof kept.wrapped !== "string") throw new Error("no wrapped key");
+    return kept;
+  } catch {
+    throw new SubstrateClaimError(`${layout.keyFile} holds no wrapped key the store's key can be recovered from`);
+  }
+}
+
+/**
+ * The guardian's copy of the store's key (protocol v0.4.0 §9): "One copy of that
+ * key MAY be held outside the host, by the guardian and by no one else; where
+ * there is no guardian there is no such copy." The store's data key is sealed to
+ * the guardian's key to the backup (`guardian.boxPublicKey`) and kept beside the
+ * host's wrap in DIL-KEY.json: the guardian opens the store with a key of its
+ * own and never holds the host's. Run at requisition: a guardian named, or
+ * another named, is given the copy; none named, the copy there was is removed.
+ * The file is written whole or not at all: it is the one way to the store's key.
+ */
+export function keepGuardianCopy(
+  layout: StoreLayout,
+  hostKey: Uint8Array,
+  guardian: { readonly name: string; readonly boxPublicKey?: string } | undefined,
+  sub: Substrate = fsSubstrate(),
+): void {
+  const kept = readKept(layout, sub);
+  const want = guardian?.boxPublicKey !== undefined ? { name: guardian.name, boxPublicKey: guardian.boxPublicKey } : undefined;
+  if (want === undefined && kept.guardian === undefined) return;
+  if (want !== undefined && kept.guardian?.boxPublicKey === want.boxPublicKey && kept.guardian.name === want.name) return;
+  const { guardian: _was, ...rest } = kept;
+  const next: KeptKey =
+    want === undefined
+      ? rest
+      : { ...rest, guardian: { ...want, ...sealTo(want.boxPublicKey, unwrapDataKey(hostKey, kept.wrapped), GUARDIAN_COPY) } };
+  (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify(next, null, 2) + "\n");
+}
+
+/**
+ * The store's cipher as its guardian opens it, with the private half of its key
+ * to the backup: to read the store's files when the host is down. Nothing is
+ * written. Throws where there is no copy for this guardian, or the key is not
+ * the one it was sealed to.
+ */
+export function guardianStoreCipher(layout: StoreLayout, guardianBoxPrivateKey: string, sub: Substrate = fsSubstrate()): StoreCipher {
+  const kept = readKept(layout, sub);
+  if (kept.guardian === undefined) throw new SubstrateClaimError("the store keeps no guardian's copy of its key: no one stands as guardian");
+  try {
+    return createStoreCipher(openFrom(guardianBoxPrivateKey, kept.guardian, GUARDIAN_COPY, "the guardian's copy of the store's key"));
+  } catch {
+    throw new SubstrateClaimError("the guardian's copy of the store's key does not open with this key");
+  }
 }

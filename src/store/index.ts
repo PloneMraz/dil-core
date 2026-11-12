@@ -156,6 +156,8 @@ export {
   claimSubstrate,
   openStoreCipher,
   readStoreCipher,
+  keepGuardianCopy,
+  guardianStoreCipher,
   SubstrateClaimError,
   type DilClaim,
   type StoreLayout,

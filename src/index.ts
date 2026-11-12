@@ -49,3 +49,6 @@ export * from "./runtime/index.js";
 export * from "./conformance/index.js";
 
 export * from "./mind/index.js";
+
+// For those who hold a key (v0.4.0 §9): what `dil-keeper` writes, read into a daemon's recovery.
+export { loadRecovery, type HolderKeys } from "./keeper-run.js";

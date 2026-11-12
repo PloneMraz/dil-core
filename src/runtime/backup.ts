@@ -27,10 +27,8 @@
  *     holds in trust, "to hand it to whoever the agent next names".
  */
 
-import {
-  createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman,
-  generateKeyPairSync, hkdfSync, randomBytes, sign, verify,
-} from "node:crypto";
+import { gcmOpen as boxGcmOpen, gcmSeal, openFrom, sealTo } from "../store/box.js";
+import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -89,23 +87,8 @@ export function dirBackupPlace(dir: string): BackupPlace {
 
 // ── Keys ──
 
-/** The key by which a holder opens the backup (X25519): the public half is named in the log, the private half is the holder's alone. */
-export interface BoxKey {
-  readonly boxPublicKey: string;
-  readonly boxPrivateKey: string;
-}
-
-/** A new key to the backup. */
-export function newBoxKey(): BoxKey {
-  const pair = generateKeyPairSync("x25519");
-  return {
-    boxPublicKey: pair.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
-    boxPrivateKey: pair.privateKey.export({ type: "pkcs8", format: "der" }).toString("base64"),
-  };
-}
-
-const boxPublic = (key: string) => createPublicKey({ key: Buffer.from(key, "base64"), type: "spki", format: "der" });
-const boxPrivate = (key: string) => createPrivateKey({ key: Buffer.from(key, "base64"), type: "pkcs8", format: "der" });
+/** The key by which a holder opens the backup (X25519; store/box.ts): the public half is named in the log, the private half is the holder's alone. */
+export { newBoxKey, type BoxKey } from "../store/box.js";
 
 /** The public half of a key, read off its private half. */
 function publicHalf(privateKey: ReturnType<typeof createPrivateKey>): string {
@@ -244,32 +227,18 @@ export interface Part {
   readonly signature: string;
 }
 
-function gcmSeal(key: Buffer, plain: Buffer, aad: string): Buffer {
-  const nonce = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", key, nonce);
-  c.setAAD(Buffer.from(aad, "utf8"));
-  const body = Buffer.concat([c.update(plain), c.final()]);
-  return Buffer.concat([nonce, body, c.getAuthTag()]);
-}
-
+/** AES-256-GCM, a part's opening failing as the backup's own error. */
 function gcmOpen(key: Buffer, sealed: Buffer, aad: string): Buffer {
-  const d = createDecipheriv("aes-256-gcm", key, sealed.subarray(0, 12));
-  d.setAAD(Buffer.from(aad, "utf8"));
-  d.setAuthTag(sealed.subarray(sealed.length - 16));
   try {
-    return Buffer.concat([d.update(sealed.subarray(12, sealed.length - 16)), d.final()]);
-  } catch {
-    throw new BackupError("a part does not open under this key, or was altered");
+    return boxGcmOpen(key, sealed, aad, "a part");
+  } catch (err) {
+    throw new BackupError(err instanceof Error ? err.message : String(err));
   }
 }
 
 const sha256 = (b: Uint8Array | string): string => createHash("sha256").update(b).digest("hex");
 const signedText = (header: PartHeader, digest: string): string => canonical({ header, digest } as unknown as Json);
 
-/** A key for one wrap, from the two halves that meet (X25519, then HKDF over both public halves). */
-function wrapKey(shared: Buffer, epk: string, holderPublic: string): Buffer {
-  return Buffer.from(hkdfSync("sha256", shared, Buffer.from(epk + holderPublic, "utf8"), "dil/backup/wrap", 32));
-}
 
 /**
  * Make a part: `text` sealed under a key of its own, that key wrapped for each
@@ -297,17 +266,11 @@ export function makePart(
   const key = randomBytes(32);
   const body = gcmSeal(key, deflated ? squeezed : plain, aad);
   const pieces = together > 1 ? splitSecret(key, holders.length, together) : holders.map(() => key);
-  const sealedTo = holders.map((h, i): Wrap => {
-    const eph = generateKeyPairSync("x25519");
-    const epk = eph.publicKey.export({ type: "spki", format: "der" }).toString("base64");
-    const shared = diffieHellman({ privateKey: eph.privateKey, publicKey: boxPublic(h.boxPublicKey) });
-    return {
-      holder: h.name,
-      ...(together > 1 ? { x: i + 1 } : {}),
-      epk,
-      wrap: gcmSeal(wrapKey(shared, epk, h.boxPublicKey), pieces[i]!, aad).toString("base64"),
-    };
-  });
+  const sealedTo = holders.map((h, i): Wrap => ({
+    holder: h.name,
+    ...(together > 1 ? { x: i + 1 } : {}),
+    ...sealTo(h.boxPublicKey, pieces[i]!, aad),
+  }));
   const digest = sha256(plain);
   return {
     "dil-backup": 1,
@@ -344,9 +307,13 @@ export function openPart(
     for (const w of part.sealedTo) {
       const mine = by.holders?.find((h) => h.name === w.holder);
       if (mine === undefined) continue;
-      const pub = publicHalf(boxPrivate(mine.boxPrivateKey));
-      const shared = diffieHellman({ privateKey: boxPrivate(mine.boxPrivateKey), publicKey: boxPublic(w.epk) });
-      pieces.push({ x: w.x ?? 0, share: gcmOpen(wrapKey(shared, w.epk, pub), Buffer.from(w.wrap, "base64"), aad) });
+      let share: Buffer;
+      try {
+        share = openFrom(mine.boxPrivateKey, w, aad, "a part");
+      } catch (err) {
+        throw new BackupError(err instanceof Error ? err.message : String(err));
+      }
+      pieces.push({ x: w.x ?? 0, share });
     }
     const need = Math.max(1, part.header.together);
     if (pieces.length < need) {

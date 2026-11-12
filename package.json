@@ -23,7 +23,8 @@
     "LICENSE"
   ],
   "bin": {
-    "dil": "./dist/cli.js"
+    "dil": "./dist/cli.js",
+    "dil-keeper": "./dist/keeper.js"
   },
   "engines": {
     "node": ">=24.0.0"

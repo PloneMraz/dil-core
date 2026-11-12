@@ -14,7 +14,7 @@
  */
 
 import * as fs from "node:fs";
-import { layoutFor, readStoreCipher } from "./store/substrate.js";
+import { guardianStoreCipher, layoutFor, readStoreCipher, SubstrateClaimError } from "./store/substrate.js";
 import { StoreClosedError, type StoreCipher } from "./store/cipher.js";
 import { verifyJsonlSink, readLogRecords } from "./store/event-sink.js";
 import { inspectEventLog } from "./store/inspector.js";
@@ -38,6 +38,8 @@ Usage:
   --key <file>                 the key to a store that is encrypted where it
                                rests: thirty-two bytes in hex, as its guardian
                                holds them. Without it such a store is closed.
+  --guardian-keys <file>       or the guardian's own keys (dil-keeper keys): they
+                               open the copy of the store's key kept for it.
   dil --help                   this message
 
 <store-dir> is the host store root — the directory that holds store/event-log/.
@@ -97,13 +99,26 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
   // `--key <file>`: the key to a store that is encrypted where it rests (v0.4.0
   // §9) — the copy its guardian holds, thirty-two bytes in hex. Without it such
   // a store is closed to this tool, as to any reader it was not opened to.
-  const at = argv.indexOf("--key");
-  const keyFile = at >= 0 ? argv[at + 1] : undefined;
-  if (at >= 0 && keyFile === undefined) {
-    err.write("dil: --key takes the file that holds the key\n");
-    return 1;
+  // `--guardian-keys <file>`: the guardian's own keys (dil-keeper), whose key to
+  // the backup opens the copy of the store's key kept for it — the guardian
+  // reading the store's files while the host is down.
+  const options = new Map<string, string>();
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--key" || a === "--guardian-keys") {
+      const v = argv[i + 1];
+      if (v === undefined) {
+        err.write(`dil: ${a} takes the file that holds the key\n`);
+        return 1;
+      }
+      options.set(a, v);
+      i++;
+    } else rest.push(a);
   }
-  const [cmd, arg] = at >= 0 ? [...argv.slice(0, at), ...argv.slice(at + 2)] : argv;
+  const keyFile = options.get("--key");
+  const guardianKeys = options.get("--guardian-keys");
+  const [cmd, arg] = rest;
 
   if (cmd === undefined) {
     err.write(USAGE);
@@ -122,6 +137,10 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
       if (keyFile !== undefined) {
         const key = Buffer.from(fs.readFileSync(keyFile, "utf8").trim(), "hex");
         cipher = readStoreCipher(layoutFor(arg!), key);
+      } else if (guardianKeys !== undefined) {
+        const keys = JSON.parse(fs.readFileSync(guardianKeys, "utf8")) as { boxPrivateKey?: string };
+        if (typeof keys.boxPrivateKey !== "string") throw new StoreClosedError(`${guardianKeys} holds no key to the backup`);
+        cipher = guardianStoreCipher(layoutFor(arg!), keys.boxPrivateKey);
       }
       switch (cmd) {
         case "verify": {
@@ -143,8 +162,12 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         }
       }
     } catch (e) {
+      if (e instanceof SubstrateClaimError) {
+        err.write(`dil: ${e.message}\n`);
+        return 2;
+      }
       if (e instanceof StoreClosedError) {
-        err.write(`dil: ${e.message}${keyFile === undefined ? " (--key <file>, for whoever holds the store's key)" : ""}\n`);
+        err.write(`dil: ${e.message}${keyFile === undefined && guardianKeys === undefined ? " (--key <file>, or --guardian-keys <file> for its guardian)" : ""}\n`);
         return 2;
       }
       // A malformed/corrupt store surfaces as an honest error, not a stack trace.
