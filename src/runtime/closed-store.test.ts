@@ -3,6 +3,7 @@
  * and the key that decrypts it is the agent's and does not leave the host."
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -19,7 +20,6 @@ import {
 import { layoutFor } from "../store/substrate.js";
 import { readLogRecords, verifyJsonlSink } from "../store/event-sink.js";
 import { createSqliteDataStore } from "../store/sqlite-data-store.js";
-import { createDirCommitStore } from "../store/commit-store.js";
 import { StoreClosedError } from "../store/cipher.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { fileKey, HostKeyError } from "../host/key.js";
@@ -36,6 +36,7 @@ function hostAt(root: string, key: (() => Uint8Array) | undefined): HostDeclarat
       persistsAcrossCycles: true,
       root,
       ...(key ? { key } : {}),
+      backup: fixtureBackup(root),
       preexisting: { scan: () => [{ id: "seed", payload: { note: SECRET }, open: { domain: "note", kind: "text", source: "host" } }] },
     },
     trace: { externallyReadable: true },
@@ -79,7 +80,15 @@ test("nothing the store holds can be read from its files: the log, [data] and th
     d.close();
 
     const files = everyFile(path.join(root, "store"));
-    assert.ok(files.some((f) => f.file.includes("event-log")) && files.some((f) => f.file.endsWith("data.sqlite")) && files.some((f) => f.file.includes("commits")));
+    assert.ok(files.some((f) => f.file.includes("event-log")) && files.some((f) => f.file.endsWith("data.sqlite")) && files.some((f) => f.file.endsWith("rights.sealed")));
+    // And the backup, outside the store: its parts show nothing either.
+    const parts = everyFile(path.join(root, "backup"));
+    assert.ok(parts.some((f) => f.file.includes("-log-")) && parts.some((f) => f.file.includes("-point-")));
+    for (const f of parts) {
+      for (const word of [SECRET, "weather", "expectation", "cycle-seal", "fieldState"]) {
+        assert.equal(f.bytes.includes(word), false, `${path.relative(root, f.file)} shows "${word}"`);
+      }
+    }
     for (const f of files) {
       for (const word of [SECRET, "weather", "expectation", "cycle-seal", "fieldState"]) {
         assert.equal(f.bytes.includes(word), false, `${path.relative(root, f.file)} shows "${word}"`);
@@ -116,8 +125,6 @@ test("without the key the store is closed to every reader of its files", () => {
     assert.throws(() => data.get("seed"), StoreClosedError);
     assert.throws(() => data.entries(), StoreClosedError);
     data.close();
-    const commits = createDirCommitStore(layout.commits);
-    assert.throws(() => commits.getMarker(commits.head()!), StoreClosedError);
 
     // The audit tool is a reader like any other: closed without the key, open to who holds it.
     const out = { s: "", write(x: string) { this.s += x; } };

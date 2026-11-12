@@ -61,6 +61,12 @@ export interface StoreCipher {
   /** Seal an object of the commit store, under its name. */
   sealObject(name: string, text: string): string;
   openObject(name: string, sealed: string): string;
+  /**
+   * A secret of this store, for one purpose: thirty-two bytes derived from the
+   * data key, the same each time for the same purpose, and written nowhere. The
+   * agent's identity key is made from one (runtime/backup.ts).
+   */
+  secret(purpose: string): Buffer;
 }
 
 function seal(key: KeyObject, aad: string, text: string): Buffer {
@@ -121,6 +127,7 @@ export function createStoreCipher(dataKey: Uint8Array): StoreCipher {
     sealObject: (name, text) => SEALED_MARK + seal(derive(`dil/commits/${name}`), name, text).toString("base64"),
     openObject: (name, sealed) =>
       open(derive(`dil/commits/${name}`), name, Buffer.from(sealed.slice(SEALED_MARK.length), "base64"), `object ${name}`),
+    secret: (purpose) => Buffer.from(hkdfSync("sha256", root, Buffer.alloc(0), `dil/secret/${purpose}`, KEY_BYTES)),
   };
 }
 

@@ -61,3 +61,35 @@ export {
 } from "./reflection.js";
 
 export { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
+
+// v0.4.0 §9: the backup, and recovery by order.
+export {
+  agentIdentity,
+  BackupError,
+  dirBackupPlace,
+  isSignedBy,
+  joinSecret,
+  makePart,
+  newBoxKey,
+  openPart,
+  partIsOf,
+  partName,
+  splitSecret,
+  type BackupPlace,
+  type BoxKey,
+  type Holder,
+  type Part as BackupPart,
+  type PartHeader,
+} from "./backup.js";
+export {
+  openBackup,
+  orderDigest,
+  orderText,
+  signersOf,
+  signOrder,
+  type OpenedBackup,
+  type OpenedPoint,
+  type RecoveryOrder,
+  type SignedOrder,
+} from "./recovery.js";
+export { fixtureBackup } from "./fixture-backup.js";

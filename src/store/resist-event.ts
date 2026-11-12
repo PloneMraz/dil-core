@@ -477,6 +477,12 @@ export interface ManifestRecord {
   readonly channels?: readonly ChannelDeclared[];
   /** Who stands as guardian at this start; absent when no one does (v0.4.0 §9). */
   readonly guardian?: GuardianDeclared;
+  /**
+   * The public half of the agent's identity key (v0.4.0 §9): "at cycle-0 the
+   * host makes an identity key … whose public half that record carries, so that
+   * no two agents have the same first record". Absent on a fixture with no keys.
+   */
+  readonly identity?: string;
 }
 
 /** A returning channel as the host declared it: its name, and whether it returns of itself. */
@@ -524,6 +530,87 @@ export interface RecoveryRecord {
   readonly place: number;
   /** The cycle the loop resumes at. */
   readonly cycle: number;
+  readonly t: number;
+  /**
+   * The order it was carried out under, whole (v0.4.0 §9): who ordered it, on
+   * what grounds — the reason, and the records of the log it rests on — and the
+   * signatures it was given under, so that the judgment can itself be judged
+   * from the log alone. Absent on a fixture with no keys.
+   */
+  readonly order?: SignedOrderRecorded;
+  /** The holders whose signature on the order held, when it was weighed. */
+  readonly signers?: readonly string[];
+  /**
+   * The public half of the identity key the agent signs with from this record
+   * on, when the recovery was into another host: "the secret half of the
+   * identity key is lost with its host".
+   */
+  readonly identity?: string;
+}
+
+/** An order of recovery as the log keeps it (runtime/recovery.ts writes and signs it). */
+export interface SignedOrderRecorded {
+  readonly order: {
+    readonly agent: string;
+    readonly restorePoint: string;
+    readonly into: "place" | "host";
+    readonly reason: string;
+    readonly rests: readonly number[];
+    readonly urgent?: true;
+    readonly t: number;
+  };
+  readonly signatures: readonly { readonly holder: string; readonly signature: string }[];
+}
+
+/**
+ * How many keys must open the backup together, as the agent declared it (v0.4.0
+ * §9: "By default one key opens the backup; the agent MAY instead require that
+ * several open it together, and MUST declare which").
+ */
+export interface TogetherRecord {
+  readonly kind: "together";
+  readonly count: number;
+  /** The cycle in which the agent declared it. */
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * A recovery announced (v0.4.0 §9, "Notice and hold"): "the order enters the
+ * loop as a signal, naming the restore point, the reason, and the records of
+ * the log it rests on". The order whole, its digest, and the holders whose
+ * signature held when it entered: "the order is judged by the rights the log
+ * showed when it entered".
+ */
+export interface NoticeRecord {
+  readonly kind: "notice";
+  readonly digest: string;
+  readonly order: SignedOrderRecorded;
+  readonly signers: readonly string[];
+  readonly t: number;
+}
+
+/**
+ * A recovery held by the agent (v0.4.0 §9): "It cannot refuse the recovery; it
+ * MAY hold it, once for each order and for no longer than a declared term."
+ * From this record until the order is carried out or withdrawn, the store is
+ * sealed.
+ */
+export interface HoldRecord {
+  readonly kind: "hold";
+  /** The order held, by its digest. */
+  readonly digest: string;
+  /** When the hold ends. */
+  readonly until: number;
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/** An announced order withdrawn before it was carried out, by a holder whose signature held. */
+export interface WithdrawalRecord {
+  readonly kind: "withdrawal";
+  readonly digest: string;
+  readonly by: readonly string[];
   readonly t: number;
 }
 
@@ -575,6 +662,8 @@ export interface DelegationRecord {
   readonly kind: "delegation";
   readonly name: string;
   readonly publicKey: string;
+  /** The public half of the key by which the delegate opens the backup, when it may recover. */
+  readonly boxPublicKey?: string;
   readonly may: readonly string[];
   readonly until?: number;
   readonly withdrawn?: true;
@@ -587,6 +676,8 @@ export interface DelegationRecord {
 export interface GuardianDeclared {
   readonly name: string;
   readonly publicKey: string;
+  /** The public half of the key by which the guardian opens the backup; absent when it holds none. */
+  readonly boxPublicKey?: string;
 }
 
 /**
@@ -624,13 +715,17 @@ export type LogRecord =
   | GapRecord
   | PartRecord
   | OpeningRecord
-  | DelegationRecord;
+  | DelegationRecord
+  | TogetherRecord
+  | NoticeRecord
+  | HoldRecord
+  | WithdrawalRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
   if (r.kind === "scar") return r.event.t;
   if (r.kind === "gap") return r.startedAt;
-  if (r.kind === "opening" || r.kind === "delegation") return r.t;
+  if (r.kind !== "activity") return r.t;
   if (r.kind === "activity" && r.activityKind === "cycle-seal") return r.activity.closedAt ?? r.activity.t;
   return r.t;
 }
@@ -676,6 +771,11 @@ export function recordRevision(
   };
 }
 
+/** Build a `together` line: how many keys the agent requires to open its backup together. */
+export function recordTogether(count: number, cycle: number, t: number): TogetherRecord {
+  return { kind: "together", count, cycle, t };
+}
+
 /** Build an `opening` line: the right, with the digest of the read key issued with it. */
 export function recordOpening(o: Omit<OpeningRecord, "kind">): OpeningRecord {
   return {
@@ -688,7 +788,9 @@ export function recordOpening(o: Omit<OpeningRecord, "kind">): OpeningRecord {
 /** Build a `delegation` line: whom the agent named, to do what, until when — or that it took it back. */
 export function recordDelegation(d: Omit<DelegationRecord, "kind">): DelegationRecord {
   return {
-    kind: "delegation", name: d.name, publicKey: d.publicKey, may: [...d.may],
+    kind: "delegation", name: d.name, publicKey: d.publicKey,
+    ...(d.boxPublicKey !== undefined ? { boxPublicKey: d.boxPublicKey } : {}),
+    may: [...d.may],
     ...(d.until !== undefined ? { until: d.until } : {}),
     ...(d.withdrawn ? { withdrawn: true as const } : {}),
     cycle: d.cycle, t: d.t,
@@ -815,12 +917,14 @@ export function recordManifest(
   outward?: readonly OutwardDeclared[],
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
+  identity?: string,
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
     ...(outward !== undefined ? { outward } : {}),
     ...(channels !== undefined ? { channels } : {}),
     ...(guardian !== undefined ? { guardian } : {}),
+    ...(identity !== undefined ? { identity } : {}),
   };
 }
 
@@ -870,8 +974,18 @@ export function recordGap(
 }
 
 /** Build a `recovery` line: the system was returned to this restore point. */
-export function recordRecovery(restorePoint: string, place: number, cycle: number, t: number): RecoveryRecord {
-  return { kind: "recovery", restorePoint, place, cycle, t };
+export function recordRecovery(
+  restorePoint: string,
+  place: number,
+  cycle: number,
+  t: number,
+  under?: { readonly order: SignedOrderRecorded; readonly signers: readonly string[]; readonly identity?: string },
+): RecoveryRecord {
+  return {
+    kind: "recovery", restorePoint, place, cycle, t,
+    ...(under !== undefined ? { order: under.order, signers: [...under.signers] } : {}),
+    ...(under?.identity !== undefined ? { identity: under.identity } : {}),
+  };
 }
 
 /** Note an emission — a layer's committed action pushed to the region (§6.4). */

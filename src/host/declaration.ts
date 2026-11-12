@@ -170,6 +170,15 @@ export interface HostDeclaration {
      * key: a store does not rest on a disk in the clear.
      */
     readonly key?: () => Uint8Array;
+    /**
+     * Where the backup is kept (protocol v0.4.0 §9): "outside the store, in a
+     * place the host can add to and can neither alter nor remove from; which
+     * place is the deployment's". The host hands over what adds to it and what
+     * tells whether a part is there — nothing that changes or removes. A host
+     * that declares a substrate declares this place: the backup "MUST be written
+     * whether or not anyone holds a key to it".
+     */
+    readonly backup?: { add(name: string, bytes: Uint8Array): void; has(name: string): boolean };
   };
 
   /**
@@ -201,7 +210,16 @@ export interface HostDeclaration {
    * an ask to open the store as the guardian is signed with the private half.
    * Absent: no one stands in the position.
    */
-  readonly guardian?: { readonly name: string; readonly publicKey: string };
+  readonly guardian?: {
+    readonly name: string;
+    readonly publicKey: string;
+    /**
+     * The public half of the key by which the guardian opens the backup (v0.4.0
+     * §9: "At most three keys open it at any time: one the guardian's…"). Absent:
+     * the guardian may open the store, and holds no key to the backup.
+     */
+    readonly boxPublicKey?: string;
+  };
 
   /**
    * P(c) — no self-wipe. The host must lack the defect of wiping its own state

@@ -64,6 +64,18 @@ export function inspectEventLog(log: EventLog): string {
     if (r.kind === "delegation") {
       return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "to"} ${r.name}: ${r.may.join(", ") || "-"} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "together") {
+      return `  #${i}  [together] ${r.count} key(s) open the backup together (c${r.cycle}) ${clock(r.t)}`;
+    }
+    if (r.kind === "notice") {
+      return `  #${i}  [notice] recovery to ${r.order.order.restorePoint.slice(0, 12)}… announced by ${r.signers.join(", ")}: ${r.order.order.reason} ${clock(r.t)}`;
+    }
+    if (r.kind === "hold") {
+      return `  #${i}  [hold] the agent holds recovery ${r.digest.slice(0, 12)}… until ${clock(r.until)} (c${r.cycle}) ${clock(r.t)}`;
+    }
+    if (r.kind === "withdrawal") {
+      return `  #${i}  [withdrawal] recovery ${r.digest.slice(0, 12)}… withdrawn by ${r.by.join(", ")} ${clock(r.t)}`;
+    }
     if (r.kind === "part") {
       return `  #${i}  [part] ${r.part} ${r.running ? "runs" : "stopped"} from cycle ${r.cycle} ${clock(r.t)}`;
     }

@@ -95,11 +95,11 @@ export const OWN_CHANNEL = "dil";
 /**
  * The kinds of action the agent addresses to its own keeper, not to the region
  * (v0.4.0 §9): to open its store to a reader (consent: "the opening is an
- * emission"), to name a delegate, to take a delegation back, to hold a
- * recovery. Each is an emission and is recorded as one; it leaves by no outward
+ * emission"), to name a delegate, to take a delegation back, to say how many
+ * keys must open its backup together, to hold a recovery. Each is an emission and is recorded as one; it leaves by no outward
  * channel, and a stopped effector does not withhold it.
  */
-export const OWN_ACTIONS = ["open-store", "delegate", "withdraw", "hold"] as const;
+export const OWN_ACTIONS = ["open-store", "delegate", "withdraw", "keys-together", "hold"] as const;
 
 /** The action itself when it is one addressed to the agent's own keeper, alone or carried as a test; else undefined. */
 export function ownActionOf(action: unknown): { readonly kind: (typeof OWN_ACTIONS)[number] } & Record<string, unknown> | undefined {

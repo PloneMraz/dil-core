@@ -6,6 +6,7 @@
  * It is for a term … To read, a reader needs both a right and a read key."
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -296,7 +297,7 @@ test("a delegation the agent made is still there after the host went down and ca
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-rights-"));
   try {
     const delegate = newIdentity();
-    const onDisk = hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } });
+    const onDisk = hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } });
     const tick = { cycle: 0 };
     const start = (rule?: PredictRule) => {
       const daemon = createDaemon({

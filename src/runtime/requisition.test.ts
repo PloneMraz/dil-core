@@ -8,6 +8,7 @@
  * smuggled in.
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +28,7 @@ function hostWith(root: string, preexisting?: HostDeclaration["store"]["preexist
   return {
     boundary: { present: true },
     channels: [{ id: "ch", canReturn: true }],
-    store: { persistsAcrossCycles: true, root, preexisting, key: FIXTURE_KEY },
+    store: { persistsAcrossCycles: true, root, preexisting, key: FIXTURE_KEY, backup: fixtureBackup(root) },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }],

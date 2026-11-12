@@ -38,7 +38,10 @@ export function createRecordView(
   before: number,
   onRead: (purpose: string, seqs: readonly number[]) => void,
   scan: number = RECORD_SCAN,
+  abandoned: () => readonly (readonly [number, number])[] = () => [],
 ): RecordView {
+  // The stretches a recovery abandoned: from the place returned to, up to the recovery's own record.
+  const isAbandoned = (seq: number): boolean => abandoned().some(([from, to]) => seq >= from && seq < to);
   function read(purpose: string, keep: (r: LogRecord) => boolean, limit: number, from: number): readonly SeqRecord[] {
     if (!Number.isInteger(from) || from < 0 || from > before) {
       throw new Error(`the record is read back from a place it held before this cycle (0 to ${before}), not from ${String(from)}`);
@@ -47,7 +50,7 @@ export function createRecordView(
     if (limit <= 0) return out;
     for (const r of log.iterBack(from, scan)) {
       if (!keep(r.record)) continue;
-      out.push(r);
+      out.push(isAbandoned(r.seq) ? { ...r, abandoned: true } : r);
       if (out.length >= limit) break;
     }
     if (out.length > 0) onRead(purpose, out.map((r) => r.seq));

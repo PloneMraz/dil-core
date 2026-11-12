@@ -19,7 +19,8 @@
 
 import type { EventRecord, LogRecord } from "./resist-event.js";
 import type { EventSink, JsonlSinkOptions } from "./event-sink.js";
-import { chainHashAt, createJsonlFileSink, iterLogRecords, iterLogRecordsBack, readLogRecords, readLogRecordsBack } from "./event-sink.js";
+import { chainHashAt, createJsonlFileSink, iterChainedLines, iterLogRecords, iterLogRecordsBack, readLogRecords, readLogRecordsBack } from "./event-sink.js";
+import type { ChainedEventLine } from "./hash-chain.js";
 import { INDEX_KEYS } from "./decisions.js";
 
 /** Recursively freeze an object so no nested field can be altered. */
@@ -65,6 +66,14 @@ export interface ReadableEventLog {
 export interface SeqRecord {
   readonly seq: number;
   readonly record: LogRecord;
+  /**
+   * Present, and true, on a record of a stretch a recovery abandoned (v0.4.0
+   * §9): "the stretch after the restore point stays in it, the agent MAY read
+   * it, and the view MUST mark every record of an abandoned stretch as
+   * abandoned, from the record of the recovery, altering none." The mark is the
+   * view's, laid on what it hands the reader; the record on disk is as it was.
+   */
+  readonly abandoned?: true;
 }
 
 /**
@@ -140,6 +149,10 @@ export function createEventLog(sink?: EventSink): EventLog {
 export interface DurableEventLog extends EventLog {
   /** The hash of the line at a place in the chain; undefined when there is none. */
   hashAt(seq: number): string | undefined;
+  /** The chained lines from a place on, in order, a line at a time: what the backup is shipped. */
+  linesFrom(from: number): Iterable<ChainedEventLine>;
+  /** Take a chained line of another copy of this log as the chain's next link (a recovery into another host). */
+  importLine(line: ChainedEventLine): void;
   /** The current tamper-evidence chain head (for external anchoring). */
   head(): string;
   /** Close the underlying file handle. */
@@ -196,6 +209,11 @@ export function createDurableEventLog(
     },
     forward: () => ({ [Symbol.iterator]: () => iterLogRecords(dir, cipher) }),
     hashAt: (seq: number) => chainHashAt(dir, seq, cipher),
+    linesFrom: (from: number) => ({ [Symbol.iterator]: () => iterChainedLines(dir, cipher, from) }),
+    importLine(line: ChainedEventLine): void {
+      sink.importLine(line);
+      count += 1;
+    },
     head: () => sink.head(),
     close: () => sink.close(),
     syncEachCycle: () => sink.syncEachCycle(),

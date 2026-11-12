@@ -15,7 +15,6 @@
  * another log is refused.
  */
 
-import { FIXTURE_KEY } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -36,7 +35,6 @@ import { createT7 } from "../loop/layers/t7.js";
 import { createT8 } from "../loop/layers/t8.js";
 import { createDataStore, type DataStore } from "../store/data-store.js";
 import { rebuildData } from "../store/rebuild.js";
-import { layoutFor } from "../store/substrate.js";
 import { checkConformance } from "../conformance/checker.js";
 import type { CommitRecord, RecoveryRecord } from "../store/resist-event.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
@@ -323,56 +321,5 @@ test("recovery reads [data] back from the log as at the restore point, and the l
     assert.equal(events.all().filter((r) => r.kind === "recovery").length, 2);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("a restore point taken on another log is refused: the place it names is not in this one", () => {
-  const rootA = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-a-"));
-  const rootB = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-b-"));
-  const rootC = fs.mkdtempSync(path.join(os.tmpdir(), "dil-agent-c-"));
-  try {
-    const onDisk = (root: string, n: number, recoverFrom?: string) =>
-      createDaemon({
-        host: { ...host, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } },
-        source: scriptedSource(alternating(n)),
-        layers: freshLayers(),
-        glob: createGlobMod({ appraisalGain: 1 }, 0),
-        initialEmission: { action: "boot" },
-        ...(recoverFrom !== undefined ? { recoverFrom } : {}),
-      });
-    const a = onDisk(rootA, 6);
-    a.start();
-    a.run();
-    const ofA = a.commit()!;
-    a.close();
-    const b = onDisk(rootB, 8);
-    b.start();
-    b.run();
-    b.close();
-
-    // A's restore point, carried over to B's commit store, file for file. B's
-    // store is sealed under a data key of its own: what A sealed does not open.
-    fs.cpSync(layoutFor(rootA).commits, layoutFor(rootB).commits, { recursive: true, force: true });
-    assert.throws(() => onDisk(rootB, 1, ofA).start(), /does not open under this key/);
-
-    // And where two stores were sealed under one data key, the restore point is
-    // still of its own log: the place it names is not in the other's.
-    fs.mkdirSync(path.dirname(layoutFor(rootC).keyFile), { recursive: true });
-    fs.copyFileSync(layoutFor(rootA).keyFile, layoutFor(rootC).keyFile);
-    const c = onDisk(rootC, 8);
-    c.start();
-    c.run();
-    c.close();
-    fs.cpSync(layoutFor(rootA).commits, layoutFor(rootC).commits, { recursive: true, force: true });
-    assert.throws(() => onDisk(rootC, 1, ofA).start(), /was not taken on this log/);
-
-    // On its own log it recovers.
-    const again = onDisk(rootA, 1, ofA);
-    assert.equal(again.start().outcome, "qualify");
-    again.close();
-  } finally {
-    fs.rmSync(rootA, { recursive: true, force: true });
-    fs.rmSync(rootB, { recursive: true, force: true });
-    fs.rmSync(rootC, { recursive: true, force: true });
   }
 });

@@ -31,6 +31,7 @@ import {
   createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman,
   generateKeyPairSync, hkdfSync, randomBytes, sign, verify,
 } from "node:crypto";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { canonical, type Json } from "../store/content-diff.js";
@@ -213,6 +214,12 @@ export interface PartHeader {
   readonly point?: string;
   /** How many of its holders must open it together. */
   readonly together: number;
+  /**
+   * Present, and true, when the body was deflated before it was sealed. A part
+   * is sealed whole, so what its records share is squeezed out of it — which a
+   * log sealed record by record, to be read from any place, cannot do.
+   */
+  readonly deflated?: true;
 }
 
 interface Wrap {
@@ -271,7 +278,7 @@ function wrapKey(shared: Buffer, epk: string, holderPublic: string): Buffer {
  * agent's identity key.
  */
 export function makePart(
-  header: Omit<PartHeader, "together">,
+  header: Omit<PartHeader, "together" | "deflated">,
   text: string,
   to: { readonly holders: readonly Holder[]; readonly together: number; readonly trustKey?: Uint8Array },
   agent: { sign(text: string): string },
@@ -282,11 +289,13 @@ export function makePart(
     throw new BackupError(`${together} of ${holders.length} holders cannot be asked to open it together`);
   }
   if (holders.length === 0 && to.trustKey === undefined) throw new BackupError("no one holds a key to the backup, and the host holds none in trust");
-  const full: PartHeader = { ...header, together };
+  const plain = Buffer.from(text, "utf8");
+  const squeezed = deflateRawSync(plain);
+  const deflated = squeezed.length < plain.length;
+  const full: PartHeader = { ...header, together, ...(deflated ? { deflated: true as const } : {}) };
   const aad = canonical(full as unknown as Json);
   const key = randomBytes(32);
-  const plain = Buffer.from(text, "utf8");
-  const body = gcmSeal(key, plain, aad);
+  const body = gcmSeal(key, deflated ? squeezed : plain, aad);
   const pieces = together > 1 ? splitSecret(key, holders.length, together) : holders.map(() => key);
   const sealedTo = holders.map((h, i): Wrap => {
     const eph = generateKeyPairSync("x25519");
@@ -345,7 +354,8 @@ export function openPart(
     }
     key = need > 1 ? joinSecret(pieces.slice(0, need)) : pieces[0]!.share;
   }
-  const plain = gcmOpen(key, Buffer.from(part.body, "base64"), aad);
+  const opened = gcmOpen(key, Buffer.from(part.body, "base64"), aad);
+  const plain = part.header.deflated ? inflateRawSync(opened) : opened;
   if (sha256(plain) !== part.digest) throw new BackupError("the part does not hold what its digest names");
   return plain.toString("utf8");
 }

@@ -1,0 +1,159 @@
+/**
+ * The order of a recovery, and the reading of a backup (protocol v0.4.0 §9,
+ * "Recovery").
+ *
+ * "Recovery is full-system, and is a third party's, never the agent's own: the
+ * agent holds neither a key that signs an order nor a key that opens a restore
+ * point. … An order of recovery MUST name the agent by its first record, the
+ * restore point, and whether it recovers in place or into another host, and
+ * MUST state its grounds: the reason, and the records of the log it rests on.
+ * It MUST be given under the signature of a key whose right the `[event]` log
+ * shows — of as many keys as the agent declared must open together."
+ *
+ * This file is what a holder of a key does: write the order and sign it, and
+ * open the backup's parts to hand the daemon the restore point (and, for
+ * another host, the log). The daemon checks all of it against the log before it
+ * does anything (daemon.ts).
+ */
+
+import { createHash, createPrivateKey, sign } from "node:crypto";
+import { canonical, type Json } from "../store/content-diff.js";
+import { hashChainEntry, type ChainedEventLine } from "../store/hash-chain.js";
+import { BackupError, isSignedBy, openPart, partIsOf, type BackupPlace, type Part } from "./backup.js";
+
+/** What an order says. */
+export interface RecoveryOrder {
+  /** The agent, by the hash of the first record of its log. */
+  readonly agent: string;
+  /** The restore point to return to, by its content address. */
+  readonly restorePoint: string;
+  /** In place, on the host that holds the store — or into another host. */
+  readonly into: "place" | "host";
+  /** The grounds: why. */
+  readonly reason: string;
+  /** The grounds: the records of the log it rests on, by their place in the chain. */
+  readonly rests: readonly number[];
+  /**
+   * Marked urgent: "for a loop whose machinery is compromised, or that is doing
+   * harm as it runs". It is not announced first, and is not held.
+   */
+  readonly urgent?: true;
+  /** When it was written. */
+  readonly t: number;
+}
+
+/** An order with the signatures it is given under: each of a holder of a key, by name. */
+export interface SignedOrder {
+  readonly order: RecoveryOrder;
+  readonly signatures: readonly { readonly holder: string; readonly signature: string }[];
+}
+
+/** The one text of an order: what is signed, and what its digest is of. */
+export function orderText(order: RecoveryOrder): string {
+  return canonical(order as unknown as Json);
+}
+
+/** The digest of an order: how the log's records of it — its notice, its hold, its carrying out — name it. */
+export function orderDigest(order: RecoveryOrder): string {
+  return createHash("sha256").update(orderText(order), "utf8").digest("hex");
+}
+
+/** A holder's signature on an order, made with the private half of its identity (Ed25519). */
+export function signOrder(order: RecoveryOrder, holder: string, privateKey: string): { holder: string; signature: string } {
+  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), type: "pkcs8", format: "der" });
+  return { holder, signature: sign(null, Buffer.from(orderText(order), "utf8"), key).toString("base64") };
+}
+
+/**
+ * The holders whose signature on the order holds: each counted once, each a
+ * holder the log shows a right for (`rights`: name → the public half of its
+ * identity). How many is the daemon's to weigh against how many must open
+ * together.
+ */
+export function signersOf(signed: SignedOrder, rights: ReadonlyMap<string, string>): string[] {
+  const text = orderText(signed.order);
+  const out: string[] = [];
+  for (const s of signed.signatures) {
+    const publicKey = rights.get(s.holder);
+    if (publicKey === undefined || out.includes(s.holder)) continue;
+    if (isSignedBy(text, s.signature, publicKey)) out.push(s.holder);
+  }
+  return out;
+}
+
+/** A restore point as a holder hands it to the daemon: the two texts the backup held, as they were. */
+export interface OpenedPoint {
+  /** The marker's text: its sha256 is the restore point's content address. */
+  readonly marker: string;
+  /** The state's text: its sha256 is the marker's `stateHash`. */
+  readonly state: string;
+}
+
+/** What a backup holds, opened. */
+export interface OpenedBackup {
+  /** The agent, by the hash of the first record of its log. */
+  readonly agent: string;
+  /** The log, as far as the backup holds it without a break, from its first record. */
+  readonly log: readonly ChainedEventLine[];
+  /** The restore points it holds, by content address. */
+  readonly points: ReadonlyMap<string, OpenedPoint>;
+}
+
+/**
+ * Open a backup with the private halves of its holders' keys — as many as must
+ * open it together. Every part is first held to the agent's identity key, which
+ * the log's own first record carries: a part that is not this agent's is no part
+ * of its backup. The log is read from the newest set of parts that reaches back
+ * to the first record, and checked as one chain.
+ */
+export function openBackup(
+  place: BackupPlace,
+  holders: readonly { readonly name: string; readonly boxPrivateKey: string }[],
+): OpenedBackup {
+  const parts = place.list().filter((n) => n.endsWith(".part")).map((name) => ({ name, part: JSON.parse(Buffer.from(place.read(name)).toString("utf8")) as Part }));
+  if (parts.length === 0) throw new BackupError("the place holds no part");
+  const epochOf = (name: string): number => Number(/^e(\d+)-/.exec(name)?.[1] ?? -1);
+  const epochs = [...new Set(parts.map((p) => epochOf(p.name)))].sort((a, b) => b - a);
+  // The newest epoch these holders can open: a set of holders is an epoch, and a
+  // change of the set ships the whole log again for the new one.
+  for (const epoch of epochs) {
+    const mine = parts.filter((p) => epochOf(p.name) === epoch);
+    const logParts = mine.filter((p) => p.part.header.kind === "log").sort((a, b) => (a.part.header.from ?? 0) - (b.part.header.from ?? 0));
+    if (logParts.length === 0 || (logParts[0]!.part.header.from ?? 0) !== 0) continue;
+    let lines: ChainedEventLine[];
+    try {
+      lines = logParts.flatMap((p) => openPart(p.part, { holders }).split("\n").filter((l) => l.length > 0).map((l) => JSON.parse(l) as ChainedEventLine));
+    } catch (err) {
+      if (err instanceof BackupError) continue; // not theirs to open: an older epoch may be
+      throw err;
+    }
+    // One chain, from its first record.
+    let prev: string | undefined;
+    lines.forEach((line, i) => {
+      if (line.seq !== i) throw new BackupError(`the log in the backup breaks at record #${i}`);
+      if (prev !== undefined && line.prev !== prev) throw new BackupError(`the log in the backup is not one chain at record #${i}`);
+      if (hashChainEntry(line.seq, line.prev, line.schemaVersion, line.record) !== line.hash) {
+        throw new BackupError(`record #${i} of the log in the backup does not hold under its own hash`);
+      }
+      prev = line.hash;
+    });
+    const first = lines[0];
+    if (first === undefined) continue;
+    const identity = (first.record as { identity?: unknown }).identity;
+    if (typeof identity !== "string") throw new BackupError("the first record of the log in the backup carries no identity key");
+    // The keys the agent has signed with: the first record's, and each a recovery
+    // into another host brought ("from that record on the agent signs with it").
+    const identities = [identity, ...lines.map((l) => (l.record as { form?: string; identity?: unknown })).filter((r) => r.form === "recovery" && typeof r.identity === "string").map((r) => r.identity as string)];
+    for (const p of mine) {
+      if (p.part.header.agent !== first.hash || !identities.some((k) => partIsOf(p.part, k))) {
+        throw new BackupError(`part ${p.name} is not of the agent whose log this is`);
+      }
+    }
+    const points = new Map<string, OpenedPoint>();
+    for (const p of mine.filter((x) => x.part.header.kind === "point")) {
+      points.set(p.part.header.point!, JSON.parse(openPart(p.part, { holders })) as OpenedPoint);
+    }
+    return { agent: first.hash, log: lines, points };
+  }
+  throw new BackupError("no set of parts in the place opens to these holders and reaches back to the first record");
+}

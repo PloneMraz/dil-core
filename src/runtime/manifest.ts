@@ -44,6 +44,7 @@ export function collectManifest(
   outward?: readonly OutwardDeclared[],
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
+  identity?: string,
 ): ManifestRecord {
   return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
@@ -60,5 +61,5 @@ export function collectManifest(
     conformanceDiversity: { window: CONFORMANCE_DIVERSITY_WINDOW, minSources: CONFORMANCE_MIN_DISTINCT_SOURCES },
     commit: { COMMIT_EVERY },
     opening: { OPENING_MAX_TERM_MS, ASK_FRESH_MS },
-  }, t, outward, channels, guardian);
+  }, t, outward, channels, guardian, identity);
 }

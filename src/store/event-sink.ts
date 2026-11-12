@@ -24,7 +24,9 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord } from "./resist-event.js";
+import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord,
+  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, WithdrawalRecord,
+} from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
@@ -33,6 +35,7 @@ import { StoreClosedError, type StoreCipher } from "./cipher.js";
 import {
   CHAIN_GENESIS,
   chainNext,
+  hashChainEntry,
   verifyChain,
   type ChainedEventLine,
   type ChainVerification,
@@ -192,19 +195,21 @@ export interface SerializedManifest {
   readonly outward?: readonly OutwardDeclared[];
   readonly channels?: readonly ChannelDeclared[];
   readonly guardian?: GuardianDeclared;
+  readonly identity?: string;
 }
 
-/** Serialized form of a `commit` or a `recovery` line (v0.4.0 §9): log-level, of no datum. */
-export interface SerializedCommit {
-  readonly form: "commit";
-  readonly restorePoint: string;
-  readonly place: number;
-  readonly cycle: number;
-  readonly t: number;
-}
-export interface SerializedRecovery extends Omit<SerializedCommit, "form"> {
-  readonly form: "recovery";
-}
+/**
+ * Serialized form of a record of the log itself (v0.4.0 §9) — a commit, a
+ * recovery, an opening, a delegation, how many keys open the backup together, a
+ * recovery's notice, its hold, its withdrawal: the record as it is, its kind
+ * under `form`. None is of a datum; none has tags to set in order.
+ */
+type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord;
+type Serialized<T extends { readonly kind: string }> = T extends unknown ? Omit<T, "kind"> & { readonly form: T["kind"] } : never;
+export type SerializedOfTheLog = Serialized<OfTheLog>;
+const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "together", "notice", "hold", "withdrawal"];
+const isOfTheLog = (rec: LogRecord): rec is OfTheLog => OF_THE_LOG.includes(rec.kind);
+const isSerializedOfTheLog = (rec: SerializedEventRecord): rec is SerializedOfTheLog => OF_THE_LOG.includes(rec.form);
 
 /** Serialized form of a `gap` line (v0.4.0 §9): the loop did not run between the two times. */
 export interface SerializedGap {
@@ -230,12 +235,6 @@ export interface SerializedExchange {
   readonly t: number;
 }
 
-/** Serialized form of an `opening` line (v0.4.0 §9): the record as it is, under `form`. */
-export type SerializedOpening = Omit<OpeningRecord, "kind"> & { readonly form: "opening" };
-
-/** Serialized form of a `delegation` line (v0.4.0 §9): the record as it is, under `form`. */
-export type SerializedDelegation = Omit<DelegationRecord, "kind"> & { readonly form: "delegation" };
-
 /** Serialized form of a `part` line (v0.4.0 §6.5): a part stopped or started. */
 export interface SerializedPart {
   readonly form: "part";
@@ -256,13 +255,10 @@ export type SerializedEventRecord =
   | SerializedResistanceReading
   | SerializedRevision
   | SerializedEntry
-  | SerializedCommit
-  | SerializedRecovery
+  | SerializedOfTheLog
   | SerializedGap
   | SerializedPart
   | SerializedExchange
-  | SerializedOpening
-  | SerializedDelegation
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -303,10 +299,12 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
+      ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }
-  if (rec.kind === "commit" || rec.kind === "recovery") {
-    return { form: rec.kind, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
+  if (isOfTheLog(rec)) {
+    const { kind, ...rest } = rec;
+    return { form: kind, ...rest } as SerializedOfTheLog;
   }
   if (rec.kind === "gap") {
     return {
@@ -315,10 +313,6 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
     };
-  }
-  if (rec.kind === "opening" || rec.kind === "delegation") {
-    const { kind, ...rest } = rec;
-    return { form: kind, ...rest } as SerializedOpening | SerializedDelegation;
   }
   if (rec.kind === "part") return { form: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   switch (rec.activityKind) {
@@ -443,6 +437,12 @@ export interface FileEventSink extends EventSink {
   head(): string;
   /** How many records the chain holds: the place the next one takes. */
   count(): number;
+  /**
+   * Take a chained line as it is — the next link of this chain, from another
+   * copy of this log (a recovery into another host, v0.4.0 §9). Refused when it
+   * is not the next link or does not hold under its own hash.
+   */
+  importLine(line: ChainedEventLine): void;
 }
 
 export interface JsonlSinkOptions {
@@ -602,7 +602,38 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
 
   return {
     write(record: LogRecord): void {
-      const chained = chainNext(prev, seq, serializeEventRecord(record));
+      put(chainNext(prev, seq, serializeEventRecord(record)));
+    },
+    importLine(line: ChainedEventLine): void {
+      // A line of another host's copy of this log, taken as it is: it must be
+      // the chain's next link, and hold under its own hash.
+      if (line.seq !== seq || line.prev !== prev) {
+        throw new Error(`event sink: line #${line.seq} is not the chain's next link (the log holds ${seq} records)`);
+      }
+      if (hashChainEntry(line.seq, line.prev, line.schemaVersion, line.record) !== line.hash) {
+        throw new Error(`event sink: line #${line.seq} does not hold under its own hash`);
+      }
+      put(line);
+    },
+    close(): void {
+      if (fd !== null) {
+        fs.fsyncSync(fd);
+        fs.closeSync(fd);
+      }
+      fd = null;
+    },
+    syncEachCycle(): void {
+      syncEach = false;
+    },
+    sync(): void {
+      if (fd !== null) fs.fsyncSync(fd);
+    },
+    head: () => prev,
+    count: () => seq,
+  };
+
+  function put(chained: ChainedEventLine): void {
+    {
       const text = JSON.stringify(chained);
       // Sealed, a line is bound to its segment and its place; in the clear it is the chained line.
       const encode = (): string =>
@@ -625,23 +656,8 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
       prev = chained.hash;
       seq += 1;
       void currentSeq;
-    },
-    close(): void {
-      if (fd !== null) {
-        fs.fsyncSync(fd);
-        fs.closeSync(fd);
-      }
-      fd = null;
-    },
-    syncEachCycle(): void {
-      syncEach = false;
-    },
-    sync(): void {
-      if (fd !== null) fs.fsyncSync(fd);
-    },
-    head: () => prev,
-    count: () => seq,
-  };
+    }
+  }
 }
 
 function readSegmentLines(file: string, cipher?: StoreCipher): ChainedEventLine[] {
@@ -670,8 +686,9 @@ export function readJsonlSink(dir: string, cipher?: StoreCipher): SerializedEven
  * from the substrate.
  */
 export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
-  if (rec.form === "commit" || rec.form === "recovery") {
-    return { kind: rec.form, restorePoint: rec.restorePoint, place: rec.place, cycle: rec.cycle, t: rec.t };
+  if (isSerializedOfTheLog(rec)) {
+    const { form, ...rest } = rec;
+    return { kind: form, ...rest } as OfTheLog;
   }
   if (rec.form === "gap") {
     return {
@@ -680,10 +697,6 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
     };
-  }
-  if (rec.form === "opening" || rec.form === "delegation") {
-    const { form, ...rest } = rec;
-    return { kind: form, ...rest } as OpeningRecord | DelegationRecord;
   }
   if (rec.form === "part") return { kind: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
   if (rec.form === "layer-exit") {
@@ -831,6 +844,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.outward !== undefined ? { outward: rec.outward } : {}),
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
+      ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }
   const datum: TaggedDatum = {
@@ -870,14 +884,34 @@ export function readLogRecords(dir: string, cipher?: StoreCipher): LogRecord[] {
  * The chained lines of the log in chain order, a line at a time: read forward a
  * block at a time, so that reading the whole log holds one line, not the log.
  */
-export function* iterChainedLines(dir: string, cipher?: StoreCipher): Generator<ChainedEventLine> {
+export function* iterChainedLines(dir: string, cipher?: StoreCipher, from = 0): Generator<ChainedEventLine> {
   const BLOCK = 1 << 16;
-  for (const segment of listSegments(dir)) {
+  const segments = listSegments(dir);
+  // Reading from a place: the segment that holds it is the last whose first line
+  // comes at or before it, and the reading begins at that line (`lineStartOf`).
+  let first = 0;
+  if (from > 0) {
+    for (let s = segments.length - 1; s >= 0; s--) {
+      const fd = fs.openSync(segments[s]!.file, "r");
+      try {
+        const at = seqAt(fd, 0, fs.fstatSync(fd).size);
+        if (at !== undefined && at <= from) {
+          first = s;
+          break;
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  }
+  for (let s = first; s < segments.length; s++) {
+    const segment = segments[s]!;
     const fd = fs.openSync(segment.file, "r");
     try {
       const block = Buffer.alloc(BLOCK);
       let rest = Buffer.alloc(0);
-      for (let pos = 0; ; ) {
+      const start = s === first && from > 0 ? lineStartOf(fd, fs.fstatSync(fd).size, from) : 0;
+      for (let pos = start; ; ) {
         const n = fs.readSync(fd, block, 0, BLOCK, pos);
         if (n <= 0) break;
         pos += n;

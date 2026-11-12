@@ -7,6 +7,7 @@
  * §13.6 store-well-formedness check.
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -109,7 +110,7 @@ test("a resumed (non-empty) durable log gets no second manifest — genesis is o
   try {
     const mk = () =>
       createDaemon({
-        host: { ...baseHost, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } },
+        host: { ...baseHost, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } },
         source: scriptedSource(oneCycle),
         layers: layers(),
         glob: createGlobMod({ appraisalGain: 1 }, 0),

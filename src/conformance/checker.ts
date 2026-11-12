@@ -47,6 +47,7 @@ import { recordSeq } from "../store/event-log.js";
 import { invalidOpenTagReason, type OpenTags as OpenTagsLike } from "../store/tags.js";
 import type { GateResult } from "../precondition/gate.js";
 import { isOutsideHost } from "../host/declaration.js";
+import { orderDigest, signersOf } from "../runtime/recovery.js";
 import { REFLECTION_MECHANISM } from "../runtime/decisions.js";
 import {
   CONFORMANCE_DIVERSITY_WINDOW,
@@ -254,6 +255,19 @@ function wellFormedStore(rec: LogRecord): string | null {
   if (rec.kind === "delegation") {
     if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return "a delegation does not name whom, by a key";
     if (!Array.isArray(rec.may)) return "a delegation does not say what it allows";
+    return null;
+  }
+  // The backup's rule, and a recovery's notice, hold and withdrawal (v0.4.0 §9).
+  if (rec.kind === "together") {
+    if (!Number.isInteger(rec.count) || rec.count < 1) return "a `together` record names no number of keys";
+    return null;
+  }
+  if (rec.kind === "notice" || rec.kind === "hold" || rec.kind === "withdrawal") {
+    if (typeof rec.digest !== "string" || !/^[0-9a-f]{64}$/.test(rec.digest)) return `a ${rec.kind} names no order by its digest`;
+    if (rec.kind === "notice" && (typeof rec.order?.order?.reason !== "string" || !Array.isArray(rec.order.order.rests))) {
+      return "a notice carries no grounds: the reason, and the records it rests on";
+    }
+    if (rec.kind === "hold" && typeof rec.until !== "number") return "a hold has no term";
     return null;
   }
   // A part stopped or started (v0.4.0 §6.5).
@@ -886,6 +900,45 @@ export function checkConformance(
       openings.length > 0
         ? [claim("each opening of the store is for a term, and at most one key was valid at a time — a later one names the one it ended (§9, v0.4.0)", "trace", twoKeys ? "fail" : "pass")]
         : [];
+    // v0.4.0 §9, "Recovery": an order "MUST state its grounds" and "MUST be given
+    // under the signature of a key whose right the `[event]` log shows — of as
+    // many keys as the agent declared must open together"; "while the loop runs,
+    // a recovery MUST be announced before it is carried out", unless marked
+    // urgent. Read from the log alone: the order is in the recovery's record,
+    // with its signatures, and the keys are in the records before it — the
+    // guardian's at each start, each delegate's in its delegation.
+    let badRecovery: string | undefined;
+    {
+      const rights = new Map<string, string>();
+      let guardianName: string | undefined;
+      let need = 1;
+      const announced = new Set<string>();
+      for (const r of records) {
+        if (r.kind === "manifest" || r.kind === "gap") {
+          if (guardianName !== undefined) rights.delete(guardianName);
+          guardianName = r.guardian?.name;
+          if (r.guardian !== undefined) rights.set(r.guardian.name, r.guardian.publicKey);
+        } else if (r.kind === "delegation") {
+          if (r.withdrawn || !r.may.includes("recover")) rights.delete(r.name);
+          else rights.set(r.name, r.publicKey);
+        } else if (r.kind === "together") need = r.count;
+        else if (r.kind === "notice") announced.add(r.digest);
+        else if (r.kind === "recovery" && r.order !== undefined && badRecovery === undefined) {
+          const o = r.order.order;
+          const digest = orderDigest(o);
+          if (typeof o.reason !== "string" || o.reason.length === 0 || !Array.isArray(o.rests)) badRecovery = "its order states no grounds";
+          else if (o.restorePoint !== r.restorePoint) badRecovery = "its order names another restore point";
+          else if (!announced.has(digest) && o.urgent !== true) badRecovery = "it was neither announced nor marked urgent";
+          // An announced order was judged by the rights the log showed when it entered; an urgent one, by those it shows here.
+          else if (!announced.has(digest) && signersOf(r.order, rights).length < need) {
+            badRecovery = `its order holds under ${signersOf(r.order, rights).length} signature(s) the log shows a right for, and ${need} must open together`;
+          }
+        }
+      }
+    }
+    const recoveryClaims: ClaimCheck[] = records.some((r) => r.kind === "recovery" && r.order !== undefined)
+      ? [claim("every recovery was ordered with its grounds under as many keys as the log shows a right for and requires together, and was announced unless urgent (§9, v0.4.0)", "trace", badRecovery ? "fail" : "pass")]
+      : [];
     const contentClaims: ClaimCheck[] = carriesContent
       ? [
           claim("every datum entered with its content in the record — an `entry` before anything else is said of it (§9, v0.4.0)", "trace", contentless ? "fail" : "pass"),
@@ -907,6 +960,7 @@ export function checkConformance(
       ...contentClaims,
       ...outwardClaims,
       ...openingClaims,
+      ...recoveryClaims,
     ];
     push(
       "6",
@@ -936,6 +990,8 @@ export function checkConformance(
                 ? `the revision of ${bareRevision.datumId} at cycle ${bareRevision.cycleMark} is bare: it records neither what changed nor a digest (§9, v0.4.0)`
               : unreadable
                 ? `${unreadable} (§9, v0.4.0)`
+              : badRecovery
+                ? `a recovery does not stand by the log: ${badRecovery} (§9, v0.4.0)`
               : twoKeys
                 ? `the opening to ${twoKeys.reader} began while another key to ${twoKeys.may} was still valid, and does not name it as ended (§9, v0.4.0)`
               : undeclared

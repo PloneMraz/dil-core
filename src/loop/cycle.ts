@@ -129,6 +129,8 @@ export interface CycleDeps {
    * what they bring is still owed while the effector is stopped. Absent: none.
    */
   readonly selfSending?: ReadonlySet<string>;
+  /** The stretches of the log a recovery abandoned, for the record's view to mark (v0.4.0 §9). */
+  readonly abandoned?: () => readonly (readonly [number, number])[];
 }
 
 /**
@@ -340,7 +342,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const kept = mine.get(purpose) ?? [];
       for (const s of seqs) if (!kept.includes(s)) kept.push(s);
       mine.set(purpose, kept);
-    });
+    }, undefined, deps.abandoned);
     const open = (): void => {
       if (recordReads !== mine) throw new Error("the record's view is read within its cycle only");
     };

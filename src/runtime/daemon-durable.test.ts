@@ -7,6 +7,7 @@
  * host's physical memory, never RAM.
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +48,7 @@ test("a substrate-backed daemon requisitions at startup and records [event] on d
       store: {
         persistsAcrossCycles: true,
         root,
-        key: FIXTURE_KEY,
+        key: FIXTURE_KEY, backup: fixtureBackup(root),
         preexisting: {
           scan: () => [
             { id: "seed", payload: { note: "prior fact" }, open: { domain: "note", kind: "text", source: "host" } },
@@ -102,7 +103,7 @@ test("a substrate-backed daemon resumes prior [event] records on reopen (INV-5)"
     const host: HostDeclaration = {
       boundary: { present: true },
       channels: [{ id: "ch", canReturn: true }],
-      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
+      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
       outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -143,7 +144,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
     const host: HostDeclaration = {
       boundary: { present: true },
       channels: [{ id: "ch", canReturn: true }],
-      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
+      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) },
       trace: { externallyReadable: true },
       emitter: { canEmitFirstAction: true },
       outward: [{ id: "out", kind: "region", to: "the region" }],

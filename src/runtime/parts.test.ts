@@ -5,6 +5,7 @@
  * without stopping it: sensing, the mind, and the effector."
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -182,7 +183,7 @@ test("a part stopped before the host went down is stopped when it comes up", () 
   try {
     const onDisk = (cycles: number) =>
       createDaemon({
-        host: { ...host, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY } },
+        host: { ...host, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } },
         source: scriptedSource(region(cycles)),
         layers: {
           t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),

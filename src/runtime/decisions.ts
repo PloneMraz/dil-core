@@ -67,3 +67,14 @@ export const ASK_FRESH_MS = 5 * 60 * 1000;
  * so one that was overheard cannot be presented again later. Five minutes
  * allows for clocks that disagree.
  */
+
+/** DECIDE@IMPL — how many records of the log one part of the backup holds, at most. */
+export const BACKUP_PART_RECORDS = 4096;
+/**
+ * Rationale (tunable, NOT derived): a part is sealed whole and opened whole, so
+ * it is held in memory while it is made; about fifty cycles of the reference
+ * loop's lines. A bound on one part, not on the backup.
+ */
+
+/** v0.4.0 §9: "At most three keys open it at any time: one the guardian's, and up to two held by delegates the agent named." */
+export const MAX_RECOVER_DELEGATES = 2;

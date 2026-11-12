@@ -26,7 +26,6 @@ import { claimSubstrate, openStoreCipher, type StoreLayout } from "../store/subs
 import type { StoreCipher } from "../store/cipher.js";
 import { createSqliteDataStore, type SqliteDataStore } from "../store/sqlite-data-store.js";
 import { createDurableEventLog, type DurableEventLog } from "../store/event-log.js";
-import { createDirCommitStore, type CommitStore } from "../store/commit-store.js";
 import { admitHostData } from "../store/tagging-gate.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { HostDeclaration } from "../host/declaration.js";
@@ -40,12 +39,17 @@ export class RequisitionError extends Error {
   }
 }
 
+/** What the daemon keeps beside the store of what the log says, as of the log's first `upTo` records. */
+export interface Kept {
+  readonly upTo: number;
+  readonly [what: string]: unknown;
+}
+
 /** The durable stores DIL rules on the requisitioned substrate, plus the scan report. */
 export interface Requisitioned {
   readonly layout: StoreLayout;
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
-  readonly commits: CommitStore;
   /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
   readonly cipher: StoreCipher;
   /** Pre-existing host items admitted as `prior` by this requisition. */
@@ -61,8 +65,17 @@ export interface Requisitioned {
    * sealed under the store's key, and what the log says after `upTo` is read on
    * top of it. Null when there is none, or it does not open.
    */
-  readRights(): { readonly upTo: number; readonly delegates: readonly (readonly [string, unknown])[] } | null;
-  writeRights(rights: { readonly upTo: number; readonly delegates: readonly (readonly [string, unknown])[] }): void;
+  /**
+   * Where the loop was when it last closed a cycle — the state of its layers,
+   * its field and its driver — kept sealed in the store's memory, so that a
+   * host that went down and comes up takes the same line up again and does not
+   * begin a second one at cycle 0. It is the agent's own, to go on with; a
+   * restore point, to go back to, is in the backup and is not the host's to open.
+   */
+  readResume(): string | null;
+  writeResume(text: string): void;
+  readRights(): Kept | null;
+  writeRights(rights: Kept): void;
   /** Release the durable handles (SQLite + [event] sink). */
   close(): void;
 }
@@ -88,12 +101,19 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
       "host declares a substrate and no key to it (store.key); the store is encrypted where it rests, and the key is the host's to hold",
     );
   }
+  // And the place its backup is kept: the agent's second life is written whether
+  // or not anyone holds a key to it (v0.4.0 §9).
+  if (host.store.backup === undefined) {
+    throw new RequisitionError(
+      "host declares a substrate and no place for its backup (store.backup); the backup is written outside the store, where the host can add and cannot remove",
+    );
+  }
   const layout = claimSubstrate(root);
   const cipher = openStoreCipher(layout, host.store.key());
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
   const events = createDurableEventLog(layout.eventLog, { cipher });
-  const commits = createDirCommitStore(layout.commits, cipher);
   const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");
+  const resumeFile = path.join(layout.memory, "resume.sealed");
 
   // Scan the host's pre-existing memory; admit each through the tagging-gate as
   // `prior`. No side door: an item that cannot be honestly tagged is rejected.
@@ -128,14 +148,23 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     layout,
     data,
     events,
-    commits,
     cipher,
     admitted,
     entered,
     rejected,
+    readResume() {
+      try {
+        return cipher.openObject("resume", fs.readFileSync(resumeFile, "utf8"));
+      } catch {
+        return null;
+      }
+    },
+    writeResume(text) {
+      fs.writeFileSync(resumeFile, cipher.sealObject("resume", text));
+    },
     readRights() {
       try {
-        return JSON.parse(cipher.openObject("rights", fs.readFileSync(rightsFile, "utf8"))) as ReturnType<Requisitioned["readRights"]>;
+        return JSON.parse(cipher.openObject("rights", fs.readFileSync(rightsFile, "utf8"))) as Kept;
       } catch {
         return null; // none yet, or not this store's: the log is read instead
       }

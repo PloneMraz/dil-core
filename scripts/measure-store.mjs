@@ -33,12 +33,13 @@ const { createGlobMod } = await load("loop/glob-mod.js");
 const L = await load("loop/layers/index.js");
 const { layoutFor } = await load("store/substrate.js");
 const { fileKey } = await load("host/key.js");
+const { dirBackupPlace } = await load("runtime/backup.js");
 
 const host = {
   boundary: { present: true },
   channels: [{ id: "ch", canReturn: true }],
   // The host's key, kept outside the substrate the store is written to.
-  store: { persistsAcrossCycles: true, root, key: fileKey(`${root}.key`) },
+  store: { persistsAcrossCycles: true, root, key: fileKey(`${root}.key`), backup: dirBackupPlace(`${root}.backup`) },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }],
@@ -95,12 +96,13 @@ marks.add(MAX);
 
 const started = Date.now();
 let before = null;
-console.log(["cycles", "commits", "commits_B", "x", "event_log_B", "x", "data_B", "x", "B/cycle"].join("\t"));
+console.log(["cycles", "commits", "backup_B", "x", "event_log_B", "x", "data_B", "x", "B/cycle"].join("\t"));
 while (daemon.step()) {
   const c = daemon.cyclesRun();
   if (!marks.has(c)) continue;
-  const commits = fs.readdirSync(layout.commits).filter((n) => /^[0-9a-f]{64}\.json$/.test(n)).length;
-  const now = [weigh(layout.commits)[0], weigh(layout.eventLog)[0], weigh(layout.memory)[0]];
+  // The backup: the log shipped a second time, and the restore points, in a place outside the store.
+  const commits = fs.readdirSync(`${root}.backup`).filter((n) => n.includes("-point-")).length;
+  const now = [weigh(`${root}.backup`)[0], weigh(layout.eventLog)[0], weigh(layout.memory)[0]];
   const ratio = (k) => (before ? (now[k] / before[k]).toFixed(2) : "-");
   console.log([c, commits, now[0], ratio(0), now[1], ratio(1), now[2], ratio(2), Math.round((now[0] + now[1] + now[2]) / c)].join("\t"));
   before = now;
@@ -110,4 +112,5 @@ console.log(`# ${daemon.cyclesRun()} cycles in ${((Date.now() - started) / 1000)
 if (!given) {
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(`${root}.key`, { force: true });
+  fs.rmSync(`${root}.backup`, { recursive: true, force: true });
 }

@@ -60,13 +60,24 @@ export function restoreSnapshot(
   data: DataStore,
   held: ReadonlyMap<string, TaggedDatum>,
 ): DriverState {
+  reinstate(snap, layers, glob);
+  data.clear();
+  for (const [k, v] of held) data.put(k, v);
+  return snap.driver;
+}
+
+/**
+ * Re-instate the state of the layers and the field, and return the driver's:
+ * what a start takes up again when the host comes back after it went down. Not
+ * a recovery — nothing is gone back to; `[data]` and the log are where they
+ * were left, and this is the rest of where the loop was.
+ */
+export function reinstate(snap: SystemSnapshot, layers: Layers, glob: GlobMod): DriverState {
   for (const key of LAYER_KEYS) {
     const spec = layers[key];
     const state = snap.layers[key];
     if (state !== undefined && isSnapshottable(spec)) spec.restore(state);
   }
   glob.restore(snap.glob.params, snap.glob.cycle);
-  data.clear();
-  for (const [k, v] of held) data.put(k, v);
   return snap.driver;
 }

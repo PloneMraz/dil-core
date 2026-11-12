@@ -48,8 +48,15 @@ import type { Signal } from "../loop/types.js";
 import { OWN_CHANNEL } from "../loop/decisions.js";
 import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
 import { askIsSignedBy, keyDigest, newReadKey, type May, type SignedAsk, type Way } from "./rights.js";
+import { createHash } from "node:crypto";
+import type { ChainedEventLine } from "../store/hash-chain.js";
+import { recordTogether } from "../store/resist-event.js";
+import { agentIdentity, type Holder } from "./backup.js";
+import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
+import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
+import { MAX_RECOVER_DELEGATES } from "./decisions.js";
 import { rebuildData } from "../store/rebuild.js";
-import { takeSnapshot, restoreSnapshot, type SystemSnapshot } from "./commit.js";
+import { takeSnapshot, reinstate, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
 import { measureAbsorption } from "./absorption.js";
 import { requisition, type Requisitioned } from "./requisition.js";
@@ -100,6 +107,19 @@ export interface DaemonDeps {
    * reader. The key is given here once and kept nowhere but as its digest.
    */
   readonly onOpening?: (opening: Opening) => void;
+  /**
+   * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
+   * signed by as many holders of a key as must open the backup together; the
+   * restore point it names, opened by them, since the host cannot open it; and,
+   * to recover into another host, the log as the backup holds it. All of it is
+   * checked against the log before anything is done. (`recoverFrom`, with a
+   * commit store, remains for a fixture with no store and no keys.)
+   */
+  readonly recovery?: {
+    readonly order: SignedOrder;
+    readonly point: OpenedPoint;
+    readonly log?: readonly ChainedEventLine[];
+  };
 }
 
 /** An opening of the store as it is handed to its reader: the right's terms, and the read key. */
@@ -233,11 +253,74 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** The one key valid for each of the two rights, with the right it goes with; null when none is. */
   const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
   /** Whom the agent named, by the log's delegation records: name → the identity's public half and what it may do. */
-  const delegates = new Map<string, { publicKey: string; may: readonly string[]; until?: number }>();
+  const delegates = new Map<string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }>();
   const clockNow = (): number => (deps.now ?? Date.now)();
-  /** Keep the table of delegates beside the store, as of the log's present length. */
+
+  // ── The backup and recovery (v0.4.0 §9) ──
+  /** How many keys must open the backup together, as the agent declared it; one unless it said otherwise. */
+  let together = 1;
+  /** The agent's identity key, made from a secret of its store; and the agent itself, by the hash of its first record. */
+  let identity: ReturnType<typeof agentIdentity> | undefined;
+  let agentId: string | undefined;
+  const backupState: BackupState = newBackupState();
+  let shipping: ShipDeps | null = null;
+  /** The stretches of the log a recovery abandoned: [the place returned to, the place of the recovery's record). */
+  const abandoned: [number, number][] = [];
+  /** The state behind the last restore point, as text: a fork marker at a recovery reuses it. */
+  let lastState: string | undefined;
+  const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
+  /** The holders of a key to the backup: the guardian, and up to two delegates the agent named to recover. */
+  const backupHolders = (): Holder[] => {
+    const now = clockNow();
+    const out: Holder[] = [];
+    const g = deps.host.guardian;
+    if (g?.boxPublicKey !== undefined) out.push({ name: g.name, boxPublicKey: g.boxPublicKey });
+    for (const [name, d] of delegates) {
+      if (d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until)) out.push({ name, boxPublicKey: d.boxPublicKey });
+    }
+    return out.slice(0, 1 + MAX_RECOVER_DELEGATES);
+  };
+  /** Whose signature an order of recovery may be given under: name → the public half of their identity. */
+  const recoveryRights = (): Map<string, string> => {
+    const now = clockNow();
+    const out = new Map<string, string>();
+    const g = deps.host.guardian;
+    if (g !== undefined) out.set(g.name, g.publicKey);
+    for (const [name, d] of delegates) {
+      if (d.may.includes("recover") && (d.until === undefined || now < d.until)) out.set(name, d.publicKey);
+    }
+    return out;
+  };
+  /** Keep beside the store, sealed, what the log says of rights and where the backup stands, as of its present length. */
   const keepRights = (): void => {
-    if (requisitioned && events) requisitioned.writeRights({ upTo: events.size(), delegates: [...delegates.entries()] });
+    if (requisitioned && events) {
+      requisitioned.writeRights({ upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned });
+    }
+  };
+  /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
+  const readInto = (seq: number, r: import("../store/resist-event.js").LogRecord): void => {
+    if (r.kind === "delegation") {
+      if (r.withdrawn) delegates.delete(r.name);
+      else {
+        delegates.set(r.name, {
+          publicKey: r.publicKey,
+          ...(r.boxPublicKey !== undefined ? { boxPublicKey: r.boxPublicKey } : {}),
+          may: r.may,
+          ...(r.until !== undefined ? { until: r.until } : {}),
+        });
+      }
+    } else if (r.kind === "together") {
+      together = r.count;
+    } else if (r.kind === "recovery") {
+      abandoned.push([r.place, seq]);
+    }
+  };
+  /** Ship the backup: what the log has gained, and the restore point just made. */
+  const shipBackup = (point?: Parameters<typeof ship>[1]): void => {
+    if (shipping === null) return;
+    ship(shipping, point);
+    keepRights();
   };
 
   /** Record a right, issue its key, and let the agent meet the opening as a signal. */
@@ -272,6 +355,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     return held;
   }
 
+  /** Tell the agent that what it asked of its own keeper was not done, and why: it meets it as a signal. */
+  const refuse = (kind: string, of: string, why: string): void => {
+    ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `refused:${kind}:${of}`, value: { why } }, t: clockNow() });
+  };
+
   /** What the agent addressed to its own keeper this cycle (v0.4.0 §9). */
   function carryOut(own: CycleResult["own"]): void {
     if (!cycle || !events) return;
@@ -292,16 +380,40 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (name === undefined || publicKey === undefined) continue;
         const may = (Array.isArray(a.may) ? a.may : [a.may]).filter((m): m is string => typeof m === "string");
         const until = typeof a.until === "number" ? a.until : undefined;
-        events.append(recordDelegation({ name, publicKey, may, ...(until !== undefined ? { until } : {}), cycle: cycle.cycleCount() - 1, t: clockNow() }));
-        delegates.set(name, { publicKey, may, ...(until !== undefined ? { until } : {}) });
-        keepRights();
+        const boxPublicKey = str(a.boxPublicKey);
+        // "At most three keys open it at any time: one the guardian's, and up
+        // to two held by delegates the agent named." A third is not named.
+        const recovering = [...delegates].filter(([n, d]) => n !== name && d.may.includes("recover")).length;
+        if (may.includes("recover") && (boxPublicKey === undefined || recovering >= MAX_RECOVER_DELEGATES)) {
+          refuse("delegate", name, boxPublicKey === undefined ? "a delegate who may recover is named by a key to the backup" : "two delegates hold a key to the backup already");
+          continue;
+        }
+        const record = recordDelegation({
+          name, publicKey, ...(boxPublicKey !== undefined ? { boxPublicKey } : {}), may,
+          ...(until !== undefined ? { until } : {}), cycle: cycle.cycleCount() - 1, t: clockNow(),
+        });
+        events.append(record);
+        readInto(events.size() - 1, record);
+        shipBackup(); // the set of holders may have changed: the backup follows it
       } else if (a.kind === "withdraw") {
         const name = str(a.name);
         const held = name !== undefined ? delegates.get(name) : undefined;
         if (name === undefined || held === undefined) continue;
         events.append(recordDelegation({ name, publicKey: held.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
         delegates.delete(name);
-        keepRights();
+        shipBackup();
+      } else if (a.kind === "keys-together") {
+        // "By default one key opens the backup; the agent MAY instead require
+        // that several open it together, and MUST declare which."
+        const count = a.count;
+        const holders = recoveryRights().size;
+        if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > Math.max(1, holders)) {
+          refuse("keys-together", String(count), `it names ${String(count)} of ${holders} holder(s)`);
+          continue;
+        }
+        events.append(recordTogether(count, cycle.cycleCount() - 1, clockNow()));
+        together = count;
+        shipBackup();
       }
     }
   }
@@ -318,17 +430,25 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   }
 
   function writeMarker(extra: Partial<Pick<CommitMarker, "recoveredFrom" | "stateHash">> = {}): string {
-    if (!cycle || !events || !data || !commits) {
-      throw new Error("commit requires a started daemon with a commit store");
+    if (!cycle || !events || !data || (!commits && shipping === null)) {
+      throw new Error("commit requires a started daemon with a commit store, or a store with its backup");
     }
     syncStore(); // a marker points at what is on disk
+    // On a store, the restore point is kept in the backup alone, sealed for
+    // those who hold a key to it: "the agent holds neither a key that signs an
+    // order nor a key that opens a restore point" (v0.4.0 §9). Its state is one
+    // text, and its address the hash of that text.
+    const stateText = shipping !== null && extra.stateHash === undefined
+      ? JSON.stringify(takeSnapshot(deps.layers, deps.glob, cycle.snapshot()))
+      : lastState;
     const stateHash =
       extra.stateHash ??
-      commits.putState(takeSnapshot(deps.layers, deps.glob, cycle.snapshot()));
+      (shipping !== null ? sha256(stateText!) : commits!.putState(takeSnapshot(deps.layers, deps.glob, cycle.snapshot())));
+    if (shipping !== null) lastState = stateText;
     const marker: CommitMarker = {
       // A fork marker branches FROM the restored point (git semantics: the new
       // line's parent is where you checked out, not the abandoned tip).
-      parent: extra.recoveredFrom ?? commits.head(),
+      parent: extra.recoveredFrom ?? (shipping !== null ? backupState.head : commits!.head()),
       ...(extra.recoveredFrom !== undefined ? { recoveredFrom: extra.recoveredFrom } : {}),
       chainHead: chainHead?.() ?? null,
       eventCount: events.size(),
@@ -346,9 +466,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       },
     };
     scarsSinceCommit = 0;
-    const hash = commits.putMarker(marker);
+    const markerText = JSON.stringify(marker);
+    const hash = shipping !== null ? sha256(markerText) : commits!.putMarker(marker);
     // v0.4.0 §9: every commit leaves a record carrying the address of its restore point.
     events.append(recordCommit(hash, marker.eventCount, marker.cycle, marker.at));
+    if (shipping !== null) {
+      syncStore();
+      shipBackup({ hash, marker: markerText, state: stateText!, place: marker.eventCount });
+    }
     return hash;
   }
 
@@ -370,9 +495,13 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     last = result;
     totalScars += result.scars;
     scarsSinceCommit += result.scars;
+    // Where the loop now is, for a host that goes down to take up again.
+    if (requisitioned) {
+      requisitioned.writeResume(JSON.stringify({ state: takeSnapshot(deps.layers, deps.glob, cycle.snapshot()), totalScars, scarsSinceCommit }));
+    }
     syncStore();
     // §9: the counter fires a commit after COMMIT_EVERY scars, at a cycle boundary.
-    if (commits && scarsSinceCommit >= commitEvery) {
+    if ((commits || shipping !== null) && scarsSinceCommit >= commitEvery) {
       writeMarker();
     }
     return true;
@@ -391,7 +520,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         requisitioned = requisition(deps.host);
         data = requisitioned.data;
         events = requisitioned.events;
-        commits = requisitioned.commits;
         if (syncCadence === "cycle") {
           requisitioned.data.syncEachCycle();
           requisitioned.events.syncEachCycle();
@@ -419,9 +547,24 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       const channels = deps.host.channels.map((c) => ({ id: c.id, returnsOfItself: c.returnsOfItself === true }));
+      // A recovery into another host brings the log with it (v0.4.0 §9): the
+      // store here is new and empty, and the log is taken line by line as the
+      // backup held it — each the chain's next link, each under its own hash.
+      const store: Requisitioned | null = requisitioned;
+      const recovery = store !== null ? deps.recovery : undefined;
+      if (deps.recovery !== undefined && store === null) throw new Error("a recovery by order is of a store; a fixture recovers with recoverFrom");
+      if (store !== null && recovery?.log !== undefined) {
+        if (events.size() !== 0) throw new Error("recovery into another host: the store here already holds a log; the backup of one agent is never laid over another");
+        for (const line of recovery.log) store.events.importLine(line);
+        store.events.sync();
+      }
+      // The agent's identity key, made from a secret of this store (v0.4.0 §9):
+      // its public half goes into the first record, "so that no two agents have
+      // the same first record".
+      if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
       if (fresh) {
-        events.append(collectManifest(clock(), outward, channels, deps.host.guardian));
+        events.append(collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey));
       } else {
         // The parts stay as they were left: a part stopped before the host went
         // down is stopped when it comes up. Read from the log's end back to the
@@ -448,13 +591,29 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // says since.
         const kept = requisitioned?.readRights() ?? null;
         const since = kept !== null && Number.isInteger(kept.upTo) && kept.upTo >= 0 && kept.upTo <= events.size() ? kept.upTo : 0;
-        if (since > 0) for (const [name, d] of kept!.delegates) delegates.set(name, d as { publicKey: string; may: readonly string[]; until?: number });
-        for (const { record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) {
-          if (r.kind !== "delegation") continue;
-          if (r.withdrawn) delegates.delete(r.name);
-          else delegates.set(r.name, { publicKey: r.publicKey, may: r.may, ...(r.until !== undefined ? { until: r.until } : {}) });
+        if (since > 0) {
+          for (const [name, d] of kept!.delegates as [string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }][]) delegates.set(name, d);
+          if (typeof kept!.together === "number") together = kept!.together;
+          if (kept!.backup !== undefined) Object.assign(backupState, kept!.backup as BackupState);
+          for (const range of (kept!.abandoned ?? []) as [number, number][]) abandoned.push(range);
         }
-        keepRights();
+        // And how many keys must open the backup together, and what a recovery abandoned.
+        for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
+      }
+      // The agent, by the hash of its first record; and its backup, shipped from here on.
+      if (store !== null) {
+        agentId = store.events.hashAt(0);
+        const log = store.events;
+        shipping = {
+          place: deps.host.store.backup!,
+          agent: () => agentId!,
+          identity: identity!,
+          lines: (from) => log.linesFrom(from),
+          holders: () => ({ holders: backupHolders(), together }),
+          state: backupState,
+          // "The implementation MUST bring this to the agent as a signal into the loop, and record it."
+          onVacancy: () => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "backup:no-key", value: { since: clock() } }, t: clock() }),
+        };
       }
 
       // Recovery (before the cycle runs): the state the restore point holds is
@@ -463,22 +622,95 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // stays in it, and the recovery leaves a record of its own.
       let resume: DriverState | undefined;
       let recoveredFrom: { hash: string; marker: CommitMarker } | null = null;
-      if (deps.recoverFrom !== undefined) {
+      if (recovery !== undefined) {
+        // By order (v0.4.0 §9). Everything is checked against the log before
+        // anything is done; a recovery that fails any check is refused.
+        const o = recovery.order.order;
+        const refuseRecovery = (why: string): never => {
+          throw new Error(`recovery refused: ${why}`);
+        };
+        if (o.agent !== agentId) refuseRecovery("the order is of another agent: the backup of one agent is never laid over another");
+        if ((recovery.log !== undefined) !== (o.into === "host")) {
+          refuseRecovery(o.into === "host" ? "the order recovers into another host, and no log came with it" : "the order recovers in place, and a log came with it");
+        }
+        const digest = orderDigest(o);
+        // Was it announced? Then it is judged by the rights the log showed when
+        // it entered — and may have been held, or withdrawn.
+        let notice: import("../store/resist-event.js").NoticeRecord | undefined;
+        let heldUntil: number | undefined;
+        let withdrawn = false;
+        for (const { record: r } of events.iterBack(events.size(), events.size())) {
+          if (r.kind === "withdrawal" && r.digest === digest) withdrawn = true;
+          if (r.kind === "hold" && r.digest === digest) heldUntil = r.until;
+          if (r.kind === "notice" && r.digest === digest) {
+            notice = r;
+            break;
+          }
+        }
+        if (withdrawn) refuseRecovery("the order was withdrawn");
+        if (notice === undefined && o.urgent !== true) refuseRecovery("a recovery is announced before it is carried out, unless it is marked urgent");
+        if (heldUntil !== undefined && clock() < heldUntil) refuseRecovery(`the agent holds it until ${heldUntil}`);
+        const signers = notice !== undefined ? [...notice.signers] : signersOf(recovery.order, recoveryRights());
+        if (signers.length < together) {
+          refuseRecovery(`it is given under ${signers.length} signature(s) the log shows a right for; ${together} must open together`);
+        }
+        // The restore point: what the holders opened is what the log named.
+        if (sha256(recovery.point.marker) !== o.restorePoint) refuseRecovery("the restore point handed over is not the one the order names");
+        const marker = JSON.parse(recovery.point.marker) as CommitMarker;
+        if (sha256(recovery.point.state) !== marker.stateHash) refuseRecovery("the state handed over is not the one the restore point names");
+        if (!Number.isInteger(marker.eventCount) || marker.eventCount < 1 || marker.eventCount >= events.size()) {
+          refuseRecovery(`the restore point names place ${marker.eventCount}, which this log does not hold`);
+        }
+        const at = events.back(marker.eventCount + 1, 1)[0]?.record;
+        if (at?.kind !== "commit" || at.restorePoint !== o.restorePoint) {
+          refuseRecovery("the log holds no commit of this restore point at the place it names");
+        }
+        if (marker.chainHead !== null && store!.events.hashAt(marker.eventCount - 1) !== marker.chainHead) {
+          refuseRecovery("the restore point was not taken on this log");
+        }
+        const snap = JSON.parse(recovery.point.state) as SystemSnapshot;
+        resume = restoreSnapshot(snap, deps.layers, deps.glob, data, rebuildData(events.forward(), marker.eventCount));
+        const record = recordRecovery(o.restorePoint, marker.eventCount, marker.cycle, clock(), {
+          order: recovery.order,
+          signers,
+          // Into another host: "the record of the recovery … carries its public half".
+          ...(recovery.log !== undefined ? { identity: identity!.publicKey } : {}),
+        });
+        events.append(record);
+        readInto(events.size() - 1, record);
+        for (const [id, datum] of store?.entered ?? []) data.put(id, datum);
+        recoveredFrom = { hash: o.restorePoint, marker };
+        lastState = recovery.point.state;
+        totalScars = marker.scarCount;
+      } else if (store !== null && !fresh) {
+        // The host went down and comes up: the loop takes up the line it was on
+        // — the state of its layers, its field and its driver as the last cycle
+        // left them — and never begins a second line at cycle 0 over the first.
+        const kept = store.readResume();
+        if (kept !== null) {
+          const was = JSON.parse(kept) as { state: SystemSnapshot; totalScars: number; scarsSinceCommit: number };
+          resume = reinstate(was.state, deps.layers, deps.glob);
+          totalScars = was.totalScars;
+          scarsSinceCommit = was.scarsSinceCommit;
+        }
+        // A cycle the log shows any line of is not run again under the same number.
+        let seen = -1;
+        for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) {
+          const c = r.kind === "scar" ? r.anchor.cycle : r.kind === "activity" ? (r.activityKind === "cycle-seal" ? r.activity.cycle : r.cycleMark) : null;
+          if (typeof c === "number" && c > seen) seen = c;
+        }
+        if (seen + 1 > (resume?.cycle ?? 0)) resume = { ...(resume ?? { lastEmission: null }), cycle: seen + 1 };
+      } else if (deps.recoverFrom !== undefined) {
+        if (requisitioned) throw new Error("a store recovers by order (deps.recovery): its restore points are in the backup, sealed for those who hold a key");
         if (!commits) throw new Error("recoverFrom requires a commit store");
         const marker = commits.getMarker(deps.recoverFrom);
-        // The place the restore point names is in this log, under the head the
-        // chain had when it was taken: a restore point of another log is refused.
+        // The place the restore point names is in this log.
         if (!Number.isInteger(marker.eventCount) || marker.eventCount < 1 || marker.eventCount > events.size()) {
           throw new Error(`recovery: restore point ${deps.recoverFrom} names place ${marker.eventCount}, which this log does not hold`);
-        }
-        if (requisitioned && marker.chainHead !== null && requisitioned.events.hashAt(marker.eventCount - 1) !== marker.chainHead) {
-          throw new Error(`recovery: restore point ${deps.recoverFrom} was not taken on this log — the chain at place ${marker.eventCount} is not the one it names`);
         }
         const snap = commits.getState(marker.stateHash) as SystemSnapshot;
         resume = restoreSnapshot(snap, deps.layers, deps.glob, data, rebuildData(events.forward(), marker.eventCount));
         events.append(recordRecovery(deps.recoverFrom, marker.eventCount, marker.cycle, clock()));
-        // Host data this very start admitted entered after that place: it is held still.
-        for (const [id, datum] of requisitioned?.entered ?? []) data.put(id, datum);
         recoveredFrom = { hash: deps.recoverFrom, marker };
         totalScars = marker.scarCount;
       }
@@ -503,16 +735,19 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         parts: () => partRuns,
         ...(regionChannel !== undefined ? { regionChannel } : {}),
         selfSending: new Set(channels.filter((c) => c.returnsOfItself).map((c) => c.id)),
+        abandoned: () => abandoned,
       });
       running = true;
 
       // Recovery stamps the fork instantly: parent = the marker restored from.
-      if (commits && recoveredFrom) {
+      if ((commits || shipping !== null) && recoveredFrom) {
         writeMarker({
           recoveredFrom: recoveredFrom.hash,
           stateHash: recoveredFrom.marker.stateHash,
         });
       }
+      // The backup follows the log from the first record on, and says at once if no one holds a key to it.
+      shipBackup();
       return gate;
     },
     step,
@@ -591,7 +826,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `alteration:${datumId}`, value: { by: right.reader, datum: datumId } }, t: clockNow() });
       syncStore();
     },
-    commit: () => (running && commits ? writeMarker() : null),
+    commit: () => (running && (commits || shipping !== null) ? writeMarker() : null),
     requisitionReport: () =>
       requisitioned
         ? { admitted: requisitioned.admitted, rejected: requisitioned.rejected }

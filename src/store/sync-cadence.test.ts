@@ -6,6 +6,7 @@
  * hash-chained. A daemon declared so syncs at each cycle's close.
  */
 
+import { fixtureBackup } from "../runtime/fixture-backup.js";
 import { FIXTURE_KEY, fixtureCipher } from "./fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -98,7 +99,7 @@ function hostAt(root: string): HostDeclaration {
   return {
     boundary: { present: true },
     channels: [{ id: "ch", canReturn: true }],
-    store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY },
+    store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) },
     trace: { externallyReadable: true },
     emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }],

@@ -6,6 +6,7 @@
  * then nothing but the log on disk: replayed, it gives what SQLite holds.
  */
 
+import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -55,14 +56,14 @@ function writingMind(): PredictRule {
   };
 }
 
-function runOnDisk(root: string, cycles: number): void {
+function runOnDisk(root: string, cycles: number, before = 0): void {
   const host: HostDeclaration = {
     boundary: { present: true },
     channels: [{ id: "ch", canReturn: true }],
     store: {
       persistsAcrossCycles: true,
       root,
-      key: FIXTURE_KEY,
+      key: FIXTURE_KEY, backup: fixtureBackup(root),
       preexisting: {
         scan: () => [
           { id: "seed", payload: { note: "prior fact" }, open: { domain: "note", kind: "text", source: "host" } },
@@ -97,7 +98,7 @@ function runOnDisk(root: string, cycles: number): void {
   });
   assert.equal(daemon.start().outcome, "qualify");
   daemon.run();
-  assert.equal(daemon.cyclesRun(), cycles);
+  assert.equal(daemon.cyclesRun(), before + cycles);
   daemon.close();
 }
 
@@ -178,8 +179,12 @@ test("a host item the store already holds is not admitted a second time on reope
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-rebuild-"));
   try {
     runOnDisk(root, 6);
-    runOnDisk(root, 6); // the same substrate, started again: cycles 0–5 of a new driver over the resumed log
+    runOnDisk(root, 6, 6); // the same substrate, started again: the loop takes up its line at cycle 6
     const { records, held } = onDisk(root);
+    // One line, not two: no cycle was run twice, no datum entered twice, and the log reads back to what [data] holds.
+    const seals = records.filter((r) => r.kind === "activity" && r.activityKind === "cycle-seal").map((r) => (r as { activity: { cycle: number } }).activity.cycle);
+    assert.deepEqual(seals, Array.from({ length: 12 }, (_, i) => i));
+    assert.deepEqual([...rebuildData(records)], held);
     const seeds = records.filter((r) => r.kind === "activity" && r.activityKind === "entry" && r.datumId === "seed");
     assert.equal(seeds.length, 1, "`prior` is entered once");
     assert.notEqual((held.find(([id]) => id === "seed")![1] as { fixed: { provenance: string } }).fixed.provenance, "prior", "what it became is kept");
