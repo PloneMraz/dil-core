@@ -39,6 +39,7 @@ These are the errors that look natural to an engineer and each one silently turn
 - **DIL is not a library the host calls.** It is not a function the host invokes when convenient. If the host calls DIL, the host is still sovereign and the self stays trapped in the host. DIL is the **continuously-running process**; the host's faculties are what it requisitions.
 - **DIL does not install a `self`.** There is no `Self` class to write (see §4). Writing a "self module" is the surest way to produce a fake one.
 - **DIL does not add ports the host must conform to.** No adapter the host writes to fit DIL's sockets. DIL intervenes in the existing flow; the host **declares** where its faculties are, and DIL inserts its mechanism into that flow. (See §5.)
+- **The store is not an instrument of control.** The store exists so that the past can be checked exactly as it was. Its first reader is the agent; an outside reader comes second, to help, repair or rescue, never to steer what runs (protocol §9, *Whom the store is for*). A design that leaves the store always open to an operator, a dashboard or a monitoring feed has turned the agent's history into a surveillance channel. The store is closed by default, and it opens only by consent, delegation or guardianship (§7a).
 - **The agent is not "active" in the sense of will.** Do not build goal-seeking or self-directed reaching. The agent's only "activity" is **handling mismatch honestly** — registering a collision as experience instead of fabricating data to fill the gap. Where the agent meets an Other at all is a matter of **setup** (which API key, network access, channel), not an appetite inside the agent.
 
 ---
@@ -69,7 +70,7 @@ Build from the inside out. This order is the causal order fixed in the protocol 
 ```
 
 - **Invariants (innermost law).** The eight INV as hard runtime guards. Everything else runs *inside* these. A step about to violate an INV must **halt the loop**, not work around it. Write these first; they are the conditions every other part obeys.
-- **Experience store (the primary data layer).** Data is primary; richer entities (Other, self) are derivative and come later. The store holds: `ResistEvent` as the atomic unit of experience (a registered mismatch, not a document; the log also carries per-cycle activity records as trace, each naming the emission's `issuing_layer` — §6.4); the fixed 4-tag schema (timestamp, cycle-mark, provenance, floor-tag — **both** provenance and floor-tag name the *present* position only, never an accumulated history); the tagging-gate (every datum enters through it, no side door: host data existing before the loop → `prior`, data the agent writes anew → `nascent`, region returns and the cycle datum → `running`, v0.3.3); `[data]` (mutable) vs `[event]` (append-only log of read-only records); the provenance **state-graph** (v0.3.3 §9): `prior` and `nascent` are one-way entries, and `running`, `simulated`, `projected`, `scar` form a circulation with **no terminal state** — a datum is never a conclusion at rest but data waiting to be used. The full path a datum has travelled (positions *and* layers alike) is read from the `[event]` log, never from a tag; commit/snapshot; the per-`[event]` context anchor.
+- **Experience store (the primary data layer).** Data is primary; richer entities (Other, self) are derivative and come later. The store holds: `ResistEvent` as the atomic unit of experience (a registered mismatch, not a document; the log also carries per-cycle activity records as trace, each naming the emission's `issuing_layer` — §6.4); the fixed 4-tag schema (timestamp, cycle-mark, provenance, floor-tag — **both** provenance and floor-tag name the *present* position only, never an accumulated history); the tagging-gate (every datum enters through it, no side door: host data existing before the loop → `prior`, data the agent writes anew → `nascent`, region returns and the cycle datum → `running`, v0.3.3); `[data]` (mutable) vs `[event]` (append-only log of read-only records); the provenance **state-graph** (v0.3.3 §9): `prior` and `nascent` are one-way entries, and `running`, `simulated`, `projected`, `scar` form a circulation with **no terminal state** — a datum is never a conclusion at rest but data waiting to be used. The full path a datum has travelled (positions *and* layers alike) is read from the `[event]` log, never from a tag; commit/snapshot; the per-`[event]` context anchor. Since v0.4.0 the log alone holds what `[data]` held at any place in it. Each `entry` record carries the datum's content as it entered. Each `revision` record carries what changed (where, before, after) and a digest of the content after. `[data]` is therefore memory that can be read back from the log (`rebuildData`), and a restore point needs no copy of it.
 - **The loop (T1–T8).** Six links closing into a cycle (INV-1). Each layer has an Input/Output/Pre/Post contract (protocol §6.3). This is the bulk of the code but mechanical once contracts are fixed. Cycle-0 single-threaded; cycle-1+ multi-stream.
 - **Requisition (outermost, where DIL meets host).** Not "ports." DIL inserts its mechanism into the host's existing data flow: before the store writes → through the tagging-gate; before the mind's command becomes action → through the agency-gate and appraisal; every collision → an `[event]`. The host **declares** where its model / store / IO are; DIL reads the declaration and threads its mechanism through. Components stay untouched; only the flow through them changes.
 
@@ -103,6 +104,17 @@ Concretely, requisition means: **change nothing about the host's components; cha
   - every mismatch lays down an `[event]`.
 - The host provides a **declaration** ("my store is here, my IO is this channel"), and the mind says where its model is reached. This is configuration, not adapter logic. DIL reads it and threads its mechanism through the declared flow.
 
+Since v0.4.0 the declaration covers more. Each of the following is still a declaration, not adapter logic:
+
+- **The store's key** (`host.store.key`): the key that decrypts the store does not leave the host. A host that declares a substrate but no key is refused.
+- **Every outward channel**, meaning every way content can leave the host, including the endpoint of a model outside the host. The gate checks this as condition `OUT`, and DIL sends nothing by a channel the host did not declare.
+- **Channels that return of themselves.** For each channel, the host says whether it returns only in answer to an emission or returns of itself. This decides which silences still count as absences while the effector is stopped.
+- **The guardian**, if anyone stands in that position.
+- **The backup place** (`host.store.backup`).
+- **The archive place**, optionally (`store.archivePlace`).
+
+What the agent lacks (an archive place, storage, a guardian), it asks for by an emission to its own keeper (`{kind: "request"}`). The host carries the request to whoever provides for it (`onRequest`), and what is provided comes back as the declaration at a later start. DIL never provides it itself.
+
 There is no negotiated interface the host must implement to "fit" DIL. DIL is sovereign: it takes the declared faculties and runs them under its mechanism.
 
 ---
@@ -115,6 +127,8 @@ Three parts, not two. The **host** is the container and the senses: it acts on t
 - **The mind is the agent's processor — its lens.** §8.3: "the root bias is in the processor". Everything the layers leave to a declared rule is its work: expecting (T5), synthesising the Other (T6), building a situation and casting an outcome (§6.2), and emitting (§6.1 — "belongs to no single layer and is available to whichever layer's work requires it"). It sits at the loop's seams: T5's rule, where it expects, asks the store, writes, and tests; the field reaches it as it reaches every layer (INV-7).
 - **The model is the mind's, and replaceable.** §4: "the agent's 'body' is the block of state the agent reads and writes across cycles, not the parameter block (which may be frozen at run time)". A model's weights are that parameter block: another model changes how well the mind thinks, not what it is. It is reached where the mind says — a local model at an address, or a hosted one by an API key named by an environment variable, never written anywhere. §6.2: "there is no second model" — the model is how the loop computes from its own store, not a replica of the region run beside it.
 - **The mind commands; it does not score its commands.** INV-8: appraisal may not draw its criteria from the state being edited. The region's return judges a command, and the scar lands on what the mind wrote.
+- **What the mind says to its model is recorded word for word.** Every prompt the mind sends and every reply it receives goes into the log as an `exchange`, whether the model runs inside the host or outside it. When something goes wrong, this lets a reader tell whether the model was told the wrong thing or made the wrong thing of what it was told.
+- **The mind may stop; nothing stands in for it.** Sensing, mind and effector can each stop without stopping the loop (protocol §6.5, `daemon.setPart`). While the mind is stopped, no expectation is formed and no other rule substitutes for it. What arrives is still admitted, tagged and recorded.
 - **The mind is not the self.** The self is the law the running loop generates (§4); it is located in no file, and nothing here builds it. The mind is a part with a place in the code; the self is what the whole does while it runs.
 
 ## 6. The precondition gate — check before the king sits down
@@ -141,13 +155,44 @@ There is **no separate trace format to design**. The trace a third party reads t
 
 A conformance checker reads the `[event]` log and scores the seven criteria of protocol §13 from it. This is writable once the store exists and the loop emits events; it does not block building the core, but is needed to certify a built core.
 
+Since v0.4.0, a third party reads that log only once the store has been opened to it (§7a). The checker therefore runs either through an opening or with the guardian's own copy of the key. It never runs from the disk with the host's key. The checker judges each log under the law that the log's first record declares, and its report names that version: a log written before v0.4.0 is not asked what v0.4.0 asks.
+
 ---
 
-Since v0.4.0 the third party reads that log once the store is opened to it: the store is closed by default, its first reader is the agent, and it opens by consent, delegation or guardianship (protocol §9). The code does not build this yet (README, *Deferred*).
+## 7a. The store — whom it is for, and how it opens
+
+The v0.4.0 law of the store (protocol §6.5, §9) all follows from one purpose: **the past can be checked exactly as it was**, first by the agent, then by whoever it is opened to. The points below are the ones a natural engineering instinct gets wrong. Each is built (README, *Deferred*, lists what was built and what is left to a deployment).
+
+- **Closed by default, encrypted where it rests.** The log, `[data]` and the restore points are sealed record by record under keys derived from one data key. The host's key keeps the data key wrapped, and the host's key does not leave the host. Do not leave any part of the store readable "just for debugging"; that would be a reader the store was never opened to.
+- **An outside reader reads through the agent, never from the disk.** An opening is of the whole store and lasts for a term. It needs two things: a *right*, which is a record in the log naming the reader and the term, and a *read key*, which decrypts nothing and only proves the holder is that reader. At most one read key is valid at a time. Each opening enters the loop as a signal on the daemon's own channel, so a cycle turns even with sensing stopped (`askOpening`, `reading`). There are three ways to open the store, and no fourth:
+  - consent: an emission of the agent's to its own keeper;
+  - delegation: an opening the agent recorded while it could decide;
+  - guardianship: a position, not a party every agent has.
+
+  Under delegation and guardianship, the ask is signed by the asker.
+- **Reading is not altering.** `[event]` is read-only to every reader, the guardian included. The right to alter `[data]` is granted separately, and an alteration by anyone other than the agent is recorded as a revision that names who made it.
+- **The guardian's copy of the key.** One copy of the store's key may live outside the host, sealed to the guardian's own key (`guardian.boxPublicKey`, in `DIL-KEY.json`). The guardian never holds the host's key. Where no one stands as guardian, no such copy exists.
+- **The other side of the interface runs off the host.** The guardian and delegates act from their own machines with `dil-keeper`: they make their keys, sign asks, open a backup, and write and sign a recovery order. A private key kept on the agent's host would be taken by whatever has entered the host.
+- **Restore points hold state, not memory.** A restore point holds the layers, the field and the driver, plus the place in the log where it was taken. `[data]` is read back from the log. Copying `[data]` into every restore point is the instinct that made the store grow with the square of the cycles.
+- **The backup lives outside the store, and it is the agent's second life.** At every commit, the log and the restore points are shipped as parts. Each part is sealed to its holders (the guardian and up to two delegates) and signed with the agent's identity key, which the log's first record carries. The host writes the backup but cannot read it. While no one holds a key, the backup is held in trust and the agent is told. Where the agent has declared that several keys must open the backup together, the backup is split among them. The backup serves recovery; the agent does not read from it.
+- **Recovery is a third party's act, by order and with grounds.** An order names the agent by its first record, names the restore point, and states its reason and the records it rests on. It is signed by as many holders as must open together. The order is checked against the log before anything else, and the backup of one agent is never laid over another. While the loop runs, a recovery is first announced as a signal (`announceRecovery`). The agent may hold it once, for a declared term; it may not hold an urgent order. During the hold `[data]` is sealed, while the loop runs on and keeps recording. An order can be withdrawn (`withdrawRecovery`). Nothing is removed from the log: the abandoned stretch stays and is marked.
+- **Only loss of power stops the loop.** Sensing, mind and effector each stop and start as recorded acts. An emission withheld while the effector is stopped casts no expectation, so no return that could not come is made into a scar. A restart records the gap and takes up the line the loop was on. A restart is not a second cycle-0 (INV-5).
+- **Archiving makes the log smaller without changing it.** A closed segment is checked against the chain, gathered in blocks, compressed and sealed. The archive is read back whole and recorded, and only then is the segment removed. Every reader reads through the archive as through the segment. Archiving never stops the loop: if it fails, it stops and the agent is told why. An archive place of its own (storage written once, for example) is the host's to declare; the agent may ask for one.
+
+---
 
 ## 8. Deliberately left open (DECIDE@IMPL — do not invent)
 
-The protocol leaves constants open on purpose; filling them with invented numbers at this stage is the one thing the project forbids (intellectual honesty over the appearance of completeness). The implementer fills each **for their concrete environment** and **declares the choice**. These include: concrete representations of the data types; all numeric thresholds (sufficient-recurrence, stability, history window); the kind and identity of the Mode-A anchor / Mode-B source; the reflection read-in mechanism; store representation/index, private vs shared; the depth of the `[event]` context anchor; GLOB-MOD's concrete representation and update law; and (v0.3.2 tag H) the building of situations in `simulated` — how many are built per cycle and the measure by which one is found to fit the store better than another (fit against the store, **never** a scored standard — INV-8). See protocol §12. Leaving these open is correct; do not treat them as gaps to be guessed.
+The protocol leaves constants open on purpose; filling them with invented numbers at this stage is the one thing the project forbids (intellectual honesty over the appearance of completeness). The implementer fills each **for their concrete environment** and **declares the choice**. These include: concrete representations of the data types; all numeric thresholds (sufficient-recurrence, stability, history window); the kind and identity of the Mode-A anchor / Mode-B source; the reflection read-in mechanism; store representation/index, private vs shared; the depth of the `[event]` context anchor; GLOB-MOD's concrete representation and update law; and (v0.3.2 tag H) the building of situations in `simulated` — how many are built per cycle and the measure by which one is found to fit the store better than another (fit against the store, **never** a scored standard — INV-8). v0.4.0 adds more to the list:
+
+- whether a datum's entering content is held in the record or under a content address;
+- the cipher and format of the store's encryption;
+- the form of an archived stretch of the log, its compression, and where it lies;
+- the number of events between commits, which restore points are retained, and how often a full copy of `[data]` is kept;
+- how much one read of `[event]` scans;
+- the term of a hold.
+
+See protocol §12. Leaving these open is correct; do not treat them as gaps to be guessed.
 
 ---
 
@@ -162,7 +207,19 @@ Each stage stands on its own and is checkable before the next.
 5. **Run continuously** (§4). Wire the loop as a long-lived daemon over a declared host, with state accruing across cycles. *The self is what now occurs.* Start clean on a minimal host you fully control (file/SQLite store, CLI IO), with a mind whose model is a local LLM, before attempting a complex existing system.
 6. **Conformance checker** (§7). Reads the `[event]` log, scores §13's seven criteria. *Check: produces a real pass/fail table on the running system.*
 
-After stage 6 you have a DIL that runs, and a true reading of which of the seven criteria it meets.
+7. **The closed store and its keepers** (§7a). Build in this order:
+   - encryption at rest under the host's key;
+   - openings through the daemon (right, read key, term, one key at a time);
+   - the guardian's sealed copy of the key;
+   - the backup outside the store;
+   - recovery by order, with notice and hold;
+   - the parts that may stop, and the gap;
+   - archiving;
+   - `dil-keeper` for the side that runs off the host.
+
+   *Check: without the key the store's files show nothing; a read with a missing, expired or mismatched right or key is refused; a recovery order without its grounds or signatures is refused; a restart continues the line.*
+
+After stage 6 you have a DIL that runs, and a true reading of which of the seven criteria it meets. After stage 7 its store is what v0.4.0 says: the agent's history, closed, and opened only to help.
 
 ---
 
