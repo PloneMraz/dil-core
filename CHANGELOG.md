@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 20:22 — feat: nơi riêng cho file nén, ghi một lần; agent được xin cấp
+**Commit:** `6f1e478`
+
+Plone duyệt (2026-11-12): mặc định file nén vẫn nằm cạnh log; host được khai một nơi riêng; agent xin cấp nếu cần.
+
+- **Nơi riêng** (`store.archivePlace`): một thư mục do Người Giám Hộ cấp, ví dụ nơi lưu chỉ ghi một lần không xoá được (WORM). Ở đó file nén được giữ trong bộ nhớ đến khi đủ, rồi ghi một lần: không dùng tên tạm, không đổi tên, không xoá ([archive.ts](src/store/archive.ts)).
+- **Lần ghi bị cắt ngang** để lại một file không có chỉ mục, nên không bên đọc nào coi nó là file nén. Lần sau được ghi bên cạnh dưới tên kế tiếp (`~2`, `~3`…); các khối vẫn niêm phong theo tên ban đầu.
+- **Log ghi tên mọi nơi** từng được cấp trong `ARCHIVE-PLACES.json`, đặt cạnh log. Mọi bên đọc (view của agent, việc dựng lại `[data]`, bản sao lưu, `dil verify`) theo đó tìm tới. Với mỗi segment, bên đọc chọn chính segment nếu còn; nếu không, chọn file nén đủ mới nhất.
+- **Agent xin, không tự cấp:** emission `{kind: "request", what, why}` được ghi như mọi emission, rồi daemon chuyển cho `onRequest` của host để host mang tới Người Giám Hộ. Host không có ai để chuyển tới thì agent được báo. Khi việc nén dừng, tín hiệu báo cho agent nêu cả nơi file nén lẽ ra được đặt.
+
+**Đã kiểm:** file nén nằm đúng nơi riêng; `dil verify --key` theo tới đó; khởi động lại vẫn chạy. Giả lập nơi lưu từ chối xoá, có sẵn một lần ghi bị cắt ngang: lần ghi mới mang tên `~2`, việc nén không dừng, segment cũ được xoá. 528 test qua (thêm 3).
+
+---
+
 ### 19:18 — fix: việc nén không bao giờ làm dừng loop; host tắt được việc nén
 **Commit:** `b2e92a4`
 
