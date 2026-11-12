@@ -6,6 +6,24 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 18:22 — feat: nén các segment đã đóng của log
+**Commit:** `95e2fb8`
+
+Plone duyệt (2026-11-12): nén phần log cũ, theo segment đã đóng, Brotli, khối 4.096 dòng, rải đều theo cycle.
+
+- **Cách làm** ([archive.ts](src/store/archive.ts), [archive-format.ts](src/store/archive-format.ts)): segment được coi là đã đóng khi có segment sau nó. Giữa các cycle, daemon nén mỗi lần hai khối: đọc 4.096 dòng, kiểm từng dòng theo chuỗi (đúng số thứ tự, `prev` đúng hash trước, hash của chính nó đúng), nén bằng Brotli mức 1, niêm phong bằng chìa riêng cho từng file nén và từng khối.
+- **Trước khi xoá segment cũ:** ghi chỉ mục, đồng bộ xuống đĩa, đổi tên vào chỗ, rồi đọc lại toàn bộ; file nén phải chứa đúng từng dòng segment cũ đã chứa, và chuỗi phải nối tiếp đúng sang segment sau. Sau đó ghi bản ghi `archive` vào log, rồi mới xoá segment. Segment có chuỗi không khớp thì không bị nén.
+- **Dừng giữa chừng:** để lại một file tạm, lần khởi động sau xoá đi; hoặc để lại file nén nằm cạnh segment, lần khởi động sau kiểm, ghi bản ghi nếu log chưa có, rồi hoàn tất. Khi cả hai cùng tồn tại, segment là bản được đọc.
+- **Mọi đường đọc** đi qua file nén như qua segment cũ: view của agent (đọc lùi từ bất kỳ vị trí nào), việc dựng lại `[data]`, bản sao lưu, `dil verify`. Mỗi lần đọc chỉ mở khối chứa dòng cần đọc; bốn khối vừa mở được giữ sẵn.
+
+**Số đo:**
+- Brotli mức 1 nén một khối log 7,97 lần trong 4,5 ms; mức 9 nén 8,04 lần trong 108 ms. Chọn mức 1 (`ARCHIVE_QUALITY`).
+- 4.000 cycle: log trong store **49 MB, trước đây 168 MB**. Mỗi segment 64 MB còn khoảng 8 MB; phần lớn 49 MB còn lại là segment đang ghi (33 MB). Thời gian chạy 121 giây, trước đây 100 giây.
+
+522 test qua (thêm 6).
+
+---
+
 ### 16:50 — feat: báo trước lệnh khôi phục và quyền hoãn của agent; mã đạt v0.4.0
 **Commit:** `2ff6a9f`
 
