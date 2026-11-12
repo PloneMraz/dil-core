@@ -6,6 +6,35 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 11:57 — feat: bản sao lưu được gửi đi ở mỗi commit; store khôi phục theo lệnh
+**Commit:** `0aed60e`
+
+Protocol v0.4.0 §9 "The backup" và "Recovery".
+
+**Bản sao lưu** ([shipping.ts](src/runtime/shipping.ts), [daemon.ts](src/runtime/daemon.ts)):
+
+- Host có store phải khai nơi đặt bản sao lưu (`host.store.backup`); không khai thì không khởi động.
+- Mỗi commit, daemon gửi phần log mới và điểm khôi phục vừa tạo, niêm phong cho người giữ chìa: Người Giám Hộ và tối đa hai người được Uỷ Quyền có quyền `recover`. Mỗi phần được nén, và ký bằng khoá danh tính của agent; nửa công khai của khoá này nằm trong bản ghi đầu tiên của log.
+- Điểm khôi phục không còn nằm trong store. Host không mở được nó.
+- Không ai giữ chìa thì các phần được niêm phong dưới chìa host giữ hộ, và agent được báo bằng một tín hiệu.
+- Đổi tập người giữ chìa là sang một kỳ mới: cả log được gửi lại cho tập mới, và chìa giữ hộ bị bỏ.
+- Agent đòi nhiều chìa cùng mở bằng `{kind: "keys-together"}`. Người được Uỷ Quyền thứ ba không được nhận, và agent được báo.
+
+**Khôi phục theo lệnh** ([recovery.ts](src/runtime/recovery.ts)):
+
+- Lệnh nêu agent (hash bản ghi đầu), điểm khôi phục, tại chỗ hay sang host khác, căn cứ; có đủ chữ ký theo số chìa phải cùng mở.
+- Người giữ chìa mở điểm khôi phục rồi trao cho daemon. Daemon kiểm chữ ký theo quyền log ghi, kiểm điểm khôi phục theo bản ghi commit ở đúng vị trí, kiểm chuỗi; sai một điều là từ chối.
+- Sang host khác: log đi cùng, được nhập từng dòng như mắt xích kế tiếp của chuỗi. Agent sống tiếp với đúng bản ghi đầu tiên của nó và một khoá danh tính mới, ghi trong bản ghi khôi phục. Host đã có log thì từ chối bản sao lưu của agent khác.
+- Bản ghi khôi phục mang nguyên lệnh; bộ kiểm xác minh chữ ký và căn cứ từ trace. View đánh dấu từng bản ghi của đoạn bị bỏ.
+
+**Khởi động lại** (sửa một lỗi có sẵn): trước đây, host tắt rồi bật lại thì loop bắt đầu một dòng thứ hai từ cycle 0 đè lên dòng cũ, và datum vào store hai lần. Giờ trạng thái của layer, field và driver được giữ niêm phong trong `store/memory/` sau mỗi cycle, và loop tiếp tục đúng dòng nó đang chạy.
+
+**Số đo** (4.000 cycle): bản sao lưu 60 MB, bên cạnh log 168 MB trong store. Lần đo đầu ra 820 MB vì phần sao lưu chưa nén; đã thêm nén trước khi niêm phong.
+
+**Chưa làm:** báo trước lệnh khôi phục cho loop đang chạy, và quyền hoãn của agent. 512 test qua (thêm 6).
+
+---
+
 ### 01:46 — feat: các phần của bản sao lưu
 **Commit:** `9dcd9a4`
 
