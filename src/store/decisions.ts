@@ -176,6 +176,35 @@ export const STORE_ENCRYPTION =
  */
 export const DATA_OPENED_AT_HAND = 4096;
 
+/**
+ * DECIDE@IMPL tag F — the archiving of closed segments of the `[event]` log
+ * (Plone, 2026-11-12). A segment is closed when a later one exists; it is then
+ * kept a second way, its lines unchanged, in blocks compressed and sealed
+ * (archive-format.ts), and the segment it was made of is removed once the
+ * archive is verified line for line and its `archive` record is in the log.
+ */
+export const ARCHIVE = "closed segments, in blocks of ARCHIVE_BLOCK_LINES lines, Brotli at ARCHIVE_QUALITY, sealed block by block; done a few blocks a cycle, between cycles" as const;
+/** Lines in one block: what one read of an archived stretch opens. */
+export const ARCHIVE_BLOCK_LINES = 4096;
+/**
+ * Brotli's quality. Measured on the reference loop's log (2026-11-12): quality 1
+ * compresses a block 7.97 times in 4.5 ms, quality 9 8.04 times in 108 ms,
+ * quality 11 9.9 times in 4 s. The first is chosen: nearly all the gain, at a
+ * cost the loop does not feel.
+ */
+export const ARCHIVE_QUALITY = 1;
+/** Blocks archived between two cycles, at most: archiving is spread, so the loop is never held up by it. */
+export const ARCHIVE_BLOCKS_PER_CYCLE = 2;
+/**
+ * Rationale: ARCHIVE_BLOCK_LINES and ARCHIVE_BLOCKS_PER_CYCLE together bound
+ * what a cycle pays and how fast a closed segment is archived: the reference
+ * loop writes about ninety lines a cycle, so two blocks a cycle archive some
+ * ninety times faster than lines are written. Measured over 4,000 cycles of
+ * scripts/measure-store.mjs (2026-11-12): the log is 49 MB where it was 168 MB,
+ * and the run 121 s where it was 100 s — reading a block from the segment,
+ * checking its chain and sealing it, not only compressing it.
+ */
+
 /** DECIDE@IMPL tag F — index keys. */
 export const INDEX_KEYS = ["source_id", "provenance"] as const;
 /**

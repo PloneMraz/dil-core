@@ -55,6 +55,9 @@ import { agentIdentity, type Holder } from "./backup.js";
 import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
 import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
 import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES } from "./decisions.js";
+import { ARCHIVE_BLOCKS_PER_CYCLE } from "../store/decisions.js";
+import type { ArchiveDone } from "../store/archive.js";
+import { recordArchive } from "../store/resist-event.js";
 import { isSignedBy } from "./backup.js";
 import { withdrawalText } from "./recovery.js";
 import { recordHold, recordNotice, recordWithdrawal } from "../store/resist-event.js";
@@ -105,6 +108,8 @@ export interface DaemonDeps {
    * its close and before any commit marker.
    */
   readonly syncCadence?: SyncCadence;
+  /** How the log's segments are cut on a store: by size (MAX_SEGMENT_BYTES by default) and by day. */
+  readonly segments?: { readonly maxSegmentBytes?: number; readonly dateStamp?: () => string };
   /**
    * Told when the agent opens its store by consent (v0.4.0 §9): the reader it
    * named, the term, and the read key issued — for the host to hand to that
@@ -347,6 +352,17 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (pending !== null && pending.digest === r.digest) pending = null;
     }
   };
+  /**
+   * An archive made and verified: its record goes into the log first, then the
+   * segment it was made of is removed — "the archive is used only after its
+   * record is in the log; the segment is removed only after that".
+   */
+  const archive = (done: ArchiveDone | null): void => {
+    if (done === null || !requisitioned || !events) return;
+    events.append(recordArchive(done, clockNow()));
+    syncStore();
+    requisitioned.archiver.retire(done);
+  };
   /** Ship the backup: what the log has gained, and the restore point just made. */
   const shipBackup = (point?: Parameters<typeof ship>[1]): void => {
     if (shipping === null) return;
@@ -552,6 +568,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     last = result;
     totalScars += result.scars;
     scarsSinceCommit += result.scars;
+    // Between cycles, a few blocks of a closed segment are archived (ARCHIVE):
+    // spread, so the loop is never held up by it.
+    if (requisitioned) archive(requisitioned.archiver.step(ARCHIVE_BLOCKS_PER_CYCLE));
     // Where the loop now is, for a host that goes down to take up again.
     if (requisitioned) {
       requisitioned.writeResume(JSON.stringify({ state: takeSnapshot(deps.layers, deps.glob, cycle.snapshot()), totalScars, scarsSinceCommit }));
@@ -574,7 +593,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // law. Without a declared substrate, fall back to the in-memory fixtures —
       // a test / throwaway host; RAM is never a real deployment's store.
       if (deps.host.store.root !== undefined) {
-        requisitioned = requisition(deps.host);
+        requisitioned = requisition(deps.host, Date.now(), deps.segments ?? {});
         data = requisitioned.data;
         events = requisitioned.events;
         if (syncCadence === "cycle") {
@@ -657,6 +676,18 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         }
         // And how many keys must open the backup together, and what a recovery abandoned.
         for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
+      }
+      // What a stop left of an archive half made, or made and not recorded: completed.
+      if (store !== null) {
+        const recorded = new Set<string>();
+        const left = store.archiver.recover();
+        if (left.length > 0) {
+          for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) if (r.kind === "archive") recorded.add(r.archive);
+          for (const done of left) {
+            if (recorded.has(done.archive)) store.archiver.retire(done);
+            else archive(done);
+          }
+        }
       }
       // The agent, by the hash of its first record; and its backup, shipped from here on.
       if (store !== null) {

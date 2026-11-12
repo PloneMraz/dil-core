@@ -67,6 +67,9 @@ export interface StoreCipher {
    * agent's identity key is made from one (runtime/backup.ts).
    */
   secret(purpose: string): Buffer;
+  /** Seal a block of an archived segment (raw bytes, already compressed), bound to its archive and its place in it. */
+  sealBlock(archive: string, index: number, bytes: Buffer): Buffer;
+  openBlock(archive: string, index: number, sealed: Buffer): Buffer;
 }
 
 function seal(key: KeyObject, aad: string, text: string): Buffer {
@@ -128,6 +131,23 @@ export function createStoreCipher(dataKey: Uint8Array): StoreCipher {
     openObject: (name, sealed) =>
       open(derive(`dil/commits/${name}`), name, Buffer.from(sealed.slice(SEALED_MARK.length), "base64"), `object ${name}`),
     secret: (purpose) => Buffer.from(hkdfSync("sha256", root, Buffer.alloc(0), `dil/secret/${purpose}`, KEY_BYTES)),
+    sealBlock(archive, index, bytes) {
+      const nonce = randomBytes(NONCE_BYTES);
+      const c = createCipheriv("aes-256-gcm", derive(`dil/archive/${archive}`), nonce);
+      c.setAAD(Buffer.from(`${archive}#${index}`, "utf8"));
+      return Buffer.concat([nonce, c.update(bytes), c.final(), c.getAuthTag()]);
+    },
+    openBlock(archive, index, sealed) {
+      if (sealed.length < NONCE_BYTES + TAG_BYTES) throw new StoreClosedError(`block ${index} of ${archive} is cut short`);
+      const d = createDecipheriv("aes-256-gcm", derive(`dil/archive/${archive}`), sealed.subarray(0, NONCE_BYTES));
+      d.setAAD(Buffer.from(`${archive}#${index}`, "utf8"));
+      d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
+      try {
+        return Buffer.concat([d.update(sealed.subarray(NONCE_BYTES, sealed.length - TAG_BYTES)), d.final()]);
+      } catch {
+        throw new StoreClosedError(`block ${index} of ${archive} does not open under this key, or was altered`);
+      }
+    },
   };
 }
 

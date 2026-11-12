@@ -24,6 +24,7 @@ import * as path from "node:path";
 
 import { claimSubstrate, openStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
+import { createArchiver, type Archiver } from "../store/archive.js";
 import { createSqliteDataStore, type SqliteDataStore } from "../store/sqlite-data-store.js";
 import { createDurableEventLog, type DurableEventLog } from "../store/event-log.js";
 import { admitHostData } from "../store/tagging-gate.js";
@@ -50,6 +51,8 @@ export interface Requisitioned {
   readonly layout: StoreLayout;
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
+  /** What archives the log's closed segments (store/archive.ts). */
+  readonly archiver: Archiver;
   /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
   readonly cipher: StoreCipher;
   /** Pre-existing host items admitted as `prior` by this requisition. */
@@ -86,7 +89,12 @@ export interface Requisitioned {
  * substrate carries a foreign/incompatible claim (both surface as a clean
  * non-start at the daemon).
  */
-export function requisition(host: HostDeclaration, now: number = Date.now()): Requisitioned {
+export function requisition(
+  host: HostDeclaration,
+  now: number = Date.now(),
+  /** How the log's segments are cut: by size, and by day (event-sink.ts). A seam for deployments and tests. */
+  segments: { readonly maxSegmentBytes?: number; readonly dateStamp?: () => string } = {},
+): Requisitioned {
   const root = host.store.root;
   if (root === undefined) {
     throw new RequisitionError(
@@ -111,7 +119,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
   const layout = claimSubstrate(root);
   const cipher = openStoreCipher(layout, host.store.key());
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
-  const events = createDurableEventLog(layout.eventLog, { cipher });
+  const events = createDurableEventLog(layout.eventLog, { ...segments, cipher });
   const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");
   const resumeFile = path.join(layout.memory, "resume.sealed");
 
@@ -148,6 +156,7 @@ export function requisition(host: HostDeclaration, now: number = Date.now()): Re
     layout,
     data,
     events,
+    archiver: createArchiver(layout.eventLog, cipher),
     cipher,
     admitted,
     entered,

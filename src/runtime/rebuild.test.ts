@@ -22,7 +22,7 @@ import {
 } from "../loop/layers/index.js";
 import { persistence, type PredictRule } from "../loop/layers/t5.js";
 import { layoutFor } from "../store/substrate.js";
-import { readLogRecords } from "../store/event-sink.js";
+import { readLogRecords, verifyJsonlSink } from "../store/event-sink.js";
 import { createSqliteDataStore } from "../store/sqlite-data-store.js";
 import { rebuildData, RebuildError } from "../store/rebuild.js";
 import { checkConformance } from "../conformance/checker.js";
@@ -188,6 +188,51 @@ test("a host item the store already holds is not admitted a second time on reope
     const seeds = records.filter((r) => r.kind === "activity" && r.activityKind === "entry" && r.datumId === "seed");
     assert.equal(seeds.length, 1, "`prior` is entered once");
     assert.notEqual((held.find(([id]) => id === "seed")![1] as { fixed: { provenance: string } }).fixed.provenance, "prior", "what it became is kept");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── The daemon archives the closed segments of its log, between cycles ──
+
+test("a daemon archives its closed segments as it runs, records each, and reads through them as before", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-daemon-archive-"));
+  try {
+    const host: HostDeclaration = {
+      boundary: { present: true },
+      channels: [{ id: "ch", canReturn: true }],
+      store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) },
+      trace: { externallyReadable: true },
+      emitter: { canEmitFirstAction: true },
+      outward: [{ id: "out", kind: "region", to: "the region" }],
+      resilience: { wipesStateOnMismatch: false },
+    };
+    const start = (cycles: number) => {
+      const d = createDaemon({
+        host,
+        source: scriptedSource(Array.from({ length: cycles }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 3 }, t: i }], changes: [] }))),
+        layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(), t6: createT6(), t7: createT7(), t8: createT8() },
+        glob: createGlobMod({ appraisalGain: 1 }, 0),
+        initialEmission: { action: "boot" },
+        segments: { maxSegmentBytes: 300_000 },
+      });
+      assert.equal(d.start().outcome, "qualify");
+      d.run();
+      return d;
+    };
+    const d = start(120);
+    const { records, held } = onDisk(root);
+    const archives = records.filter((r) => r.kind === "archive");
+    assert.ok(archives.length >= 2, "closed segments were archived as the loop ran");
+    const dir = layoutFor(root).eventLog;
+    assert.equal(fs.readdirSync(dir).filter((n) => n.endsWith(".jsonl")).length <= 2, true, "the live segment, and at most one still being archived");
+    assert.deepEqual([...rebuildData(records)], held, "and [data] still reads back from the whole log");
+    d.close();
+    assert.equal(verifyJsonlSink(dir, fixtureCipher(root)).ok, true);
+    // A restart goes on, over archives.
+    const again = start(5);
+    again.close();
+    assert.equal(verifyJsonlSink(dir, fixtureCipher(root)).ok, true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -64,6 +64,9 @@ export function inspectEventLog(log: EventLog): string {
     if (r.kind === "delegation") {
       return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "to"} ${r.name}: ${r.may.join(", ") || "-"} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "archive") {
+      return `  #${i}  [archive] ${r.segment} → ${r.archive}, records #${r.from}–#${r.to - 1} ${clock(r.t)}`;
+    }
     if (r.kind === "together") {
       return `  #${i}  [together] ${r.count} key(s) open the backup together (c${r.cycle}) ${clock(r.t)}`;
     }

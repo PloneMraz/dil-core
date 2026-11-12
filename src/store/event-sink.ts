@@ -25,13 +25,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord,
-  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, WithdrawalRecord,
+  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, WithdrawalRecord, ArchiveRecord,
 } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { ContentChange } from "./content-diff.js";
 import { MAX_SEGMENT_BYTES } from "./decisions.js";
 import { StoreClosedError, type StoreCipher } from "./cipher.js";
+import { ARCHIVE_SUFFIX, blockOf, readArchiveIndex, readBlock } from "./archive-format.js";
 import {
   CHAIN_GENESIS,
   chainNext,
@@ -204,10 +205,10 @@ export interface SerializedManifest {
  * recovery's notice, its hold, its withdrawal: the record as it is, its kind
  * under `form`. None is of a datum; none has tags to set in order.
  */
-type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord;
+type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord;
 type Serialized<T extends { readonly kind: string }> = T extends unknown ? Omit<T, "kind"> & { readonly form: T["kind"] } : never;
 export type SerializedOfTheLog = Serialized<OfTheLog>;
-const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "together", "notice", "hold", "withdrawal"];
+const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "together", "notice", "hold", "withdrawal", "archive"];
 const isOfTheLog = (rec: LogRecord): rec is OfTheLog => OF_THE_LOG.includes(rec.kind);
 const isSerializedOfTheLog = (rec: SerializedEventRecord): rec is SerializedOfTheLog => OF_THE_LOG.includes(rec.form);
 
@@ -510,25 +511,52 @@ function utcStamp(): string {
   return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
-const SEGMENT_RE = /^event-log-(\d{8})(?:-(\d{3}))?\.jsonl$/;
+const SEGMENT_RE = /^event-log-(\d{8})(?:-(\d{3}))?\.(jsonl|arch)$/;
 
 interface Segment {
   readonly file: string;
   readonly date: string;
   readonly seq: number;
+  /** Kept as an archive (archive-format.ts): its lines in blocks, compressed and sealed. */
+  readonly archived: boolean;
 }
 
-/** All segments in the directory, ordered by (date, seq). */
+/**
+ * All segments in the directory, ordered by (date, seq) — each either a live
+ * segment or the archive made of it. Where both are there (an archive made and
+ * its segment not yet removed), the segment is the one read: an archive stands
+ * for a segment only once the segment is gone.
+ */
 export function listSegments(dir: string): Segment[] {
   if (!fs.existsSync(dir)) return [];
-  return fs
+  const all = fs
     .readdirSync(dir)
     .map((name) => {
       const m = SEGMENT_RE.exec(name);
-      return m ? { file: path.join(dir, name), date: m[1]!, seq: m[2] ? Number(m[2]) : 1 } : null;
+      return m ? { file: path.join(dir, name), date: m[1]!, seq: m[2] ? Number(m[2]) : 1, archived: m[3] === "arch" } : null;
     })
-    .filter((s): s is Segment => s !== null)
+    .filter((s): s is Segment => s !== null);
+  const live = new Set(all.filter((s) => !s.archived).map((s) => `${s.date}-${s.seq}`));
+  return all
+    .filter((s) => !s.archived || !live.has(`${s.date}-${s.seq}`))
     .sort((a, b) => (a.date === b.date ? a.seq - b.seq : a.date < b.date ? -1 : 1));
+}
+
+/** The first place in the chain a segment holds; undefined for one that holds none. */
+function firstSeqOf(seg: Segment): number | undefined {
+  if (seg.archived) return readArchiveIndex(seg.file).from;
+  const fd = fs.openSync(seg.file, "r");
+  try {
+    return seqAt(fd, 0, fs.fstatSync(fd).size);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Every line of an archive, in order. */
+function archiveLines(file: string, cipher?: StoreCipher): ChainedEventLine[] {
+  const index = readArchiveIndex(file);
+  return index.blocks.flatMap((_, i) => [...readBlock(file, index, i, cipher)]);
 }
 
 function segmentName(date: string, seq: number): string {
@@ -553,10 +581,15 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   const cipher = opts.cipher;
   if (lastSeg) {
     // The chain resumes from the log's last line: read from the end, not the whole segment.
-    const lastText = lastLineOf(lastSeg.file);
     let last: ChainedEventLine | undefined;
     try {
-      last = lastText === undefined ? undefined : decodeLine(lastText, lastSeg.file, cipher);
+      if (lastSeg.archived) {
+        const index = readArchiveIndex(lastSeg.file);
+        last = readBlock(lastSeg.file, index, index.blocks.length - 1, cipher).at(-1);
+      } else {
+        const lastText = lastLineOf(lastSeg.file);
+        last = lastText === undefined ? undefined : decodeLine(lastText, lastSeg.file, cipher);
+      }
     } catch (err) {
       if (err instanceof StoreClosedError) throw err;
       throw new Error(`event sink: cannot resume chain in ${lastSeg.file} — unparsable tail; refusing to append past corruption`);
@@ -588,10 +621,10 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
     const todays = listSegments(dir).filter((s) => s.date === date);
     const tail = todays[todays.length - 1];
     let target: Segment;
-    if (tail && fs.statSync(tail.file).size + lineBytes <= cap) {
+    if (tail && !tail.archived && fs.statSync(tail.file).size + lineBytes <= cap) {
       target = tail;
     } else {
-      target = { file: path.join(dir, segmentName(date, (tail?.seq ?? 0) + 1)), date, seq: (tail?.seq ?? 0) + 1 };
+      target = { file: path.join(dir, segmentName(date, (tail?.seq ?? 0) + 1)), date, seq: (tail?.seq ?? 0) + 1, archived: false };
     }
     fd = fs.openSync(target.file, "a"); // append-only; never truncates
     currentFile = target.file;
@@ -661,6 +694,7 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
 }
 
 function readSegmentLines(file: string, cipher?: StoreCipher): ChainedEventLine[] {
+  if (file.endsWith(ARCHIVE_SUFFIX)) return archiveLines(file, cipher);
   return fs
     .readFileSync(file, "utf8")
     .split("\n")
@@ -892,20 +926,24 @@ export function* iterChainedLines(dir: string, cipher?: StoreCipher, from = 0): 
   let first = 0;
   if (from > 0) {
     for (let s = segments.length - 1; s >= 0; s--) {
-      const fd = fs.openSync(segments[s]!.file, "r");
-      try {
-        const at = seqAt(fd, 0, fs.fstatSync(fd).size);
-        if (at !== undefined && at <= from) {
-          first = s;
-          break;
-        }
-      } finally {
-        fs.closeSync(fd);
+      const at = firstSeqOf(segments[s]!);
+      if (at !== undefined && at <= from) {
+        first = s;
+        break;
       }
     }
   }
   for (let s = first; s < segments.length; s++) {
     const segment = segments[s]!;
+    if (segment.archived) {
+      // An archive: from the block that holds the place read from, block after block.
+      const index = readArchiveIndex(segment.file);
+      const startBlock = s === first && from > 0 ? Math.max(0, blockOf(index, from)) : 0;
+      for (let b = startBlock; b < index.blocks.length; b++) {
+        for (const line of readBlock(segment.file, index, b, cipher)) if (line.seq >= from) yield line;
+      }
+      continue;
+    }
     const fd = fs.openSync(segment.file, "r");
     try {
       const block = Buffer.alloc(BLOCK);
@@ -929,6 +967,42 @@ export function* iterChainedLines(dir: string, cipher?: StoreCipher, from = 0): 
   }
 }
 
+/**
+ * Up to `count` lines of a live segment, read forward from byte `pos`, and the
+ * byte the next line begins at: how an archive is made a block at a time.
+ */
+export function readLinesAt(file: string, pos: number, count: number, cipher?: StoreCipher): { lines: ChainedEventLine[]; next: number } {
+  const fd = fs.openSync(file, "r");
+  try {
+    const size = fs.fstatSync(fd).size;
+    const lines: ChainedEventLine[] = [];
+    const block = Buffer.alloc(1 << 16);
+    let rest = Buffer.alloc(0);
+    let at = pos;
+    let consumed = pos;
+    while (lines.length < count && at < size) {
+      const n = fs.readSync(fd, block, 0, Math.min(block.length, size - at), at);
+      if (n <= 0) break;
+      at += n;
+      let buf = rest.length > 0 ? Buffer.concat([rest, block.subarray(0, n)]) : Buffer.from(block.subarray(0, n));
+      for (let i = buf.indexOf(0x0a); i >= 0 && lines.length < count; i = buf.indexOf(0x0a)) {
+        if (i > 0) lines.push(decodeLine(buf.subarray(0, i).toString("utf8"), file, cipher));
+        consumed += i + 1;
+        buf = buf.subarray(i + 1);
+      }
+      rest = buf;
+    }
+    // A last line with no newline after it: the file's end.
+    if (lines.length < count && rest.length > 0 && at >= size) {
+      lines.push(decodeLine(rest.toString("utf8"), file, cipher));
+      consumed += rest.length;
+    }
+    return { lines, next: consumed };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** The records of the log in chain order, one at a time (`iterChainedLines`). */
 export function* iterLogRecords(dir: string, cipher?: StoreCipher): Generator<LogRecord> {
   for (const line of iterChainedLines(dir, cipher)) yield deserializeEventRecord(line.record);
@@ -943,6 +1017,13 @@ export function chainHashAt(dir: string, seq: number, cipher?: StoreCipher): str
   if (!Number.isInteger(seq) || seq < 0) return undefined;
   const segments = listSegments(dir);
   for (let s = segments.length - 1; s >= 0; s--) {
+    if (segments[s]!.archived) {
+      const index = readArchiveIndex(segments[s]!.file);
+      if (index.from > seq) continue;
+      const b = blockOf(index, seq);
+      if (b < 0) return undefined;
+      return readBlock(segments[s]!.file, index, b, cipher).find((l) => l.seq === seq)?.hash;
+    }
     const fd = fs.openSync(segments[s]!.file, "r");
     try {
       const size = fs.fstatSync(fd).size;
@@ -1046,6 +1127,22 @@ export function* iterLogRecordsBack(
   const segments = listSegments(dir);
   const BLOCK = 1 << 16;
   for (let s = segments.length - 1; s >= 0; s--) {
+    if (segments[s]!.archived) {
+      // An archive: open the block that holds the last place before `before`, and go back block by block.
+      const file = segments[s]!.file;
+      const index = readArchiveIndex(file);
+      if (index.from >= before) continue;
+      for (let b = blockOf(index, Math.min(before, index.to) - 1); b >= 0; b--) {
+        const lines = readBlock(file, index, b, cipher);
+        for (let i = lines.length - 1; i >= 0; i--) {
+          const line = lines[i]!;
+          if (line.seq >= before) continue;
+          yield { seq: line.seq, record: deserializeEventRecord(line.record) };
+          if (++taken >= scan) return;
+        }
+      }
+      continue;
+    }
     const fd = fs.openSync(segments[s]!.file, "r");
     try {
       const size = fs.fstatSync(fd).size;

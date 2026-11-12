@@ -259,6 +259,11 @@ function wellFormedStore(rec: LogRecord): string | null {
     return null;
   }
   // The backup's rule, and a recovery's notice, hold and withdrawal (v0.4.0 §9).
+  if (rec.kind === "archive") {
+    if (!Number.isInteger(rec.from) || !Number.isInteger(rec.to) || rec.to <= rec.from) return "an archive record names no stretch of the chain";
+    if (typeof rec.digest !== "string" || !/^[0-9a-f]{64}$/.test(rec.digest)) return "an archive record carries no digest";
+    return null;
+  }
   if (rec.kind === "together") {
     if (!Number.isInteger(rec.count) || rec.count < 1) return "a `together` record names no number of keys";
     return null;

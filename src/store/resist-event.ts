@@ -606,6 +606,22 @@ export interface HoldRecord {
   readonly t: number;
 }
 
+/**
+ * A closed segment archived (DECIDE@IMPL tag F, ARCHIVE): its lines, unchanged,
+ * now kept in blocks compressed and sealed, and the segment removed. Which
+ * places of the chain, from which segment into which archive, and the digest of
+ * the lines, so that the archive can be held to them.
+ */
+export interface ArchiveRecord {
+  readonly kind: "archive";
+  readonly segment: string;
+  readonly archive: string;
+  readonly from: number;
+  readonly to: number;
+  readonly digest: string;
+  readonly t: number;
+}
+
 /** An announced order withdrawn before it was carried out, by a holder whose signature held. */
 export interface WithdrawalRecord {
   readonly kind: "withdrawal";
@@ -719,7 +735,8 @@ export type LogRecord =
   | TogetherRecord
   | NoticeRecord
   | HoldRecord
-  | WithdrawalRecord;
+  | WithdrawalRecord
+  | ArchiveRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -784,6 +801,11 @@ export function recordHold(digest: string, until: number, cycle: number, t: numb
 /** Build a `withdrawal` line: the order was withdrawn before it was carried out. */
 export function recordWithdrawal(digest: string, by: readonly string[], t: number): WithdrawalRecord {
   return { kind: "withdrawal", digest, by: [...by], t };
+}
+
+/** Build an `archive` line: a closed segment kept from now on as an archive. */
+export function recordArchive(a: Omit<ArchiveRecord, "kind" | "t">, t: number): ArchiveRecord {
+  return { kind: "archive", segment: a.segment, archive: a.archive, from: a.from, to: a.to, digest: a.digest, t };
 }
 
 /** Build a `together` line: how many keys the agent requires to open its backup together. */
