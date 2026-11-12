@@ -386,3 +386,74 @@ test("a recovery stands by the log alone: its order, its grounds and its signatu
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// ── The whole log shipped again for a new set of holders, its first stretch already archived (2026-11-12) ──
+
+import { readChainedLines } from "../store/event-sink.js";
+
+test("a new set of holders gets the whole log again, read through the archives its first stretch now lies in; and the agent recovers from it into another host", () => {
+  const rootA = tmp("reship-a");
+  const rootB = tmp("reship-b");
+  try {
+    const physician = newKeys();
+    const tick = { cycle: 0 };
+    let named = false;
+    const rule: PredictRule = (entityId, window, observed, contribute, ask, write, test) => {
+      // Late in the run, once the first segments are archived, the agent names a delegate to recover.
+      if (tick.cycle === 70 && !named) {
+        named = true;
+        test!({ kind: "delegate", name: "the physician", publicKey: physician.publicKey, boxPublicKey: physician.boxPublicKey, may: ["recover"] });
+      }
+      return persistence(entityId, window, observed, contribute, ask, write);
+    };
+    const host = hostAt(rootA); // no guardian: the backup starts in trust
+    const d = createDaemon({
+      host,
+      source: scriptedSource(Array.from({ length: 90 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 3 }, t: i }], changes: [] }))),
+      layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8() },
+      glob: createGlobMod({ appraisalGain: 1 }, 0),
+      initialEmission: { action: "boot" },
+      commitEvery: 2,
+      segments: { maxSegmentBytes: 300_000 },
+    });
+    d.start();
+    let archivedBeforeNaming = 0;
+    for (let i = 0; i < 90; i++) {
+      tick.cycle = d.cyclesRun();
+      if (tick.cycle === 70) archivedBeforeNaming = fs.readdirSync(layoutFor(rootA).eventLog).filter((n) => n.endsWith(".arch")).length;
+      d.step();
+    }
+    const last = d.commit()!;
+    d.close();
+
+    // The first stretch of the log was archived before the delegate was named.
+    assert.ok(archivedBeforeNaming >= 2, `${archivedBeforeNaming} segments were archived before the naming`);
+    const records = logOf(rootA);
+    const namedAt = records.findIndex((r) => r.kind === "delegation");
+    const firstArchive = records.find((r) => r.kind === "archive") as { to: number } | undefined;
+    assert.ok(firstArchive !== undefined && firstArchive.to < namedAt, "the shipment began over archived records");
+
+    // The new epoch holds the whole log, from the first record, line for line as the store holds it.
+    const backupFiles = place(rootA).list();
+    assert.ok(backupFiles.some((n) => n.startsWith("e0001-log-000000000000-")), "the whole log, again, for the one named");
+    const opened = openBackup(place(rootA), [holder("the physician", physician)]);
+    const inStore = readChainedLines(layoutFor(rootA).eventLog, fixtureCipher(rootA));
+    assert.deepEqual(opened.log, inStore.slice(0, opened.log.length), "every line, the archived ones included, exactly");
+    assert.ok(opened.log.length > namedAt, "on past the naming");
+    assert.ok(opened.points.has(last), "and the latest restore point");
+
+    // Host A is lost. The physician alone recovers the agent into host B from that backup.
+    const order = orderFor(opened.agent, last, "host");
+    const signed: SignedOrder = { order, signatures: [signOrder(order, "the physician", physician.privateKey)] };
+    const b = daemonAt(hostAt(rootB), 3, { recovery: { order: signed, point: opened.points.get(last)!, log: opened.log } });
+    assert.equal(b.start().outcome, "qualify");
+    b.run();
+    b.close();
+    assert.deepEqual(logOf(rootB)[0], records[0], "the same agent: the same first record");
+    assert.equal(verifyJsonlSink(layoutFor(rootB).eventLog, fixtureCipher(rootB)).ok, true);
+    assert.ok(logOf(rootB).some((r) => r.kind === "recovery"));
+  } finally {
+    fs.rmSync(rootA, { recursive: true, force: true });
+    fs.rmSync(rootB, { recursive: true, force: true });
+  }
+});
