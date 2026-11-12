@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 19:18 — fix: việc nén không bao giờ làm dừng loop; host tắt được việc nén
+**Commit:** `b2e92a4`
+
+Plone duyệt (2026-11-12): sửa lỗi, và thêm công tắc tắt nén (mặc định vẫn nén).
+
+- **Lỗi:** khi không xoá được segment cũ sau khi nén (nơi lưu chỉ ghi một lần không xoá được (WORM), ổ đầy, quyền file sai), lỗi đó làm hỏng cycle đang chạy. Lần khởi động sau, daemon thấy file nén nằm cạnh segment và thử xoá lại, lại lỗi, và không khởi động được nữa.
+- **Sửa:** mọi lỗi của việc nén (không xoá được, ổ đầy, chuỗi của segment không khớp) chỉ làm dừng việc nén trong lượt chạy đó. Mọi thứ được để nguyên; segment nằm cạnh file nén là bản được đọc. Agent được báo lý do bằng tín hiệu `archive:stopped`. Lần khởi động sau thử lại, vì nguyên nhân có thể đã hết.
+- **Đã kiểm:** test giả lập nơi lưu từ chối xoá file; trên mã cũ test thất bại với lỗi `EPERM`, trên mã mới thì qua.
+- **Công tắc:** host khai `store: { archive: false }` thì log giữ nguyên như khi ghi, từng segment một. Mặc định là nén.
+
+525 test qua (thêm 2).
+
+---
+
 ### 18:51 — fix: trạng thái loop và bảng quyền được ghi trọn vẹn hoặc không ghi
 **Commit:** `92a2ef9`
 
