@@ -6,6 +6,13 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 18:51 — fix: trạng thái loop và bảng quyền được ghi trọn vẹn hoặc không ghi
+**Commit:** `92a2ef9`
+
+Lỗi do Gem đưa vào ở commit khởi động lại tiếp đúng dòng. `resume.sealed` (nơi loop đang đứng, ghi sau mỗi cycle) và `rights.sealed` bị ghi đè trực tiếp. Nếu host tắt giữa lúc ghi, file bị cụt; lần khởi động sau không mở được, và các layer âm thầm bắt đầu lại từ trạng thái trống. Giờ cả hai được ghi ra tên tạm, đồng bộ xuống đĩa, rồi đổi tên đè lên file cũ, nên dừng giữa chừng thì file cũ còn nguyên. 523 test qua (thêm 1).
+
+---
+
 ### 18:22 — feat: nén các segment đã đóng của log
 **Commit:** `95e2fb8`
 
