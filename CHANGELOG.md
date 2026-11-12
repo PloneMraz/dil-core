@@ -6,6 +6,38 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 06:57 — docs: CONTEXT.md theo kịp v0.4.0
+**Commit:** `5fa9071`
+
+Plone yêu cầu (2026-11-13): cập nhật CONTEXT. Ở §7, CONTEXT.md ghi rằng mã chưa dựng store đóng. Điều đó không còn đúng nữa.
+
+- **§2:** thêm một rào chắn mới: store không phải công cụ kiểm soát. Store đóng theo mặc định và chỉ mở bằng consent, delegation hoặc guardianship.
+- **§3:** bản ghi `entry` và `revision`. `[data]` được đọc lại từ log (`rebuildData`), nên restore point không cần giữ bản sao của nó.
+- **§5:** những gì host khai, kể cả khi nhờ agent gửi `request`:
+  - chìa của store;
+  - mọi kênh ra;
+  - kênh nào tự trả về;
+  - Người Giám Hộ;
+  - nơi giữ sao lưu;
+  - nơi lưu archive.
+- **§5a:** mọi trao đổi với model được ghi nguyên văn. Mind có thể ngừng, và không quy tắc nào thay nó.
+- **§7:** bỏ đoạn đã cũ. Bộ kiểm tra đọc qua một lần mở, hoặc qua bản sao chìa của Người Giám Hộ. Mỗi log được xét theo luật mà bản ghi đầu tiên của nó khai.
+- **§7a, mới:** luật của store, viết dưới dạng những lỗi tự nhiên cần tránh:
+  - mã hoá;
+  - lần mở (right, read key, term);
+  - quyền đọc tách khỏi quyền sửa;
+  - bản sao chìa của Người Giám Hộ;
+  - `dil-keeper` chạy ngoài host;
+  - restore point;
+  - sao lưu;
+  - phục hồi kèm báo trước và hoãn;
+  - ba phần và khoảng mù;
+  - archive.
+- **§8:** các mục DECIDE@IMPL mà v0.4.0 thêm.
+- **§9:** giai đoạn 7, store đóng và những người giữ chìa.
+
+---
+
 ### 06:38 — docs: protocol v0.4.0 và đặc tả v10 ghi những gì mã đã làm; phiên bản 0.3.0
 **Commit:** `dbe99eb`
 
