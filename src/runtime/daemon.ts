@@ -361,7 +361,32 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     if (done === null || !requisitioned || !events) return;
     events.append(recordArchive(done, clockNow()));
     syncStore();
-    requisitioned.archiver.retire(done);
+    retire(done);
+  };
+  /**
+   * Archiving never stops the loop. Whatever fails — a segment the place will
+   * not let go of (storage written once and never removed from), a disk full, a
+   * segment whose chain does not hold — archiving stops for this run, what is
+   * there is left as it is (where a segment stands beside its archive, the
+   * segment is what is read), and the agent is told why. The next start tries
+   * again: the cause may have gone.
+   */
+  let archiving = deps.host.store.archive !== false;
+  const stopArchiving = (why: unknown): void => {
+    if (!archiving) return;
+    archiving = false;
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: { entity: "archive:stopped", value: { why: why instanceof Error ? why.message : String(why) } },
+      t: clockNow(),
+    });
+  };
+  const retire = (done: ArchiveDone): void => {
+    try {
+      requisitioned!.archiver.retire(done);
+    } catch (err) {
+      stopArchiving(err);
+    }
   };
   /** Ship the backup: what the log has gained, and the restore point just made. */
   const shipBackup = (point?: Parameters<typeof ship>[1]): void => {
@@ -570,7 +595,13 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     scarsSinceCommit += result.scars;
     // Between cycles, a few blocks of a closed segment are archived (ARCHIVE):
     // spread, so the loop is never held up by it.
-    if (requisitioned) archive(requisitioned.archiver.step(ARCHIVE_BLOCKS_PER_CYCLE));
+    if (requisitioned && archiving) {
+      try {
+        archive(requisitioned.archiver.step(ARCHIVE_BLOCKS_PER_CYCLE));
+      } catch (err) {
+        stopArchiving(err);
+      }
+    }
     // Where the loop now is, for a host that goes down to take up again.
     if (requisitioned) {
       requisitioned.writeResume(JSON.stringify({ state: takeSnapshot(deps.layers, deps.glob, cycle.snapshot()), totalScars, scarsSinceCommit }));
@@ -678,15 +709,19 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
       }
       // What a stop left of an archive half made, or made and not recorded: completed.
-      if (store !== null) {
-        const recorded = new Set<string>();
-        const left = store.archiver.recover();
-        if (left.length > 0) {
-          for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) if (r.kind === "archive") recorded.add(r.archive);
-          for (const done of left) {
-            if (recorded.has(done.archive)) store.archiver.retire(done);
-            else archive(done);
+      if (store !== null && archiving) {
+        try {
+          const recorded = new Set<string>();
+          const left = store.archiver.recover();
+          if (left.length > 0) {
+            for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) if (r.kind === "archive") recorded.add(r.archive);
+            for (const done of left) {
+              if (recorded.has(done.archive)) retire(done);
+              else archive(done);
+            }
           }
+        } catch (err) {
+          stopArchiving(err);
         }
       }
       // The agent, by the hash of its first record; and its backup, shipped from here on.

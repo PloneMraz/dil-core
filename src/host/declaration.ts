@@ -179,6 +179,13 @@ export interface HostDeclaration {
      * whether or not anyone holds a key to it".
      */
     readonly backup?: { add(name: string, bytes: Uint8Array): void; has(name: string): boolean };
+    /**
+     * Whether closed segments of the log are archived (ARCHIVE, decisions.ts):
+     * kept compressed and sealed, the segment then removed. True by default.
+     * False for a log kept on storage that is written once and never removed
+     * from (WORM): the log then stays as it was written, segment by segment.
+     */
+    readonly archive?: boolean;
   };
 
   /**
