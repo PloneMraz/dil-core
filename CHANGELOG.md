@@ -6,6 +6,36 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 22:02 — feat: bản sao chìa của Người Giám Hộ, và công cụ dil-keeper
+**Commit:** `9c81bbf`
+
+Plone duyệt (2026-11-12) cả hai điểm. dil-core không phải agent; người giữ chìa đứng ở phía bên kia và làm việc từ máy của chính họ.
+
+**Bản sao chìa của Người Giám Hộ** ([substrate.ts](src/store/substrate.ts)):
+
+- Protocol §9 cho phép một bản sao chìa của store nằm ngoài host, chỉ Người Giám Hộ giữ. Khi requisition, chìa dữ liệu của store được bọc thêm một lần bằng khoá công khai của Người Giám Hộ (`guardian.boxPublicKey`) và đặt cạnh lớp bọc của host trong `DIL-KEY.json`; file này giờ được ghi trọn vẹn hoặc không ghi.
+- Đổi Người Giám Hộ thì bản sao được làm lại cho người mới; không còn Người Giám Hộ thì bản sao bị xoá.
+- Người Giám Hộ mở store bằng khoá riêng của họ (`guardianStoreCipher`, `dil --guardian-keys`), không bao giờ cầm chìa của host.
+- Phần bọc khoá cho một người giữ được tách ra [box.ts](src/store/box.ts), dùng chung với bản sao lưu; định dạng bản sao lưu không đổi.
+
+**`dil-keeper`** ([keeper-run.ts](src/keeper-run.ts)), một công cụ dòng lệnh thứ hai, tách khỏi daemon, chạy trên máy người giữ chìa:
+
+| Lệnh | Việc |
+|---|---|
+| `keys` | Tạo khoá (file chỉ chủ đọc được); chỉ in ra nửa công khai |
+| `ask` | Ký yêu cầu mở store |
+| `read` | Đọc file của store bằng bản sao chìa của Người Giám Hộ |
+| `open-backup` | Mở bản sao lưu ra một thư mục, liệt kê các điểm khôi phục |
+| `order` | Viết lệnh khôi phục có chữ ký |
+| `sign` | Thêm chữ ký khi cần nhiều người cùng ký |
+| `withdraw` | Ký việc rút lệnh |
+
+`loadRecovery` đọc lệnh và bản sao lưu đã mở thành tham số `recovery` cho daemon.
+
+**Đã thử trọn quy trình từ phía Người Giám Hộ:** đọc store khi host tắt, khôi phục, xin mở store, rút lệnh, và hai người cùng ký một lệnh khi cần hai chìa. 534 test qua (thêm 6).
+
+---
+
 ### 20:22 — feat: nơi riêng cho file nén, ghi một lần; agent được xin cấp
 **Commit:** `6f1e478`
 
