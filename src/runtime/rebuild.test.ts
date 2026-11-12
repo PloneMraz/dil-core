@@ -237,3 +237,19 @@ test("a daemon archives its closed segments as it runs, records each, and reads 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("where the loop was is written whole or not at all: a write cut short leaves the last whole one", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-resume-"));
+  try {
+    runOnDisk(root, 6);
+    const file = path.join(layoutFor(root).memory, "resume.sealed");
+    const whole = fs.readFileSync(file);
+    // A stop in the middle of the next write: its temporary file, cut short, is all it left.
+    fs.writeFileSync(`${file}.tmp`, whole.subarray(0, 40));
+    runOnDisk(root, 6, 6);
+    const seals = onDisk(root).records.filter((r) => r.kind === "activity" && r.activityKind === "cycle-seal").map((r) => (r as { activity: { cycle: number } }).activity.cycle);
+    assert.deepEqual(seals, Array.from({ length: 12 }, (_, i) => i), "it took up its line where it was");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -40,6 +40,24 @@ export class RequisitionError extends Error {
   }
 }
 
+/**
+ * Write a file whole or not at all: to a temporary name, synced, then renamed
+ * over the old. A stop half way leaves the old file as it was, never a file cut
+ * short — which, for where the loop was, would make the next start begin its
+ * layers afresh without a word.
+ */
+function writeWhole(file: string, text: string): void {
+  const tmp = `${file}.tmp`;
+  const fd = fs.openSync(tmp, "w");
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+}
+
 /** What the daemon keeps beside the store of what the log says, as of the log's first `upTo` records. */
 export interface Kept {
   readonly upTo: number;
@@ -169,7 +187,7 @@ export function requisition(
       }
     },
     writeResume(text) {
-      fs.writeFileSync(resumeFile, cipher.sealObject("resume", text));
+      writeWhole(resumeFile, cipher.sealObject("resume", text));
     },
     readRights() {
       try {
@@ -179,7 +197,7 @@ export function requisition(
       }
     },
     writeRights(rights) {
-      fs.writeFileSync(rightsFile, cipher.sealObject("rights", JSON.stringify(rights)));
+      writeWhole(rightsFile, cipher.sealObject("rights", JSON.stringify(rights)));
     },
     close() {
       data.close();
