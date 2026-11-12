@@ -54,7 +54,11 @@ import { recordTogether } from "../store/resist-event.js";
 import { agentIdentity, type Holder } from "./backup.js";
 import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
 import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
-import { MAX_RECOVER_DELEGATES } from "./decisions.js";
+import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES } from "./decisions.js";
+import { isSignedBy } from "./backup.js";
+import { withdrawalText } from "./recovery.js";
+import { recordHold, recordNotice, recordWithdrawal } from "../store/resist-event.js";
+import { sealable, type SealableDataStore } from "../store/sealable-data.js";
 import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, reinstate, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
@@ -185,6 +189,20 @@ export interface Daemon {
   /** Which parts run. */
   parts(): Readonly<Record<Part, boolean>>;
   /**
+   * Announce a recovery to the running loop (v0.4.0 §9, "Notice and hold"):
+   * "While the loop runs, a recovery MUST be announced before it is carried
+   * out." The order is weighed by the rights the log shows now, recorded with
+   * who stood behind it, and enters the loop as a signal; the cycle it enters
+   * makes a restore point of the state as it stands. The agent may answer, and
+   * may hold it — once, for a declared term, the store sealed meanwhile. It is
+   * carried out by a start with the order (`recovery`), when no hold stands.
+   */
+  announceRecovery(order: SignedOrder): void;
+  /** Withdraw an announced order before it is carried out, under the signature of a holder who stood behind it. */
+  withdrawRecovery(signatures: readonly { readonly holder: string; readonly signature: string }[]): void;
+  /** The order announced and not yet carried out or withdrawn: its digest, and until when the agent holds it, if it does. */
+  recoveryPending(): { readonly digest: string; readonly heldUntil?: number } | null;
+  /**
    * Ask for the store to be opened, by delegation or as the guardian (v0.4.0
    * §9). The ask is signed by who makes it; it is taken when a delegation the
    * agent recorded, or the host's declaration of its guardian, names that
@@ -264,6 +282,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let agentId: string | undefined;
   const backupState: BackupState = newBackupState();
   let shipping: ShipDeps | null = null;
+  /** The recovery announced and not yet carried out or withdrawn (v0.4.0 §9, "Notice and hold"). */
+  let pending: { digest: string; signers: string[]; urgent: boolean; heldUntil?: number } | null = null;
+  /** The next cycle makes a restore point of the state as it stands: a recovery was announced. */
+  let commitNext = false;
+  /** `[data]`, which a hold seals. */
+  let seal: SealableDataStore | null = null;
   /** The stretches of the log a recovery abandoned: [the place returned to, the place of the recovery's record). */
   const abandoned: [number, number][] = [];
   /** The state behind the last restore point, as text: a fork marker at a recovery reuses it. */
@@ -295,7 +319,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** Keep beside the store, sealed, what the log says of rights and where the backup stands, as of its present length. */
   const keepRights = (): void => {
     if (requisitioned && events) {
-      requisitioned.writeRights({ upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned });
+      requisitioned.writeRights({ upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending });
     }
   };
   /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
@@ -314,6 +338,13 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       together = r.count;
     } else if (r.kind === "recovery") {
       abandoned.push([r.place, seq]);
+      pending = null; // carried out
+    } else if (r.kind === "notice") {
+      pending = { digest: r.digest, signers: [...r.signers], urgent: r.order.order.urgent === true };
+    } else if (r.kind === "hold") {
+      if (pending !== null && pending.digest === r.digest) pending.heldUntil = r.until;
+    } else if (r.kind === "withdrawal") {
+      if (pending !== null && pending.digest === r.digest) pending = null;
     }
   };
   /** Ship the backup: what the log has gained, and the restore point just made. */
@@ -365,6 +396,27 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     if (!cycle || !events) return;
     for (const a of own) {
       const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
+      if (a.kind === "hold") {
+        // "It cannot refuse the recovery; it MAY hold it, once for each order
+        // and for no longer than a declared term." An urgent order is not held.
+        if (pending === null || pending.heldUntil !== undefined || pending.urgent) {
+          refuse("hold", pending?.digest.slice(0, 12) ?? "none", pending === null ? "no recovery is announced" : pending.urgent ? "the order is marked urgent" : "the order was held once already");
+          continue;
+        }
+        const until = clockNow() + HOLD_TERM_MS;
+        const record = recordHold(pending.digest, until, cycle.cycleCount() - 1, clockNow());
+        events.append(record);
+        readInto(events.size() - 1, record);
+        // "From the moment of the hold the store is sealed."
+        seal?.seal();
+        keepRights();
+        continue;
+      }
+      if (seal?.isSealed()) {
+        // "No right over the store and no key to the backup is given, withdrawn or changed."
+        refuse(a.kind, "", "the store is sealed while a recovery is held");
+        continue;
+      }
       if (a.kind === "open-store") {
         // Consent: the agent opens its store to the reader it names, for a term.
         const reader = str(a.reader);
@@ -489,6 +541,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     const input = { ...(sensed ?? { changes: [] }), signals: [...(sensed?.signals ?? []), ...ownSignals.splice(0)] };
     const result = cycle.run(input);
     carryOut(result.own);
+    // A recovery was announced: "the cycle it enters records it and makes a restore point of the state as it stands".
+    if (commitNext) {
+      commitNext = false;
+      if (commits || shipping !== null) writeMarker();
+    }
     // What the mind did not command, or the effector could not carry, is not delivered.
     if (result.response !== null && !result.withheld) deps.source.deliver(result.response);
     diversity.observe(result.collisionSources);
@@ -596,6 +653,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (typeof kept!.together === "number") together = kept!.together;
           if (kept!.backup !== undefined) Object.assign(backupState, kept!.backup as BackupState);
           for (const range of (kept!.abandoned ?? []) as [number, number][]) abandoned.push(range);
+          if (kept!.pending !== undefined && kept!.pending !== null) pending = kept!.pending as typeof pending;
         }
         // And how many keys must open the backup together, and what a recovery abandoned.
         for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
@@ -723,6 +781,17 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         events.append(recordEntry(id, datum, clock()));
       }
 
+      // `[data]`, under a seal that a hold lays on it. Where a hold was standing
+      // when the host went down, it stands still: `[data]` beneath is as the hold
+      // found it, and what the log recorded since is held over it again.
+      seal = sealable(data);
+      data = seal;
+      if (pending?.heldUntil !== undefined) {
+        seal.seal();
+        for (const [id, datum] of rebuildData(events.forward())) {
+          if (JSON.stringify(seal.get(id)) !== JSON.stringify(datum)) seal.over(id, datum);
+        }
+      }
       const regionChannel = deps.host.outward.find((c) => c.kind === "region")?.id;
       cycle = createCycle({
         layers: deps.layers,
@@ -772,7 +841,46 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       syncStore();
     },
     parts: () => ({ ...partRuns }),
+    announceRecovery(signed: SignedOrder): void {
+      if (!cycle || !events || shipping === null) throw new Error("a recovery is announced to a daemon that has started on a store");
+      if (pending !== null) throw new Error("a recovery is announced already; it is carried out or withdrawn before another is");
+      const o = signed.order;
+      if (o.agent !== agentId) throw new Error("the order is of another agent");
+      const signers = signersOf(signed, recoveryRights());
+      if (signers.length < together) {
+        throw new Error(`the order is given under ${signers.length} signature(s) the log shows a right for; ${together} must open together`);
+      }
+      const digest = orderDigest(o);
+      const record = recordNotice(digest, signed, signers, clockNow());
+      events.append(record);
+      readInto(events.size() - 1, record);
+      // "The order enters the loop as a signal, naming the restore point, the reason, and the records of the log it rests on."
+      ownSignals.push({
+        source_id: OWN_CHANNEL,
+        raw_payload: { entity: `recovery:${digest.slice(0, 12)}`, value: { order: digest, restorePoint: o.restorePoint, reason: o.reason, rests: o.rests, by: signers } },
+        t: clockNow(),
+      });
+      commitNext = true;
+      keepRights();
+      syncStore();
+    },
+    withdrawRecovery(signatures): void {
+      if (!events || pending === null) throw new Error("no recovery is announced");
+      const rights = recoveryRights();
+      const text = withdrawalText(pending.digest);
+      const by = signatures.filter((s) => pending!.signers.includes(s.holder) && rights.has(s.holder) && isSignedBy(text, s.signature, rights.get(s.holder)!)).map((s) => s.holder);
+      if (by.length === 0) throw new Error("an order is withdrawn under the signature of a holder who stood behind it");
+      const record = recordWithdrawal(pending.digest, by, clockNow());
+      events.append(record);
+      readInto(events.size() - 1, record);
+      // "If it is withdrawn, [data] is brought up to what the log recorded during the hold."
+      seal?.lift();
+      keepRights();
+      syncStore();
+    },
+    recoveryPending: () => (pending === null ? null : { digest: pending.digest, ...(pending.heldUntil !== undefined ? { heldUntil: pending.heldUntil } : {}) }),
     askOpening(ask: SignedAsk): string {
+      if (seal?.isSealed()) throw new StoreClosedError("the store is sealed while a recovery is held: no right over it is given");
       const now = clockNow();
       if (Math.abs(now - ask.t) > ASK_FRESH_MS) throw new StoreClosedError("the ask is not of now: it is taken only near the time it was signed for");
       if (ask.way === "guardianship") {
@@ -816,6 +924,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     },
     alter(alterKey: string, datumId: string, content: { readonly payload: unknown; readonly open?: OpenTags }): void {
       if (!cycle || !events || !data) throw new StoreClosedError("the daemon has not started");
+      if (seal?.isSealed()) throw new StoreClosedError("the store is sealed while a recovery is held: nothing in [data] is altered");
       const right = rightOf("alter", alterKey);
       const held = data.get(datumId);
       // What is altered is a datum the store holds: nothing enters by this door.

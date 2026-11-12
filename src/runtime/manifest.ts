@@ -34,7 +34,7 @@ import {
   APPRAISAL_ANCHOR_ID,
 } from "../loop/decisions.js";
 import {
-  MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES, OPENING_MAX_TERM_MS, ASK_FRESH_MS,
+  MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES, OPENING_MAX_TERM_MS, ASK_FRESH_MS, HOLD_TERM_MS,
 } from "./decisions.js";
 import { CONFORMANCE_DIVERSITY_WINDOW, CONFORMANCE_MIN_DISTINCT_SOURCES } from "../conformance/decisions.js";
 
@@ -61,5 +61,6 @@ export function collectManifest(
     conformanceDiversity: { window: CONFORMANCE_DIVERSITY_WINDOW, minSources: CONFORMANCE_MIN_DISTINCT_SOURCES },
     commit: { COMMIT_EVERY },
     opening: { OPENING_MAX_TERM_MS, ASK_FRESH_MS },
+    recovery: { HOLD_TERM_MS },
   }, t, outward, channels, guardian, identity);
 }

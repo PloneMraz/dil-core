@@ -771,6 +771,21 @@ export function recordRevision(
   };
 }
 
+/** Build a `notice` line: a recovery announced to the running loop, with who stood behind it when it entered. */
+export function recordNotice(digest: string, order: SignedOrderRecorded, signers: readonly string[], t: number): NoticeRecord {
+  return { kind: "notice", digest, order, signers: [...signers], t };
+}
+
+/** Build a `hold` line: the agent holds the order until then. */
+export function recordHold(digest: string, until: number, cycle: number, t: number): HoldRecord {
+  return { kind: "hold", digest, until, cycle, t };
+}
+
+/** Build a `withdrawal` line: the order was withdrawn before it was carried out. */
+export function recordWithdrawal(digest: string, by: readonly string[], t: number): WithdrawalRecord {
+  return { kind: "withdrawal", digest, by: [...by], t };
+}
+
 /** Build a `together` line: how many keys the agent requires to open its backup together. */
 export function recordTogether(count: number, cycle: number, t: number): TogetherRecord {
   return { kind: "together", count, cycle, t };

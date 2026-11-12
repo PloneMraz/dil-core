@@ -48,6 +48,7 @@ import { invalidOpenTagReason, type OpenTags as OpenTagsLike } from "../store/ta
 import type { GateResult } from "../precondition/gate.js";
 import { isOutsideHost } from "../host/declaration.js";
 import { orderDigest, signersOf } from "../runtime/recovery.js";
+import { ownActionOf } from "../loop/decisions.js";
 import { REFLECTION_MECHANISM } from "../runtime/decisions.js";
 import {
   CONFORMANCE_DIVERSITY_WINDOW,
@@ -523,7 +524,7 @@ export function checkConformance(
       expectations.find((x) => mindStoppedAt.has(x.cycleMark)) ?? emissions.find((e) => mindStoppedAt.has(e.cycleMark));
     const toTheStore = (action: unknown): boolean =>
       action !== null && typeof action === "object" && (action as { kind?: unknown }).kind === "query";
-    const wentOut = emissions.find((e) => effectorStoppedAt.has(e.cycleMark) && !toTheStore(e.action) && e.withheld !== true);
+    const wentOut = emissions.find((e) => effectorStoppedAt.has(e.cycleMark) && !toTheStore(e.action) && ownActionOf(e.action) === undefined && e.withheld !== true);
     const unowed = new Set<number>(mindStoppedAt);
     for (const c of [...mindStoppedAt, ...effectorStoppedAt]) unowed.add(c + 1);
     // Where no return was owed, an absence is still one on a channel the host
@@ -874,8 +875,11 @@ export function checkConformance(
           continue;
         }
         if (r.activityKind !== "emission") continue;
+        // What goes to the agent's own store, or to its own keeper (to open the
+        // store, to name a delegate, to hold a recovery), leaves nothing.
         const toStore = r.action !== null && typeof r.action === "object" && (r.action as { kind?: unknown }).kind === "query";
-        if (!toStore && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
+        const inward = toStore || ownActionOf(r.action) !== undefined;
+        if (!inward && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
       }
     }
     const outwardClaims: ClaimCheck[] =
@@ -913,6 +917,7 @@ export function checkConformance(
       let guardianName: string | undefined;
       let need = 1;
       const announced = new Set<string>();
+      const heldUntil = new Map<string, number>();
       for (const r of records) {
         if (r.kind === "manifest" || r.kind === "gap") {
           if (guardianName !== undefined) rights.delete(guardianName);
@@ -923,12 +928,18 @@ export function checkConformance(
           else rights.set(r.name, r.publicKey);
         } else if (r.kind === "together") need = r.count;
         else if (r.kind === "notice") announced.add(r.digest);
+        else if (r.kind === "hold") {
+          // "It MAY hold it, once for each order."
+          if (heldUntil.has(r.digest) && badRecovery === undefined) badRecovery = "its order was held more than once";
+          heldUntil.set(r.digest, r.until);
+        }
         else if (r.kind === "recovery" && r.order !== undefined && badRecovery === undefined) {
           const o = r.order.order;
           const digest = orderDigest(o);
           if (typeof o.reason !== "string" || o.reason.length === 0 || !Array.isArray(o.rests)) badRecovery = "its order states no grounds";
           else if (o.restorePoint !== r.restorePoint) badRecovery = "its order names another restore point";
           else if (!announced.has(digest) && o.urgent !== true) badRecovery = "it was neither announced nor marked urgent";
+          else if (heldUntil.has(digest) && r.t < heldUntil.get(digest)!) badRecovery = "it was carried out while the agent held it";
           // An announced order was judged by the rights the log showed when it entered; an urgent one, by those it shows here.
           else if (!announced.has(digest) && signersOf(r.order, rights).length < need) {
             badRecovery = `its order holds under ${signersOf(r.order, rights).length} signature(s) the log shows a right for, and ${need} must open together`;

@@ -157,3 +157,14 @@ export function openBackup(
   }
   throw new BackupError("no set of parts in the place opens to these holders and reaches back to the first record");
 }
+
+/** What a holder signs to withdraw an order it announced: the order's digest, said to be withdrawn. */
+export function withdrawalText(digest: string): string {
+  return `withdraw:${digest}`;
+}
+
+/** A holder's signature withdrawing an announced order. */
+export function signWithdrawal(digest: string, holder: string, privateKey: string): { holder: string; signature: string } {
+  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), type: "pkcs8", format: "der" });
+  return { holder, signature: sign(null, Buffer.from(withdrawalText(digest), "utf8"), key).toString("base64") };
+}

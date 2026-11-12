@@ -78,3 +78,11 @@ export const BACKUP_PART_RECORDS = 4096;
 
 /** v0.4.0 §9: "At most three keys open it at any time: one the guardian's, and up to two held by delegates the agent named." */
 export const MAX_RECOVER_DELEGATES = 2;
+
+/** DECIDE@IMPL — the longest an agent may hold a recovery (protocol v0.4.0 §9: "once for each order and for no longer than a declared term"). */
+export const HOLD_TERM_MS = 60 * 60 * 1000;
+/**
+ * Rationale (tunable, NOT derived): long enough for the agent to answer and for
+ * those it named to be reached; short enough that a hold is a delay and never a
+ * refusal. An order that cannot wait is marked urgent, and is not held.
+ */
