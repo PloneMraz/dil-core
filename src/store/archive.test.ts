@@ -169,3 +169,15 @@ test("a stop half way leaves nothing to read wrong: a start removes what was hal
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("what a commit ships is served from the lines just written, and is the log as it lies on disk", () => {
+  const { dir, log, cipher } = written(3000);
+  try {
+    for (const from of [2999, 2500, 0]) {
+      assert.deepEqual([...log.linesFrom(from)], [...iterChainedLines(dir, cipher, from)], `from ${from}`);
+    }
+    log.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

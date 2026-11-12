@@ -21,7 +21,7 @@ import type { EventRecord, LogRecord } from "./resist-event.js";
 import type { EventSink, JsonlSinkOptions } from "./event-sink.js";
 import { chainHashAt, createJsonlFileSink, iterChainedLines, iterLogRecords, iterLogRecordsBack, readLogRecords, readLogRecordsBack } from "./event-sink.js";
 import type { ChainedEventLine } from "./hash-chain.js";
-import { INDEX_KEYS } from "./decisions.js";
+import { INDEX_KEYS, RECENT_LINES } from "./decisions.js";
 
 /** Recursively freeze an object so no nested field can be altered. */
 export function deepFreeze<T>(value: T): T {
@@ -182,12 +182,29 @@ export function createDurableEventLog(
 ): DurableEventLog {
   const sink = createJsonlFileSink(dir, opts);
   const cipher = opts?.cipher;
+  /**
+   * The lines last written, as they were written (RECENT_LINES at most): a
+   * bounded cache, never the store of record. `recentFrom` is the place of the
+   * first of them; a read from before it goes to disk.
+   */
+  const recent: ChainedEventLine[] = [];
+  let recentFrom = sink.count();
+  const keep = (line: ChainedEventLine): void => {
+    recent.push(line);
+    // Let go of the oldest in one cut, once they are twice what is kept: one
+    // line at a time would move the whole array at every append.
+    if (recent.length >= 2 * RECENT_LINES) {
+      const drop = recent.length - RECENT_LINES;
+      recent.splice(0, drop);
+      recentFrom += drop;
+    }
+  };
   // Resume the counter from whatever the substrate already holds.
   let count = sink.count();
 
   return {
     append(record: LogRecord): void {
-      sink.write(deepFreeze(record));
+      keep(sink.write(deepFreeze(record)));
       count += 1;
     },
     all(): readonly LogRecord[] {
@@ -209,9 +226,16 @@ export function createDurableEventLog(
     },
     forward: () => ({ [Symbol.iterator]: () => iterLogRecords(dir, cipher) }),
     hashAt: (seq: number) => chainHashAt(dir, seq, cipher),
-    linesFrom: (from: number) => ({ [Symbol.iterator]: () => iterChainedLines(dir, cipher, from) }),
+    // The lines written last are served as they were written: what is shipped at
+    // a commit is what the log gained since the commit before, and reading it
+    // back from disk only to open what was sealed a moment ago is work for nothing.
+    linesFrom: (from: number) => ({
+      [Symbol.iterator]: () =>
+        from >= recentFrom && from <= count ? recent.slice(from - recentFrom)[Symbol.iterator]() : iterChainedLines(dir, cipher, from),
+    }),
     importLine(line: ChainedEventLine): void {
       sink.importLine(line);
+      keep(line);
       count += 1;
     },
     head: () => sink.head(),

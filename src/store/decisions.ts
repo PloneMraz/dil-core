@@ -205,6 +205,28 @@ export const ARCHIVE_BLOCKS_PER_CYCLE = 2;
  * checking its chain and sealing it, not only compressing it.
  */
 
+/**
+ * DECIDE@IMPL — how many of the lines last written the durable log keeps at hand,
+ * as they were written: what a commit ships to the backup is read from them, not
+ * from disk (event-log.ts). A bound on memory: between this and twice this many
+ * lines, about one to two hundred cycles of the reference loop's. A shipment that
+ * reaches further back reads from disk.
+ */
+export const RECENT_LINES = 8192;
+
+/**
+ * DECIDE@IMPL — whether a line of the log is deflated before it is sealed
+ * (cipher.ts). It is not: a closed segment is archived, its lines compressed
+ * together (ARCHIVE), and the archive's size does not depend on how the
+ * segment's lines lay. What deflating each line bought was the live segment's
+ * size alone. Measured over 4,000 cycles of scripts/measure-store.mjs
+ * (2026-11-12): the lines of a live segment take 44% more room unsqueezed
+ * (58.9 MB against 41.0 for the same lines), and the run is some 19% quicker.
+ * A line deflated before still reads: the flag it is sealed with says so.
+ * What `[data]` holds is still deflated: it is never archived.
+ */
+export const LINES_DEFLATED = false;
+
 /** DECIDE@IMPL tag F — index keys. */
 export const INDEX_KEYS = ["source_id", "provenance"] as const;
 /**

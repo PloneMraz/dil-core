@@ -423,6 +423,8 @@ export interface EventSink {
 
 /** A JSONL directory sink also exposes close and the current chain head. */
 export interface FileEventSink extends EventSink {
+  /** Write a record; returns the chained line it became, as it was written. */
+  write(record: LogRecord): ChainedEventLine;
   close(): void;
   /**
    * SYNC_CADENCE "cycle": from now on each record is written to its file as it
@@ -666,8 +668,10 @@ export function createJsonlFileSink(dir: string, opts: JsonlSinkOptions = {}): F
   }
 
   return {
-    write(record: LogRecord): void {
-      put(chainNext(prev, seq, serializeEventRecord(record)));
+    write(record: LogRecord): ChainedEventLine {
+      const chained = chainNext(prev, seq, serializeEventRecord(record));
+      put(chained);
+      return chained;
     },
     importLine(line: ChainedEventLine): void {
       // A line of another host's copy of this log, taken as it is: it must be

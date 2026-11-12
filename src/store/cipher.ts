@@ -31,6 +31,7 @@
 
 import { createCipheriv, createDecipheriv, createSecretKey, hkdfSync, randomBytes, type KeyObject } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { LINES_DEFLATED } from "./decisions.js";
 
 /** The store was found encrypted and no key was given, or the key given is not its key. */
 export class StoreClosedError extends Error {
@@ -72,9 +73,11 @@ export interface StoreCipher {
   openBlock(archive: string, index: number, sealed: Buffer): Buffer;
 }
 
-function seal(key: KeyObject, aad: string, text: string): Buffer {
+function seal(key: KeyObject, aad: string, text: string, squeeze = true): Buffer {
   const plain = Buffer.from(text, "utf8");
-  const deflated = deflateRawSync(plain);
+  // A line of the log is not deflated (LINES_DEFLATED): its segment is archived,
+  // compressed whole, once it closes. What `[data]` holds is, as it is never archived.
+  const deflated = squeeze ? deflateRawSync(plain) : plain;
   const smaller = deflated.length < plain.length;
   const nonce = randomBytes(NONCE_BYTES);
   const flags = Buffer.from([smaller ? DEFLATED : 0]);
@@ -122,7 +125,7 @@ export function createStoreCipher(dataKey: Uint8Array): StoreCipher {
   };
   const segmentKey = (segment: string): KeyObject => derive(`dil/event-log/${segment}`);
   return {
-    sealLine: (segment, seq, text) => seal(segmentKey(segment), String(seq), text).toString("base64"),
+    sealLine: (segment, seq, text) => seal(segmentKey(segment), String(seq), text, LINES_DEFLATED).toString("base64"),
     openLine: (segment, seq, sealed) =>
       open(segmentKey(segment), String(seq), Buffer.from(sealed, "base64"), `record #${seq} of ${segment}`),
     sealValue: (id, text) => SEALED_MARK + seal(derive(`dil/data/${id}`), id, text).toString("base64"),
