@@ -4,6 +4,26 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-13
+
+### 06:38 — docs: protocol v0.4.0 và đặc tả v10 ghi những gì mã đã làm; phiên bản 0.3.0
+**Commit:** `dbe99eb`
+
+Plone duyệt (2026-11-13): nâng số phiên bản, giữ nguyên trailer của 28 commit, cập nhật protocol và đặc tả. Hai văn bản chưa công bố nên được sửa tại chỗ.
+
+Protocol v0.4.0, và đặc tả v10 theo giọng văn của nó:
+- **§6.5 (đặc tả §6.3):** mỗi lần ngừng hay bật một phần đều được ghi; mỗi cycle ghi phần nào đang ngừng; phần đã ngừng lúc mất điện vẫn ngừng khi có điện lại.
+- **§9 "The gap":** sau khoảng mù, loop tiếp tục đúng dòng nó đang chạy; khởi động lại không phải cycle-0, và không cycle nào đã có trong log bị chạy lại (INV-5).
+- **§9 "The store is closed":** bản sao chìa của Người Giám Hộ NÊN được bọc bằng khoá riêng của họ, để họ không bao giờ cầm chìa của host.
+- **§9, mới, "Addressed to its own keeper":** consent, delegation, số chìa cùng mở, hoãn, xin cấp đều là emission gửi chính daemon của agent: được ghi như emission, không đi qua kênh ra nào, không bị giữ lại khi effector ngừng. Thứ agent xin, nó không tự cấp.
+- **§9, mới, "Archived segments":** một đoạn log đã đóng được phép lưu ở dạng nén và niêm phong, với điều kiện: từng bản ghi được kiểm theo chuỗi, dạng mới được đọc lại và phải chứa đúng các bản ghi đó, bản ghi `archive` được ghi trước khi xoá đoạn cũ. Mọi bên đọc đọc qua dạng mới; tầm với của agent không đổi; việc nén không bao giờ làm dừng loop; có thể đặt ở nơi riêng do host khai, ghi một lần; host có thể không nén.
+- **§9 "Notice and hold":** việc hoãn và việc rút lệnh đều được ghi; lệnh được rút bằng chữ ký của người đã đứng sau lệnh.
+- **§13 (đặc tả §8.1):** log được xét theo luật mà bản ghi đầu tiên của nó khai. Tiêu chí 3 và 6, tag F mở rộng tương ứng.
+
+[AGENTS.md](AGENTS.md) tóm tắt điều tương tự. [package.json](package.json) lên **0.3.0**. `CITATION.cff` và khối BibTeX trong README giữ 0.2.0, vì chúng mô tả bản phát hành có thể trích dẫn gần nhất và DOI của nó; sẽ cập nhật khi phát hành 0.3.0. 536 test qua.
+
+---
+
 ## [Unreleased] — 2026-11-12
 
 ### 23:24 — perf: gửi sao lưu từ bộ nhớ; không nén từng dòng log
