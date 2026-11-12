@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 23:24 — perf: gửi sao lưu từ bộ nhớ; không nén từng dòng log
+**Commit:** `53255eb`
+
+Plone duyệt (2026-11-12). Đo trước và sau trên cùng máy, 4.000 cycle: **121,6 giây → 79,3 giây** (giảm 35%), tức khoảng 30 ms còn 20 ms mỗi cycle.
+
+- **Gửi sao lưu từ bộ nhớ:** trước đây, mỗi commit đọc lại từ đĩa và mở niêm phong chính những dòng vừa ghi. Giờ log giữ các dòng vừa ghi trong một bộ đệm có giới hạn (`RECENT_LINES`), và việc gửi lấy từ đó; chỉ khi đổi kỳ hoặc sau khởi động lại mới đọc đĩa. Bản đầu tiên tôi viết cắt bộ đệm từng dòng một, khiến cả mảng bị dời mỗi lần ghi (profiler cho thấy chiếm 16% thời gian). Đã sửa thành cắt một lần mỗi khi đầy gấp đôi.
+- **Không nén từng dòng log** (`LINES_DEFLATED = false`): segment đã đóng được nén chung khi lưu thành file nén, nên kích thước file nén không phụ thuộc vào việc dòng có được nén riêng hay không. Nén từng dòng chỉ làm segment đang ghi nhỏ hơn: cùng bộ dòng, 41,0 MB khi nén và 58,9 MB khi không, trong giới hạn 64 MB của một segment. Dòng đã nén từ trước vẫn đọc được nhờ bit đánh dấu. `[data]` vẫn được nén, vì nó không bao giờ được lưu thành file nén.
+
+536 test qua (thêm 1).
+
+---
+
 ### 22:57 — test: gửi lại toàn bộ log qua phần đã nén, rồi khôi phục sang host khác
 **Commit:** `3267aaf`
 
