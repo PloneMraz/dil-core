@@ -6,6 +6,24 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-12
 
+### 16:50 — feat: báo trước lệnh khôi phục và quyền hoãn của agent; mã đạt v0.4.0
+**Commit:** `2ff6a9f`
+
+Phần cuối của protocol v0.4.0 §9 "Notice and hold". Từ commit này trailer ghi `Claude Opus 5.5`, vì Plone đã đổi mô hình làm việc.
+
+- **Báo trước** (`announceRecovery`): lệnh được xét theo quyền log ghi tại lúc đó, được ghi kèm người đứng sau (`notice`), đi vào loop như một tín hiệu nêu điểm khôi phục, lý do và các bản ghi làm căn cứ. Cycle nhận tín hiệu tạo ngay một điểm khôi phục của trạng thái hiện tại.
+- **Hoãn** (`{kind: "hold"}`): mỗi lệnh chỉ hoãn được một lần, tối đa `HOLD_TERM_MS` (một giờ, đã khai); lệnh khẩn cấp không hoãn được; agent không từ chối được.
+- **Niêm phong trong lúc hoãn** ([sealable-data.ts](src/store/sealable-data.ts)): `[data]` bên dưới không bị ghi; mọi việc loop làm vẫn vào log và được giữ chồng lên trong bộ nhớ; không quyền nào được cấp hay đổi. Khởi động kèm lệnh bị từ chối khi lệnh đang bị hoãn, và được thi hành khi hết hạn.
+- **Rút lệnh** (`withdrawRecovery`, cần chữ ký của người đã đứng sau lệnh): gỡ niêm phong, `[data]` được cập nhật đúng theo những gì log ghi trong lúc hoãn; lệnh đã rút không bao giờ được thi hành.
+- Lệnh đang hoãn vẫn đứng qua một lần host tắt rồi bật lại.
+- Bộ kiểm đọc từ trace: mỗi lệnh hoãn tối đa một lần, và không bị thi hành khi đang hoãn. Emission gửi tới chính daemon của agent được coi là không rời đi đâu.
+
+README giờ ghi mã hiện thực protocol v0.4.0, và nêu phần để lại cho deployment: đường truyền cho người đọc ngoài tiến trình, nơi lưu sao lưu mà host không xoá được, và cách giữ chìa của host tốt hơn một file.
+
+516 test qua (thêm 4).
+
+---
+
 ### 11:57 — feat: bản sao lưu được gửi đi ở mỗi commit; store khôi phục theo lệnh
 **Commit:** `0aed60e`
 
