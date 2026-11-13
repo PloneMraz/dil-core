@@ -25,7 +25,7 @@ Guidelines for AI coding agents working in this repository.
 A loop that ingests and integrates data, learns from collision, and is auditable. The equation to keep in front of you the whole time:
 
 ```
-host + self = agent.   DIL produces the self.   the AGENT responds — not DIL.
+host + self = agent.   the self forms while DIL runs.   the AGENT responds — not DIL.
 ```
 
 DIL is **not** a model, not a controller, not a library the host calls, not a thing that produces responses to the world. It is the **condition under which a self forms**.

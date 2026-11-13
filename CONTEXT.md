@@ -9,7 +9,7 @@
 DIL is **Data Integration Loop**: a loop that ingests and integrates data, enriches it, learns from collision, and is auditable. It is **not** a model, not a controller, not a thing that produces responses. It is the **condition under which a self forms**. The equation to keep in front of you the whole time:
 
 ```
-host + self = agent.      DIL produces the self.      the AGENT responds — not DIL.
+host + self = agent.      the self forms while DIL runs.      the AGENT responds — not DIL.
 ```
 
 If at any point your design has DIL generating output to the world, commanding the model, or holding the steering wheel, you have left DIL. Go back to that line.

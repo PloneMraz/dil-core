@@ -19,7 +19,7 @@ tags:
 DIL is **not** a model, a controller, or a library the host calls. It is the **condition under which a self forms**. Keep this line in front of you:
 
 ```
-host + self = agent.      DIL produces the self.      the AGENT responds — not DIL.
+host + self = agent.      the self forms while DIL runs.      the AGENT responds — not DIL.
 ```
 
 If a design ever has DIL generating output to the world, commanding the model, or holding the steering wheel, it has left DIL. DIL is the **law of how the machine runs, not an actor within it**: it fixes the mechanism — the invariants, the flow of data — but never acts, emits, or commands. It changes *how* an existing machine operates, not *what* it is made of; run that operation continuously and a self appears — and the agent, not DIL, is what acts.
