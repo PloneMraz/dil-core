@@ -56,3 +56,44 @@ test("the data key is kept wrapped under the host key, and another key does not 
   assert.deepEqual(unwrapDataKey(hostKey, wrapped), dataKey);
   assert.throws(() => unwrapDataKey(randomBytes(32), wrapped), /not this store's key/);
 });
+
+test("a new epoch: what is sealed from then on opens under its key alone; what was sealed before still opens (Plone, 2026-11-13)", () => {
+  const first = newDataKey();
+  const c = createStoreCipher(first);
+  assert.equal(c.epoch(), 0);
+  const before = { line: c.sealLine("seg", 1, "before"), value: c.sealValue("d", "before"), object: c.sealObject("o", "before"), block: c.sealBlock("a", 0, Buffer.from("before")) };
+  const second = newDataKey();
+  c.advance(second);
+  assert.equal(c.epoch(), 1);
+  const after = { line: c.sealLine("seg", 2, "after"), value: c.sealValue("d", "after"), object: c.sealObject("o", "after"), block: c.sealBlock("a", 1, Buffer.from("after")) };
+
+  // The cipher holding both epochs opens both.
+  assert.deepEqual([c.openLine("seg", 1, before.line), c.openLine("seg", 2, after.line)], ["before", "after"]);
+  assert.deepEqual([c.openValue("d", before.value), c.openValue("d", after.value)], ["before", "after"]);
+  assert.deepEqual([c.openObject("o", before.object), c.openObject("o", after.object)], ["before", "after"]);
+  assert.deepEqual([c.openBlock("a", 0, before.block).toString(), c.openBlock("a", 1, after.block).toString()], ["before", "after"]);
+
+  // Who held the first epoch's key alone — a guardian refused — opens the past, and nothing after.
+  const old = createStoreCipher(first);
+  assert.equal(old.openLine("seg", 1, before.line), "before");
+  assert.equal(old.openValue("d", before.value), "before");
+  assert.throws(() => old.openLine("seg", 2, after.line), /sealed under the key of epoch 1, which this reader does not hold/);
+  assert.throws(() => old.openValue("d", after.value), StoreClosedError);
+  assert.throws(() => old.openObject("o", after.object), StoreClosedError);
+  assert.throws(() => old.openBlock("a", 1, after.block), StoreClosedError);
+
+  // The epoch a thing names is bound in with it: changed, it does not open.
+  const moved = Buffer.from(after.line, "base64");
+  moved[0] = moved[0]! & 1; // claims the first epoch
+  assert.throws(() => c.openLine("seg", 2, moved.toString("base64")), StoreClosedError);
+});
+
+test("the agent's secrets come from a root of their own: a copy of the data key does not give them", () => {
+  const dataKey = newDataKey();
+  const secret = newDataKey();
+  const agent = createStoreCipher(dataKey, { secret });
+  const copy = createStoreCipher(dataKey);
+  assert.equal(copy.openLine("seg", 0, agent.sealLine("seg", 0, "x")), "x", "the copy reads the store");
+  assert.notDeepEqual(copy.secret("identity"), agent.secret("identity"), "and cannot sign as the agent");
+  assert.deepEqual(createStoreCipher(newDataKey(), { secret }).secret("identity"), agent.secret("identity"), "the secret does not move with the data key's epochs");
+});

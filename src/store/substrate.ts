@@ -214,18 +214,42 @@ export function loopStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: S
     throw new SubstrateClaimError(`the host's key to the store is ${hostKey.length} bytes; it is ${KEY_BYTES}`);
   }
   if (sub.exists(layout.keyFile)) {
-    let kept: { wrapped?: unknown };
+    let kept: { wrapped?: unknown; epochs?: unknown; secret?: unknown };
     try {
-      kept = JSON.parse(sub.readText(layout.keyFile)) as { wrapped?: unknown };
+      kept = JSON.parse(sub.readText(layout.keyFile)) as typeof kept;
     } catch {
       throw new SubstrateClaimError(`${layout.keyFile} is not readable JSON; the store's key cannot be recovered from it`);
     }
     if (typeof kept.wrapped !== "string") throw new SubstrateClaimError(`${layout.keyFile} holds no wrapped key`);
-    return createStoreCipher(unwrapDataKey(hostKey, kept.wrapped));
+    const later = Array.isArray(kept.epochs) ? kept.epochs.filter((e): e is string => typeof e === "string") : [];
+    const keys = [kept.wrapped, ...later].map((w) => unwrapDataKey(hostKey, w));
+    // A store made before 2026-11-13 has no secret of its own: its identity key came from its data key, and still does.
+    return createStoreCipher(keys, typeof kept.secret === "string" ? { secret: unwrapDataKey(hostKey, kept.secret) } : {});
   }
   const dataKey = newDataKey();
-  (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), createdAt: Date.now() }, null, 2) + "\n");
-  return createStoreCipher(dataKey);
+  const secret = newDataKey();
+  (sub.writeWhole ?? sub.writeText)(
+    layout.keyFile,
+    JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), secret: wrapDataKey(hostKey, secret), createdAt: Date.now() }, null, 2) + "\n",
+  );
+  return createStoreCipher(dataKey, { secret });
+}
+
+/**
+ * A new epoch of the store's data key (Plone, 2026-11-13): made, kept wrapped
+ * under the host's key beside the others, and taken up by the running cipher —
+ * what is sealed from now on is sealed under it. Run when a guardian's refusal
+ * takes effect, so that what it held opens nothing written after. The file is
+ * written whole or not at all, before the cipher moves on.
+ */
+export function advanceStoreKey(layout: StoreLayout, hostKey: Uint8Array, cipher: StoreCipher, sub: Substrate = fsSubstrate()): number {
+  const kept = readKept(layout, sub);
+  const next = newDataKey();
+  const epochs = [...(kept.epochs ?? []), wrapDataKey(hostKey, next)];
+  if (epochs.length + 1 !== cipher.epoch() + 2) throw new SubstrateClaimError("the store's key file and its running cipher do not hold the same epochs");
+  (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify({ ...kept, epochs }, null, 2) + "\n");
+  cipher.advance(next);
+  return cipher.epoch();
 }
 
 /** What the guardian's copy of the store's key is sealed to, and bound to. */
@@ -234,9 +258,20 @@ const GUARDIAN_COPY = "dil/store-key/guardian";
 /** The store's key file as it is kept: the data key wrapped under the host's key, and the guardian's copy, if there is a guardian. */
 interface KeptKey {
   readonly wrap?: string;
+  /** The data key of the first epoch, wrapped under the host's key. */
   readonly wrapped: string;
+  /** The data keys of the later epochs, in order, each wrapped under the host's key. */
+  readonly epochs?: readonly string[];
+  /** The root of the agent's own secrets, wrapped under the host's key; never copied out. */
+  readonly secret?: string;
   readonly createdAt?: number;
-  readonly guardian?: { readonly name: string; readonly boxPublicKey: string } & Sealed;
+  /** The guardian's copy: the data keys of every epoch, one after another, sealed to its key to the backup. */
+  readonly guardian?: { readonly name: string; readonly boxPublicKey: string; readonly epochs?: number } & Sealed;
+}
+
+/** The data keys of every epoch, as the host's key unwraps them. */
+function allKeys(kept: KeptKey, hostKey: Uint8Array): Buffer[] {
+  return [kept.wrapped, ...(kept.epochs ?? [])].map((w) => unwrapDataKey(hostKey, w));
 }
 
 function readKept(layout: StoreLayout, sub: Substrate): KeptKey {
@@ -267,13 +302,15 @@ export function keepGuardianCopy(
 ): void {
   const kept = readKept(layout, sub);
   const want = guardian?.boxPublicKey !== undefined ? { name: guardian.name, boxPublicKey: guardian.boxPublicKey } : undefined;
+  const epochs = 1 + (kept.epochs?.length ?? 0);
   if (want === undefined && kept.guardian === undefined) return;
-  if (want !== undefined && kept.guardian?.boxPublicKey === want.boxPublicKey && kept.guardian.name === want.name) return;
+  if (want !== undefined && kept.guardian?.boxPublicKey === want.boxPublicKey && kept.guardian.name === want.name && (kept.guardian.epochs ?? 1) === epochs) return;
   const { guardian: _was, ...rest } = kept;
+  // The copy holds every epoch's key: a guardian reads the whole store, the past included.
   const next: KeptKey =
     want === undefined
       ? rest
-      : { ...rest, guardian: { ...want, ...sealTo(want.boxPublicKey, unwrapDataKey(hostKey, kept.wrapped), GUARDIAN_COPY) } };
+      : { ...rest, guardian: { ...want, epochs, ...sealTo(want.boxPublicKey, Buffer.concat(allKeys(kept, hostKey)), GUARDIAN_COPY) } };
   (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify(next, null, 2) + "\n");
 }
 
@@ -296,7 +333,9 @@ export function guardianStoreCipher(
   const kept = readKept(layout, sub);
   if (kept.guardian === undefined) throw new SubstrateClaimError("the store keeps no guardian's copy of its key: no one stands as guardian");
   try {
-    return createStoreCipher(openFrom(guardianBoxPrivateKey, kept.guardian, GUARDIAN_COPY, "the guardian's copy of the store's key"));
+    const keys = openFrom(guardianBoxPrivateKey, kept.guardian, GUARDIAN_COPY, "the guardian's copy of the store's key");
+    if (keys.length === 0 || keys.length % KEY_BYTES !== 0) throw new Error("not keys");
+    return createStoreCipher(Array.from({ length: keys.length / KEY_BYTES }, (_, i) => keys.subarray(i * KEY_BYTES, (i + 1) * KEY_BYTES)));
   } catch {
     throw new SubstrateClaimError("the guardian's copy of the store's key does not open with this key");
   }

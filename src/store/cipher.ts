@@ -22,6 +22,15 @@
  *     that no one key seals more than a bounded number of messages under
  *     random nonces.
  *
+ * The data key has EPOCHS (Plone, 2026-11-13). When the guardian is refused, its
+ * copy of the key is withdrawn — but what it held it knows, so a new data key is
+ * made, and what is written from then on is sealed under it (`advance`). Each
+ * sealed thing names the epoch it was sealed in, bound in with its place; a
+ * reader holding the keys of some epochs opens what was sealed in them, and
+ * nothing after. The agent's own secrets (its identity key) come from a secret
+ * of their own, kept wrapped under the host's key and never copied out: whoever
+ * holds a copy of the data key reads the store, and cannot sign as the agent.
+ *
  * Each record is sealed on its own (AES-256-GCM, a fresh 96-bit nonce, its place
  * bound in as associated data): the log stays a file of lines, each opening
  * with its place in the chain, so a read may still begin at any place in it
@@ -48,6 +57,8 @@ const KEYS_AT_HAND = 8192;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
 const DEFLATED = 1;
+/** The epochs a store's data key may have: the epoch is kept in the seven high bits of the flags. */
+export const MAX_EPOCHS = 128;
 /** What marks a sealed value where a plain one could stand (a datum's JSON, an object's JSON). */
 export const SEALED_MARK = "~";
 
@@ -70,22 +81,32 @@ export interface StoreCipher {
   secret(purpose: string): Buffer;
   /** Seal a block of an archived segment (raw bytes, already compressed), bound to its archive and its place in it. */
   sealBlock(archive: string, index: number, bytes: Buffer): Buffer;
-  openBlock(archive: string, index: number, sealed: Buffer): Buffer;
+  /** `epochByte`: the block begins with the epoch it was sealed in (archives of format 2); format 1 had none. */
+  openBlock(archive: string, index: number, sealed: Buffer, epochByte?: boolean): Buffer;
+  /** The epoch what is sealed now is sealed in: 0 until the data key first changes. */
+  epoch(): number;
+  /** A new epoch: what is sealed from now on is sealed under `dataKey`. What was sealed before still opens. */
+  advance(dataKey: Uint8Array): void;
 }
 
-function seal(key: KeyObject, aad: string, text: string, squeeze = true): Buffer {
+function seal(key: KeyObject, epoch: number, aad: string, text: string, squeeze = true): Buffer {
   const plain = Buffer.from(text, "utf8");
   // A line of the log is not deflated (LINES_DEFLATED): its segment is archived,
   // compressed whole, once it closes. What `[data]` holds is, as it is never archived.
   const deflated = squeeze ? deflateRawSync(plain) : plain;
   const smaller = deflated.length < plain.length;
   const nonce = randomBytes(NONCE_BYTES);
-  const flags = Buffer.from([smaller ? DEFLATED : 0]);
+  const flags = Buffer.from([(smaller ? DEFLATED : 0) | (epoch << 1)]);
   const cipher = createCipheriv("aes-256-gcm", key, nonce);
   // The flag is authenticated with the place: neither can be changed unseen.
   cipher.setAAD(Buffer.concat([flags, Buffer.from(aad, "utf8")]));
   const body = Buffer.concat([cipher.update(smaller ? deflated : plain), cipher.final()]);
   return Buffer.concat([flags, nonce, body, cipher.getAuthTag()]);
+}
+
+/** The epoch a sealed thing names: the seven high bits of its first byte. */
+function epochOf(sealed: Buffer): number {
+  return sealed.length > 0 ? sealed[0]! >> 1 : 0;
 }
 
 function open(key: KeyObject, aad: string, sealed: Buffer, what: string): string {
@@ -105,51 +126,73 @@ function open(key: KeyObject, aad: string, sealed: Buffer, what: string): string
   return ((flags[0]! & DEFLATED) !== 0 ? inflateRawSync(plain) : plain).toString("utf8");
 }
 
-/** A cipher over a store, from its data key. */
-export function createStoreCipher(dataKey: Uint8Array): StoreCipher {
-  if (dataKey.length !== KEY_BYTES) throw new StoreClosedError(`a data key is ${KEY_BYTES} bytes`);
-  const root = Buffer.from(dataKey);
+/**
+ * A cipher over a store, from its data key — or the keys of its epochs, oldest
+ * first; the last is the one sealed under now. `secret`: the root of the agent's
+ * own secrets; absent, they come from the first epoch's key (stores made before
+ * 2026-11-13, and readers, who have no use for them).
+ */
+export function createStoreCipher(dataKey: Uint8Array | readonly Uint8Array[], opts: { readonly secret?: Uint8Array } = {}): StoreCipher {
+  const roots: Buffer[] = (dataKey instanceof Uint8Array ? [dataKey] : [...dataKey]).map((k) => {
+    if (k.length !== KEY_BYTES) throw new StoreClosedError(`a data key is ${KEY_BYTES} bytes`);
+    return Buffer.from(k);
+  });
+  if (roots.length === 0) throw new StoreClosedError("a cipher needs a data key");
+  if (roots.length > MAX_EPOCHS) throw new StoreClosedError(`a store's data key has at most ${MAX_EPOCHS} epochs`);
+  const secretRoot = Buffer.from(opts.secret ?? roots[0]!);
   // A derived key is asked for again and again — a segment line after line, a
   // datum each time it is touched — and deriving costs more than sealing does:
   // the last ones derived are kept at hand, a bounded number of them.
   const kept = new Map<string, KeyObject>();
-  const derive = (info: string): KeyObject => {
-    let key = kept.get(info);
+  const derive = (epoch: number, info: string): KeyObject => {
+    const root = roots[epoch];
+    if (root === undefined) throw new StoreClosedError(`it was sealed under the key of epoch ${epoch}, which this reader does not hold`);
+    const at = `${epoch}|${info}`;
+    let key = kept.get(at);
     if (key === undefined) {
       // Kept as a key object: made ready once, not at every record it seals.
       key = createSecretKey(Buffer.from(hkdfSync("sha256", root, Buffer.alloc(0), info, KEY_BYTES)));
       if (kept.size >= KEYS_AT_HAND) kept.delete(kept.keys().next().value as string);
-      kept.set(info, key);
+      kept.set(at, key);
     }
     return key;
   };
-  const segmentKey = (segment: string): KeyObject => derive(`dil/event-log/${segment}`);
+  const now = (): number => roots.length - 1;
+  const sealed = (info: string, aad: string, text: string, squeeze = true): Buffer => seal(derive(now(), info), now(), aad, text, squeeze);
+  const opened = (info: string, aad: string, bytes: Buffer, what: string): string => open(derive(epochOf(bytes), info), aad, bytes, what);
   return {
-    sealLine: (segment, seq, text) => seal(segmentKey(segment), String(seq), text, LINES_DEFLATED).toString("base64"),
-    openLine: (segment, seq, sealed) =>
-      open(segmentKey(segment), String(seq), Buffer.from(sealed, "base64"), `record #${seq} of ${segment}`),
-    sealValue: (id, text) => SEALED_MARK + seal(derive(`dil/data/${id}`), id, text).toString("base64"),
-    openValue: (id, sealed) => open(derive(`dil/data/${id}`), id, Buffer.from(sealed.slice(SEALED_MARK.length), "base64"), `datum ${id}`),
-    sealObject: (name, text) => SEALED_MARK + seal(derive(`dil/commits/${name}`), name, text).toString("base64"),
-    openObject: (name, sealed) =>
-      open(derive(`dil/commits/${name}`), name, Buffer.from(sealed.slice(SEALED_MARK.length), "base64"), `object ${name}`),
-    secret: (purpose) => Buffer.from(hkdfSync("sha256", root, Buffer.alloc(0), `dil/secret/${purpose}`, KEY_BYTES)),
+    sealLine: (segment, seq, text) => sealed(`dil/event-log/${segment}`, String(seq), text, LINES_DEFLATED).toString("base64"),
+    openLine: (segment, seq, s) => opened(`dil/event-log/${segment}`, String(seq), Buffer.from(s, "base64"), `record #${seq} of ${segment}`),
+    sealValue: (id, text) => SEALED_MARK + sealed(`dil/data/${id}`, id, text).toString("base64"),
+    openValue: (id, s) => opened(`dil/data/${id}`, id, Buffer.from(s.slice(SEALED_MARK.length), "base64"), `datum ${id}`),
+    sealObject: (name, text) => SEALED_MARK + sealed(`dil/commits/${name}`, name, text).toString("base64"),
+    openObject: (name, s) => opened(`dil/commits/${name}`, name, Buffer.from(s.slice(SEALED_MARK.length), "base64"), `object ${name}`),
+    secret: (purpose) => Buffer.from(hkdfSync("sha256", secretRoot, Buffer.alloc(0), `dil/secret/${purpose}`, KEY_BYTES)),
     sealBlock(archive, index, bytes) {
+      const epoch = Buffer.from([now()]);
       const nonce = randomBytes(NONCE_BYTES);
-      const c = createCipheriv("aes-256-gcm", derive(`dil/archive/${archive}`), nonce);
-      c.setAAD(Buffer.from(`${archive}#${index}`, "utf8"));
-      return Buffer.concat([nonce, c.update(bytes), c.final(), c.getAuthTag()]);
+      const c = createCipheriv("aes-256-gcm", derive(now(), `dil/archive/${archive}`), nonce);
+      c.setAAD(Buffer.concat([epoch, Buffer.from(`${archive}#${index}`, "utf8")]));
+      return Buffer.concat([epoch, nonce, c.update(bytes), c.final(), c.getAuthTag()]);
     },
-    openBlock(archive, index, sealed) {
-      if (sealed.length < NONCE_BYTES + TAG_BYTES) throw new StoreClosedError(`block ${index} of ${archive} is cut short`);
-      const d = createDecipheriv("aes-256-gcm", derive(`dil/archive/${archive}`), sealed.subarray(0, NONCE_BYTES));
-      d.setAAD(Buffer.from(`${archive}#${index}`, "utf8"));
-      d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
+    openBlock(archive, index, sealedBlock, epochByte = true) {
+      const head = epochByte ? 1 : 0;
+      if (sealedBlock.length < head + NONCE_BYTES + TAG_BYTES) throw new StoreClosedError(`block ${index} of ${archive} is cut short`);
+      const epoch = epochByte ? sealedBlock.subarray(0, 1) : Buffer.alloc(0);
+      const d = createDecipheriv("aes-256-gcm", derive(epochByte ? epoch[0]! : 0, `dil/archive/${archive}`), sealedBlock.subarray(head, head + NONCE_BYTES));
+      d.setAAD(Buffer.concat([epoch, Buffer.from(`${archive}#${index}`, "utf8")]));
+      d.setAuthTag(sealedBlock.subarray(sealedBlock.length - TAG_BYTES));
       try {
-        return Buffer.concat([d.update(sealed.subarray(NONCE_BYTES, sealed.length - TAG_BYTES)), d.final()]);
+        return Buffer.concat([d.update(sealedBlock.subarray(head + NONCE_BYTES, sealedBlock.length - TAG_BYTES)), d.final()]);
       } catch {
         throw new StoreClosedError(`block ${index} of ${archive} does not open under this key, or was altered`);
       }
+    },
+    epoch: now,
+    advance(next) {
+      if (next.length !== KEY_BYTES) throw new StoreClosedError(`a data key is ${KEY_BYTES} bytes`);
+      if (roots.length >= MAX_EPOCHS) throw new StoreClosedError(`a store's data key has at most ${MAX_EPOCHS} epochs`);
+      roots.push(Buffer.from(next));
     },
   };
 }

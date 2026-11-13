@@ -144,7 +144,7 @@ export const SPLICE_MIN = 64;
  * agent's and does not leave the host").
  */
 export const STORE_ENCRYPTION =
-  "AES-256-GCM, each record sealed on its own under a key derived (HKDF-SHA256) from the store's data key for its segment, its datum or its object; the data key kept wrapped (AES-KW, RFC 3394) under the host's key in store/DIL-KEY.json" as const;
+  "AES-256-GCM, each record sealed on its own under a key derived (HKDF-SHA256) from the store's data key for its segment, its datum or its object; the data key kept wrapped (AES-KW, RFC 3394) under the host's key in store/DIL-KEY.json; the data key in epochs (at most 128), a new one when a guardian's refusal takes effect, each sealed thing naming its epoch; the agent's own secrets from a root of their own, wrapped under the host's key and never copied out" as const;
 /**
  * Rationale (declared, not derived; cipher.ts):
  *   - TWO KEYS, as Cryptomator's published vault format keeps them. The host's

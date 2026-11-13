@@ -169,7 +169,7 @@ export function createArchiver(dir: string, cipher?: StoreCipher, place?: string
       throw new ArchiveError(`${j.segment} does not lead into the segment after it`);
     }
     const index: ArchiveIndex = {
-      "dil-archive": 1, segment: j.segment, name: j.name, from: j.from, to: j.next, blocks: j.blocks,
+      "dil-archive": 2, segment: j.segment, name: j.name, from: j.from, to: j.next, blocks: j.blocks,
       sealed: cipher !== undefined, digest: j.digest.digest("hex"),
     };
     let final: string;

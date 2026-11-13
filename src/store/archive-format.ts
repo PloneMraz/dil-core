@@ -34,7 +34,8 @@ export interface ArchiveBlock {
 }
 
 export interface ArchiveIndex {
-  readonly "dil-archive": 1;
+  /** 2: each sealed block begins with the epoch of the key it was sealed under (cipher.ts); 1: it did not. */
+  readonly "dil-archive": 1 | 2;
   /** The segment it was made of. */
   readonly segment: string;
   /**
@@ -134,7 +135,7 @@ export function readBlock(file: string, index: ArchiveIndex, i: number, cipher?:
     fs.closeSync(fd);
   }
   const name = index.name ?? path.basename(file);
-  const packed = index.sealed ? cipher!.openBlock(name, i, raw) : raw;
+  const packed = index.sealed ? cipher!.openBlock(name, i, raw, index["dil-archive"] !== 1) : raw;
   const lines = brotliDecompressSync(packed).toString("utf8").split("\n").map((l) => JSON.parse(l) as ChainedEventLine);
   if (lines.length !== b.count || lines[0]?.seq !== b.from) throw new Error(`block ${i} of ${name} does not hold what its index says`);
   if (opened.size >= AT_HAND) opened.delete(opened.keys().next().value as string);
