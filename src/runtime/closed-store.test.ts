@@ -126,16 +126,19 @@ test("without the key the store is closed to every reader of its files", () => {
     assert.throws(() => data.entries(), StoreClosedError);
     data.close();
 
-    // The audit tool is a reader like any other: closed without the key, open to who holds it.
+    // The audit tool is a reader like any other: closed without the key. And the
+    // host's key reads nothing through it: the store's files are read from outside
+    // the loop by the guardian alone, with its own copy (keeper-run.test.ts).
     const out = { s: "", write(x: string) { this.s += x; } };
     const err = { s: "", write(x: string) { this.s += x; } };
     assert.equal(cli(["verify", root], out, err), 2);
-    assert.match(err.s, /the store is closed: its log is encrypted, and no key was given \(--key <file>/);
-    const keyFile = path.join(root, "guardian.key");
+    assert.match(err.s, /the store is closed: its log is encrypted, and no key was given \(--guardian-keys <file>, for its guardian, while the loop is not running\)/);
+    const keyFile = path.join(root, "host.key");
     fs.writeFileSync(keyFile, Buffer.from(FIXTURE_KEY()).toString("hex") + "\n");
-    const ok = { s: "", write(x: string) { this.s += x; } };
-    assert.equal(cli(["verify", root, "--key", keyFile], ok, err), 0);
-    assert.match(ok.s, /^ok — \d+ record\(s\)/);
+    const no = { s: "", write(x: string) { this.s += x; } };
+    assert.equal(cli(["verify", root, "--key", keyFile], out, no), 1);
+    assert.match(no.s, /there is no --key/);
+    assert.equal(out.s, "", "nothing of the store was read");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

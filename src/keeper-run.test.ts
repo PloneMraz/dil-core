@@ -18,7 +18,9 @@ import { dirBackupPlace } from "./runtime/backup.js";
 import { createGlobMod } from "./loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "./loop/layers/index.js";
 import { persistence, type PredictRule } from "./loop/layers/t5.js";
-import { layoutFor } from "./store/substrate.js";
+import { guardianStoreCipher, layoutFor, openStoreCipher } from "./store/substrate.js";
+import { LoopRunningError } from "./store/loop-marker.js";
+import { spawnSync } from "node:child_process";
 import { readLogRecords } from "./store/event-sink.js";
 import { FIXTURE_KEY, fixtureCipher } from "./store/fixture-key.js";
 import type { RecoveryRecord } from "./store/resist-event.js";
@@ -108,6 +110,60 @@ test("the guardian reads the store's files, the host down, with the copy of the 
     assert.match(call("read", "verify", w.root, w.keysFile).err, /keeps no guardian's copy/);
     // And the store still opens under the host's key: its own wrap was not touched.
     assert.ok(readLogRecords(layoutFor(w.root).eventLog, fixtureCipher(w.root)).length > 0);
+  } finally {
+    w.done();
+  }
+});
+
+test("while the loop runs, the copy of the key does not touch the store's files; once it stops, the guardian reads (v0.4.0 §9)", () => {
+  const w = world();
+  try {
+    const keys = JSON.parse(fs.readFileSync(w.keysFile, "utf8")) as HolderKeys;
+    const layout = layoutFor(w.root);
+    const d = w.start(4);
+    d.run();
+    // The loop runs: the store is marked, by this process, on this machine.
+    const mark = JSON.parse(fs.readFileSync(layout.runningFile, "utf8")) as { pid: number; host: string; since: number };
+    assert.deepEqual([mark.pid, mark.host], [process.pid, os.hostname()]);
+    const running = call("read", "verify", w.root, w.keysFile);
+    assert.equal(running.code, 2);
+    assert.match(running.err, /not read while the loop runs: it runs on this machine/);
+    assert.equal(running.out, "", "nothing of the store was read");
+    // The guardian's word does not stand against what this machine can see.
+    assert.equal(call("read", "verify", w.root, w.keysFile, "--loop-stopped").code, 2);
+    // Nor does the library offer a way round the tool.
+    assert.throws(() => guardianStoreCipher(layout, keys.boxPrivateKey), LoopRunningError);
+    // And the host's own key opens nothing from outside the loop while it runs.
+    assert.throws(() => openStoreCipher(layout, FIXTURE_KEY()), LoopRunningError);
+
+    // The loop stops: the mark goes, and the guardian reads.
+    d.stop();
+    assert.equal(fs.existsSync(layout.runningFile), false);
+    assert.equal(call("read", "verify", w.root, w.keysFile).code, 0);
+    d.close();
+
+    // A mark left by a loss of power: its process is gone, the loop is not running.
+    const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
+    fs.writeFileSync(layout.runningFile, JSON.stringify({ pid: gone, host: os.hostname(), since: 1 }));
+    assert.equal(call("read", "verify", w.root, w.keysFile).code, 0);
+
+    // A mark from another machine (the disk taken to the guardian's): it cannot be checked from here.
+    fs.writeFileSync(layout.runningFile, JSON.stringify({ pid: 1, host: "the-agent's-host", since: 1 }));
+    const elsewhere = call("read", "verify", w.root, w.keysFile);
+    assert.equal(elsewhere.code, 2);
+    assert.match(elsewhere.err, /marked running on the-agent's-host, which this machine cannot check/);
+    const said = call("read", "verify", w.root, w.keysFile, "--loop-stopped");
+    assert.equal(said.code, 0, said.err);
+    // A mark cut short is not read as stopped.
+    fs.writeFileSync(layout.runningFile, "{\"pid\": 4");
+    assert.equal(call("read", "verify", w.root, w.keysFile).code, 2);
+    fs.rmSync(layout.runningFile);
+
+    // It starts again: the mark is back, and the reading ends.
+    const again = w.start(1);
+    assert.equal(call("read", "verify", w.root, w.keysFile).code, 2);
+    again.close();
+    assert.equal(call("read", "verify", w.root, w.keysFile).code, 0);
   } finally {
     w.done();
   }

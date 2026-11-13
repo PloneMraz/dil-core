@@ -21,7 +21,8 @@ import { createGlobMod } from "../loop/glob-mod.js";
 import {
   createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
 } from "../loop/layers/index.js";
-import { layoutFor } from "../store/substrate.js";
+import { keepGuardianCopy, layoutFor } from "../store/substrate.js";
+import { newBoxKey } from "../store/box.js";
 import { readLogRecords, verifyJsonlSink } from "../store/event-sink.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import type { EntryActivity, LogRecord } from "../store/resist-event.js";
@@ -150,11 +151,14 @@ test("archives go to the place the host gives, written once; every reader finds 
     const data = createSqliteDataStore(path.join(layoutFor(root).memory, "data.sqlite"), fixtureCipher(root));
     assert.deepEqual([...rebuildData(log(root))], data.entries(), "[data] reads back through archives held elsewhere");
     data.close();
-    // The audit tool follows the log to its archives, wherever they lie.
-    const keyFile = path.join(root, "guardian.key");
-    fs.writeFileSync(keyFile, Buffer.from(FIXTURE_KEY()).toString("hex"));
+    // The audit tool follows the log to its archives, wherever they lie: a guardian
+    // given its copy of the store's key reads them, the loop not running.
+    const g = newBoxKey();
+    keepGuardianCopy(layoutFor(root), FIXTURE_KEY(), { name: "the keeper", boxPublicKey: g.boxPublicKey });
+    const keysFile = path.join(root, "guardian.json");
+    fs.writeFileSync(keysFile, JSON.stringify({ boxPrivateKey: g.boxPrivateKey }));
     const out = { s: "", write(x: string) { this.s += x; } };
-    assert.equal(cli(["verify", root, "--key", keyFile], out, out), 0, out.s);
+    assert.equal(cli(["verify", root, "--guardian-keys", keysFile], out, out), 0, out.s);
     // A restart goes on, over them.
     const again = start(root, 5, undefined, { archivePlace: place });
     again.close();

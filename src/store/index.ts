@@ -155,7 +155,6 @@ export {
   layoutFor,
   claimSubstrate,
   openStoreCipher,
-  readStoreCipher,
   keepGuardianCopy,
   guardianStoreCipher,
   SubstrateClaimError,
@@ -195,3 +194,5 @@ export {
 } from "./cipher.js";
 
 export { FIXTURE_KEY, fixtureCipher } from "./fixture-key.js";
+
+export { assertLoopStopped, loopState, markRunning, markStopped, LoopRunningError, type LoopState, type RunningMark } from "./loop-marker.js";

@@ -9,8 +9,9 @@
  *   keys <file>                    make a holder's keys (if not there) and print their public halves
  *   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
  *                                  sign an ask to open the store (for the host to hand to its daemon)
- *   read verify|inspect|conformance <store-root> <keys>
- *                                  as guardian, read the store's files with the copy of its key kept for you
+ *   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
+ *                                  as guardian, while the loop is not running, read the store's files with
+ *                                  the copy of its key kept for you
  *   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
  *                                  open the backup: the log, and every restore point, into <dir>
  *   order <order-file> --agent <hash> --point <hash> --into place|host --reason <text> --rests <n,n…> [--urgent] --holder <name>=<keys>
@@ -51,7 +52,7 @@ const USAGE = `dil-keeper — for those who hold a key to an agent's store or ba
 
   keys <file>                    make your keys (if not there); print their public halves
   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
-  read verify|inspect|conformance <store-root> <keys>
+  read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
   order <order-file> --agent <hash> --point <hash> --into place|host --reason <text> --rests <n,n…> [--urgent] --holder <name>=<keys>
   sign <order-file> --holder <name>=<keys>
@@ -149,9 +150,12 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         return 0;
       }
       case "read": {
-        const [what, root, keys] = args;
-        if (what === undefined || root === undefined || keys === undefined) throw new Usage("read verify|inspect|conformance <store-root> <keys>");
-        return dil([what, root, "--guardian-keys", keys], out, err);
+        const stopped = args.includes("--loop-stopped");
+        const [what, root, keys, ...more] = args.filter((a) => a !== "--loop-stopped");
+        if (what === undefined || root === undefined || keys === undefined || more.length > 0) {
+          throw new Usage("read verify|inspect|conformance <store-root> <keys> [--loop-stopped]");
+        }
+        return dil([what, root, "--guardian-keys", keys, ...(stopped ? ["--loop-stopped"] : [])], out, err);
       }
       case "open-backup": {
         const { rest, opts } = parse(args);

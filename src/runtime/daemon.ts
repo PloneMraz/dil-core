@@ -34,6 +34,7 @@ import {
   BASELINE_WINDOW,
   SUFFICIENT_RECURRENCE,
 } from "../loop/decisions.js";
+import { markRunning, markStopped } from "../store/loop-marker.js";
 import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
@@ -896,6 +897,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         abandoned: () => abandoned,
       });
       running = true;
+      // The store is marked while its loop runs (v0.4.0 §9): no key reads its files
+      // from outside then; every reading goes through the agent.
+      if (requisitioned) markRunning(requisitioned.layout);
 
       // Recovery stamps the fork instantly: parent = the marker restored from.
       if ((commits || shipping !== null) && recoveredFrom) {
@@ -916,7 +920,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         ran += 1;
       }
     },
-    stop: () => void (running = false),
+    stop: () => {
+      running = false;
+      if (requisitioned) markStopped(requisitioned.layout);
+    },
     isRunning: () => running,
     cyclesRun: () => cycle?.cycleCount() ?? 0,
     diversitySignal: () => diversity.signal(),
@@ -1030,8 +1037,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         ? { admitted: requisitioned.admitted, rejected: requisitioned.rejected }
         : null,
     close: () => {
-      if (requisitioned) requisitioned.close();
       running = false;
+      if (requisitioned) {
+        markStopped(requisitioned.layout);
+        requisitioned.close();
+      }
     },
   };
 }

@@ -14,7 +14,8 @@
  */
 
 import * as fs from "node:fs";
-import { guardianStoreCipher, layoutFor, readStoreCipher, SubstrateClaimError } from "./store/substrate.js";
+import { guardianStoreCipher, layoutFor, SubstrateClaimError } from "./store/substrate.js";
+import { LoopRunningError } from "./store/loop-marker.js";
 import { StoreClosedError, type StoreCipher } from "./store/cipher.js";
 import { verifyJsonlSink, readLogRecords } from "./store/event-sink.js";
 import { inspectEventLog } from "./store/inspector.js";
@@ -35,16 +36,19 @@ Usage:
   dil inspect <store-dir>      print the [event] datum-activity journal
   dil conformance <store-dir>  score the §13 conformance criteria from traces
 
-  --key <file>                 the key to a store that is encrypted where it
-                               rests: thirty-two bytes in hex, as its guardian
-                               holds them. Without it such a store is closed.
-  --guardian-keys <file>       or the guardian's own keys (dil-keeper keys): they
-                               open the copy of the store's key kept for it.
+  --guardian-keys <file>       a store encrypted where it rests (v0.4.0) opens
+                               to its guardian alone, with its own keys
+                               (dil-keeper keys), which open the copy of the
+                               store's key kept for it — and only while the
+                               loop is not running. Without them it is closed.
+  --loop-stopped               the guardian's word that the loop is not
+                               running, where the store was marked running on
+                               another machine and this one cannot tell.
   dil --help                   this message
 
 <store-dir> is the host store root — the directory that holds store/event-log/.
-A third party can point this at a foreign store and read its trace; nothing is
-written. \`conformance\` reads only what the log carries: with no gate available
+A store written before v0.4.0 rests in the clear, and anyone can read its trace
+here. Nothing is written. \`conformance\` reads only what the log carries: with no gate available
 from disk, §13.2 Host is honestly reported as unverifiable, not assumed.
 `;
 
@@ -96,17 +100,24 @@ function resolveEventLog(dir: string | undefined, err: Out): string | null {
 
 /** Run one CLI invocation. Returns the exit code; never calls process.exit. */
 export function run(argv: readonly string[], out: Out, err: Out): number {
-  // `--key <file>`: the key to a store that is encrypted where it rests (v0.4.0
-  // §9) — the copy its guardian holds, thirty-two bytes in hex. Without it such
-  // a store is closed to this tool, as to any reader it was not opened to.
   // `--guardian-keys <file>`: the guardian's own keys (dil-keeper), whose key to
-  // the backup opens the copy of the store's key kept for it — the guardian
-  // reading the store's files while the host is down.
+  // the backup opens the copy of the store's key kept for it — the one reading
+  // of a closed store's files from outside the loop that v0.4.0 §9 allows, and
+  // only while the loop is not running. There is no reading of them under the
+  // host's key: the host's key does not leave the host. `--loop-stopped`: the
+  // guardian's word that the loop is not running, where this machine cannot tell.
   const options = new Map<string, string>();
   const rest: string[] = [];
+  let loopStopped = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === "--key" || a === "--guardian-keys") {
+    if (a === "--key") {
+      err.write("dil: there is no --key: a closed store's files are read by its guardian alone, with --guardian-keys, while the loop is not running (v0.4.0 §9)\n");
+      return 1;
+    }
+    if (a === "--loop-stopped") {
+      loopStopped = true;
+    } else if (a === "--guardian-keys") {
       const v = argv[i + 1];
       if (v === undefined) {
         err.write(`dil: ${a} takes the file that holds the key\n`);
@@ -114,9 +125,11 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
       }
       options.set(a, v);
       i++;
+    } else if (a.startsWith("--") && a !== "--help") {
+      err.write(`dil: unknown option ${a} (try \`dil --help\`)\n`);
+      return 1;
     } else rest.push(a);
   }
-  const keyFile = options.get("--key");
   const guardianKeys = options.get("--guardian-keys");
   const [cmd, arg] = rest;
 
@@ -134,13 +147,10 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
     if (eventLog === null) return 1;
     try {
       let cipher: StoreCipher | undefined;
-      if (keyFile !== undefined) {
-        const key = Buffer.from(fs.readFileSync(keyFile, "utf8").trim(), "hex");
-        cipher = readStoreCipher(layoutFor(arg!), key);
-      } else if (guardianKeys !== undefined) {
+      if (guardianKeys !== undefined) {
         const keys = JSON.parse(fs.readFileSync(guardianKeys, "utf8")) as { boxPrivateKey?: string };
         if (typeof keys.boxPrivateKey !== "string") throw new StoreClosedError(`${guardianKeys} holds no key to the backup`);
-        cipher = guardianStoreCipher(layoutFor(arg!), keys.boxPrivateKey);
+        cipher = guardianStoreCipher(layoutFor(arg!), keys.boxPrivateKey, { loopStopped });
       }
       switch (cmd) {
         case "verify": {
@@ -162,12 +172,16 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         }
       }
     } catch (e) {
+      if (e instanceof LoopRunningError) {
+        err.write(`dil: ${e.message}\n`);
+        return 2;
+      }
       if (e instanceof SubstrateClaimError) {
         err.write(`dil: ${e.message}\n`);
         return 2;
       }
       if (e instanceof StoreClosedError) {
-        err.write(`dil: ${e.message}${keyFile === undefined && guardianKeys === undefined ? " (--key <file>, or --guardian-keys <file> for its guardian)" : ""}\n`);
+        err.write(`dil: ${e.message}${guardianKeys === undefined ? " (--guardian-keys <file>, for its guardian, while the loop is not running)" : ""}\n`);
         return 2;
       }
       // A malformed/corrupt store surfaces as an honest error, not a stack trace.

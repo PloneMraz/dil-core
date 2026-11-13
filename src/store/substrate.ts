@@ -27,6 +27,7 @@ import * as nodePath from "node:path";
 import { SCHEMA_VERSION, SCHEMA_VERSIONED_SINCE } from "./decisions.js";
 import { createStoreCipher, KEY_BYTES, newDataKey, unwrapDataKey, wrapDataKey, type StoreCipher } from "./cipher.js";
 import { openFrom, sealTo, type Sealed } from "./box.js";
+import { assertLoopStopped } from "./loop-marker.js";
 
 /**
  * The law DIL stamps onto a substrate. A resume whose stored claim does not match
@@ -57,6 +58,8 @@ export interface StoreLayout {
   readonly claimFile: string;
   /** The store's data key, wrapped under the host's key (cipher.ts). */
   readonly keyFile: string;
+  /** The mark of a running loop (loop-marker.ts): there while the loop runs. */
+  readonly runningFile: string;
 }
 
 /**
@@ -112,6 +115,7 @@ export function layoutFor(root: string, sub: Substrate = fsSubstrate()): StoreLa
     commits: sub.join(root, "store", "commits"),
     claimFile: sub.join(root, "store", "DIL-CLAIM.json"),
     keyFile: sub.join(root, "store", "DIL-KEY.json"),
+    runningFile: sub.join(root, "store", "RUNNING.json"),
   };
 }
 
@@ -196,21 +200,21 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
  * made once, when the store is first given a key, and kept wrapped under the
  * host's key in `DIL-KEY.json`; here it is unwrapped — or the key is refused as
  * not this store's. The host's key itself is written nowhere.
+ *
+ * Refused while the loop runs (v0.4.0 §9: "An implementation MUST NOT offer a
+ * way to read the store's files while the loop runs"): the loop's own opening
+ * is `loopStoreCipher`, which the daemon alone uses, before it marks the store.
  */
 export function openStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher {
-  return storeCipher(layout, hostKey, sub, true)!;
+  assertLoopStopped(layout);
+  return loopStoreCipher(layout, hostKey, sub);
 }
 
 /**
- * The cipher of a store that is only read (an audit, with the copy of the key
- * the guardian holds): nothing is written. Undefined where the store holds no
- * wrapped key — it rests in the clear.
+ * The store's cipher as the loop opens it, at requisition. Not exported from the
+ * package: it is the daemon's, and the test fixture's (fixture-key.ts).
  */
-export function readStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher | undefined {
-  return storeCipher(layout, hostKey, sub, false);
-}
-
-function storeCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate, make: boolean): StoreCipher | undefined {
+export function loopStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher {
   if (hostKey.length !== KEY_BYTES) {
     throw new SubstrateClaimError(`the host's key to the store is ${hostKey.length} bytes; it is ${KEY_BYTES}`);
   }
@@ -224,7 +228,6 @@ function storeCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate, m
     if (typeof kept.wrapped !== "string") throw new SubstrateClaimError(`${layout.keyFile} holds no wrapped key`);
     return createStoreCipher(unwrapDataKey(hostKey, kept.wrapped));
   }
-  if (!make) return undefined;
   const dataKey = newDataKey();
   (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify({ wrap: "AES-KW (RFC 3394)", wrapped: wrapDataKey(hostKey, dataKey), createdAt: Date.now() }, null, 2) + "\n");
   return createStoreCipher(dataKey);
@@ -281,11 +284,20 @@ export function keepGuardianCopy(
 
 /**
  * The store's cipher as its guardian opens it, with the private half of its key
- * to the backup: to read the store's files when the host is down. Nothing is
- * written. Throws where there is no copy for this guardian, or the key is not
- * the one it was sealed to.
+ * to the backup: to read the store's files while the loop is not running — the
+ * one reading of them from outside the loop that v0.4.0 §9 allows. Nothing is
+ * written. Throws while the loop runs (`LoopRunningError`; `loopStopped`, where
+ * this machine cannot tell, is the guardian's word that it does not), where
+ * there is no copy for this guardian, or where the key is not the one it was
+ * sealed to.
  */
-export function guardianStoreCipher(layout: StoreLayout, guardianBoxPrivateKey: string, sub: Substrate = fsSubstrate()): StoreCipher {
+export function guardianStoreCipher(
+  layout: StoreLayout,
+  guardianBoxPrivateKey: string,
+  opts: { readonly loopStopped?: boolean } = {},
+  sub: Substrate = fsSubstrate(),
+): StoreCipher {
+  assertLoopStopped(layout, opts);
   const kept = readKept(layout, sub);
   if (kept.guardian === undefined) throw new SubstrateClaimError("the store keeps no guardian's copy of its key: no one stands as guardian");
   try {

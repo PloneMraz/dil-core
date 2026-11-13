@@ -22,7 +22,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { claimSubstrate, keepGuardianCopy, openStoreCipher, type StoreLayout } from "../store/substrate.js";
+import { claimSubstrate, keepGuardianCopy, loopStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
 import { createArchiver, type Archiver } from "../store/archive.js";
 import { ARCHIVE_PLACES, archivePlaces } from "../store/event-sink.js";
@@ -137,7 +137,7 @@ export function requisition(
   }
   const layout = claimSubstrate(root);
   const hostKey = host.store.key();
-  const cipher = openStoreCipher(layout, hostKey);
+  const cipher = loopStoreCipher(layout, hostKey);
   // The one copy of the store's key held outside the host: the guardian's, sealed to its key; none where there is no guardian.
   keepGuardianCopy(layout, hostKey, host.guardian);
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
