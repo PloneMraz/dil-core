@@ -6,6 +6,24 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 07:52 — docs: bản sao chìa của Người Giám Hộ là ngoại lệ duy nhất của việc đọc qua agent
+**Commit:** `df86090`
+
+Plone chỉ ra (2026-11-13): ở protocol §9, câu "An outside reader reads through the agent, never from the disk, and never holds the key that decrypts the store" mâu thuẫn với chính mục đó. Mục đó cho Người Giám Hộ giữ một bản sao chìa giải mã được store. Mục "The gap" và §11 cũng thừa nhận có việc đọc từ đĩa mà không để lại bản ghi. Việc đọc đó là chủ ý, nên luật giờ ghi nó thành ngoại lệ.
+
+- **§9 "The store is closed":**
+  - Bản sao chìa của Người Giám Hộ là ngoại lệ duy nhất.
+  - Khi loop không chạy, không có agent để đọc qua. Lúc đó Người Giám Hộ ĐƯỢC PHÉP đọc store từ đĩa bằng bản sao chìa.
+  - Người Giám Hộ chỉ được đọc, không cần right hay read key, và không có bản ghi nào được tạo.
+  - Khi loop đang chạy, Người Giám Hộ đọc qua agent bằng đường guardianship, như mọi người đọc khác.
+  - Ngoài Người Giám Hộ, không ai đọc từ đĩa hay giữ chìa giải mã store.
+- **§9 "The gap" và §11:** việc Người Giám Hộ đọc là đặc quyền. Người khác có cả đĩa lẫn bản sao chìa thì protocol không ngăn được; nó chỉ giới hạn bản sao vào một vị trí.
+- **Các nơi sửa theo:** đặc tả v10 (theo giọng văn của nó), CONTEXT.md §7 và §7a, AGENTS.md, và các comment trích protocol trong `daemon.ts`, `opening.test.ts`, `resist-event.ts`.
+
+Mã không đổi. `tsc` sạch. Hai văn bản chưa công bố nên được sửa tại chỗ.
+
+---
+
 ### 06:57 — docs: CONTEXT.md theo kịp v0.4.0
 **Commit:** `5fa9071`
 
