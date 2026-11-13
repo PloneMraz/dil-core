@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:35 — docs: rút lại việc từ chối và nhận lại Người Giám Hộ, trong protocol, đặc tả và các tài liệu hướng dẫn
+**Commit:** `cc5ba78`
+
+- **Protocol v0.4.0 §9 "Refusing the guardian":**
+  - agent ĐƯỢC PHÉP rút lại việc từ chối cho đến khi nó có hiệu lực, kể cả khi đang hoãn phục hồi, vì không quyền nào thay đổi. Việc rút được ghi lại và báo cho Người Giám Hộ. Nếu agent từ chối lại, thời hạn tính lại trọn vẹn từ đầu.
+  - agent ĐƯỢC PHÉP nhận lại Người Giám Hộ đã bị từ chối, bằng hành vi của chính nó. Chỉ nhận lại được người đã ký nhận vị trí mới sau khi việc từ chối có hiệu lực, và không khi đang có lệnh phục hồi. Việc nhận lại được ghi lại và báo cho Người Giám Hộ. Bốn đặc quyền trở lại cùng lúc, và bản sao chìa chứa mọi epoch.
+- **§9 "Addressed to its own keeper" và tiêu chí 6 của §13:** thêm cả hai hành vi.
+- **Đặc tả v10:** nói cùng điều đó theo giọng văn của nó, kèm hai lối ra cho agent được báo là sẽ không còn ai cứu.
+- **Các tài liệu khác:** CONTEXT.md §7a, AGENTS.md, mục Deferred của README.
+
+---
+
 ### 09:34 — feat: rút lại việc từ chối trước khi có hiệu lực; nhận lại Người Giám Hộ đã bị từ chối
 **Commit:** `06db200`
 
