@@ -6,6 +6,23 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 08:25 — feat: chìa của host chỉ dùng trong loop; quick start đọc qua agent
+**Commit:** `bf72eb8`
+
+Plone chọn cách A (2026-11-13): package không cung cấp cách nào để mở file của store bằng chìa của host, dù loop đang chạy hay đã dừng. Lối đọc thẳng duy nhất là bản sao chìa của Người Giám Hộ, và chỉ khi loop dừng.
+
+- **Bỏ khỏi package:** `openStoreCipher`. Daemon mở store qua `loopStoreCipher`, hàm không export ra ngoài package; chỉ `requisition.ts` và fixture của test dùng nó. `fixtureCipher` cũng thôi export; `FIXTURE_KEY` vẫn export.
+- **`inspectEventLog` và `checkConformance`:** giờ nhận `Pick<EventLog, "all">`, nên đọc được log lấy qua agent (`daemon.reading`).
+- **Quick start trong README:**
+  - host khai một Người Giám Hộ (identity của họ được tạo trên máy riêng; ở đây tạo tại chỗ để ví dụ tự chạy được);
+  - trước khi `close()`, Người Giám Hộ ký lời yêu cầu (`signAsk`, `askOpening`) và đọc log qua agent (`reading`); lần mở này được ghi vào log;
+  - script đã được chạy đúng như viết trong README;
+  - mẫu output được làm mới từ lần chạy đó: 83 bản ghi, bản ghi cuối là lần mở. Mẫu cũ ghi 72 bản ghi, đã lệch từ trước.
+- **README, mục Deferred:** nói cùng điều đó.
+- **Test:** kiểm rằng package không export `openStoreCipher`, `loopStoreCipher`, `readStoreCipher`, `fixtureCipher`. 537 test qua.
+
+---
+
 ### 08:10 — feat: khi loop chạy, không chìa nào đọc được file của store; bỏ dil --key
 **Commit:** `defe66a`
 
