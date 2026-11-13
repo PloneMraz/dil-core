@@ -6,6 +6,36 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:12 — feat: agent được từ chối Người Giám Hộ; việc từ chối có hiệu lực sau thời hạn báo trước
+**Commit:** `8b02bb2`
+
+Plone quyết định (2026-11-13):
+- Từ chối là rút cả bốn đặc quyền trong một lần: mở store bằng đường guardianship, bản sao chìa của store, một chìa mở sao lưu, và quyền ký lệnh phục hồi.
+- Việc từ chối có hiệu lực sau một thời hạn báo trước.
+- Agent không bắt buộc phải còn ai giữ chìa, nhưng phải nhận tín hiệu "sau việc này không ai cứu được bạn" trước khi việc từ chối có hiệu lực.
+
+Thay đổi:
+- **Hành vi mới của agent:** `{kind: "refuse-guardian"}`, gửi cho chính daemon của nó. Hành vi này bị từ chối, và agent được báo lý do, khi:
+  - không ai đứng ở vị trí Người Giám Hộ;
+  - đã có một lần từ chối đang chờ;
+  - đang có lệnh phục hồi được báo trước hoặc đang bị hoãn.
+- **Khi hợp lệ:** bản ghi `refusal` ghi Người Giám Hộ theo key và theo neo danh tính, cùng thời điểm có hiệu lực là `REFUSAL_TERM_MS` sau đó (khai là một ngày). Người Giám Hộ được báo qua `onGuardianNotice`.
+- **Cảnh báo:** nếu không delegate nào agent đã chỉ định giữ chìa phục hồi, agent nhận tín hiệu `guardian:refusal-alone`. Việc từ chối chỉ có hiệu lực sau khi một cycle đã gặp tín hiệu này.
+- **Trong thời hạn:** Người Giám Hộ vẫn giữ đặc quyền, nên có thể trả lời, hoặc cứu agent. Một lần phục hồi về điểm trước lúc từ chối sẽ huỷ luôn việc từ chối, cùng với nhánh đã tạo ra nó.
+- **Khi hết hạn mà không có lệnh phục hồi nào đang chờ:** ghi bản ghi `refused`, rồi:
+  - chấm dứt các quyền Người Giám Hộ đang giữ;
+  - chuyển data key sang epoch mới, để những gì họ đã giữ không mở được gì ghi sau đó;
+  - lấy lại bản sao chìa;
+  - gửi lại toàn bộ sao lưu cho những người còn giữ chìa, hoặc giữ ủy thác nếu không còn ai;
+  - từ chối mọi lệnh ký bằng key của họ;
+  - báo cho Người Giám Hộ.
+- **Qua các lần khởi động:** Người Giám Hộ đã bị từ chối thì vẫn bị từ chối, dưới bất kỳ key nào, dù host vẫn khai họ (agent nhận tín hiệu `guardian:declared-refused`). Một người khác được nhận mặc định.
+- **Bản sao chìa của Người Giám Hộ:** giờ do daemon giữ, sau khi đã đọc log. `requisition` không còn niêm phong lại bản sao cho bất kỳ ai host khai.
+- **Bộ kiểm conformance:** đọc được hai bản ghi `refusal` và `refused`; không còn tính Người Giám Hộ đã bị từ chối là người được ký lệnh; thêm một claim: mọi lần từ chối đều có hiệu lực không sớm hơn thời hạn của nó, và sau đó không gì được mở bằng đường guardianship cho Người Giám Hộ đã bị từ chối.
+- **Test:** bốn test trong `guardian.test.ts`; hai test trên store thật trong `keeper-run.test.ts` (epoch mới, bản sao chìa bị lấy, lệnh phục hồi bị từ chối; và việc cứu trong thời hạn). 548 test qua.
+
+---
+
 ### 09:05 — feat: data key của store có epoch; secret của agent có gốc riêng
 **Commit:** `56dbeec`
 
