@@ -6,6 +6,31 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:34 — feat: rút lại việc từ chối trước khi có hiệu lực; nhận lại Người Giám Hộ đã bị từ chối
+**Commit:** `06db200`
+
+Plone duyệt cả hai (2026-11-13).
+
+**Rút lại: `{kind: "withdraw-refusal"}`**
+- Rút được cho đến khi bản ghi `refused` được ghi: trong thời hạn, và cả sau thời hạn khi việc từ chối vẫn đang chờ (chờ agent gặp tín hiệu cảnh báo, hoặc chờ một lệnh phục hồi xong).
+- Rút được cả khi đang hoãn phục hồi. Hoãn cấm thay đổi quyền, mà rút việc từ chối không thay đổi quyền nào.
+- Bản ghi `refusal-withdrawn` chỉ ra lần từ chối được rút, và Người Giám Hộ được báo.
+- Câu cảnh báo cho agent còn lại một mình giờ nêu cả hai lối ra: chỉ định một delegate, hoặc rút lại việc từ chối.
+- Nếu agent từ chối lại sau khi đã rút, thời hạn tính lại trọn vẹn từ đầu.
+
+**Nhận lại: `{kind: "accept-guardian"}`**
+- Phải là hành vi của chính agent; host khai lại thì không đủ.
+- Chỉ nhận lại được Người Giám Hộ đã ký nhận vị trí lần nữa, với chữ ký có thời điểm sau khi việc từ chối có hiệu lực.
+- Không nhận lại được khi đang có lệnh phục hồi được báo trước hay đang bị hoãn.
+- Bản ghi `reacceptance` chỉ ra lần từ chối được nhận lại và thời điểm ký lần nhận vị trí mới.
+- Đặc quyền trở lại với Người Giám Hộ: bản sao chìa chứa mọi epoch, nên họ đọc được toàn bộ store, kể cả khoảng thời gian bị từ chối. Sao lưu lại được gửi cho họ. Người Giám Hộ được báo, và agent nhận tín hiệu `guardian:reaccepted`.
+
+**Bộ kiểm conformance:** đọc được cả hai bản ghi mới. Claim về việc từ chối giờ báo lỗi khi: một lần từ chối có hiệu lực sau khi đã bị rút; việc rút diễn ra sau khi từ chối đã có hiệu lực; hoặc Người Giám Hộ được nhận lại với chữ ký có từ trước khi việc từ chối có hiệu lực. Store lại được phép mở cho Người Giám Hộ đã được nhận lại.
+
+**Test:** hai test trong `guardian.test.ts`; một trong `hold.test.ts` (rút lại khi đang hoãn); một trên store thật trong `keeper-run.test.ts` (bản sao mới chứa cả hai epoch, đọc được toàn bộ log). 552 test qua.
+
+---
+
 ### 09:14 — docs: vị trí Người Giám Hộ và việc từ chối, trong protocol, đặc tả và các tài liệu hướng dẫn
 **Commit:** `70ff561`
 
