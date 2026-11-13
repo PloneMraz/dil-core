@@ -339,7 +339,8 @@ function coversAllLayers(layers: ReadonlySet<number>): boolean {
 }
 
 export function checkConformance(
-  events: EventLog,
+  // Only its records are read: a log on disk, or one read through the agent (`daemon.reading`).
+  events: Pick<EventLog, "all">,
   facts: ObservableFacts = {},
 ): ConformanceReport {
   const records = events.all();

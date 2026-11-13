@@ -18,7 +18,8 @@ import { dirBackupPlace } from "./runtime/backup.js";
 import { createGlobMod } from "./loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "./loop/layers/index.js";
 import { persistence, type PredictRule } from "./loop/layers/t5.js";
-import { guardianStoreCipher, layoutFor, openStoreCipher } from "./store/substrate.js";
+import { guardianStoreCipher, layoutFor } from "./store/substrate.js";
+import * as dilCore from "./index.js";
 import { LoopRunningError } from "./store/loop-marker.js";
 import { spawnSync } from "node:child_process";
 import { readLogRecords } from "./store/event-sink.js";
@@ -133,8 +134,11 @@ test("while the loop runs, the copy of the key does not touch the store's files;
     assert.equal(call("read", "verify", w.root, w.keysFile, "--loop-stopped").code, 2);
     // Nor does the library offer a way round the tool.
     assert.throws(() => guardianStoreCipher(layout, keys.boxPrivateKey), LoopRunningError);
-    // And the host's own key opens nothing from outside the loop while it runs.
-    assert.throws(() => openStoreCipher(layout, FIXTURE_KEY()), LoopRunningError);
+    // And the package offers no opening of the store's files under the host's key at all: that key is the loop's.
+    assert.equal("openStoreCipher" in dilCore, false);
+    assert.equal("loopStoreCipher" in dilCore, false);
+    assert.equal("readStoreCipher" in dilCore, false);
+    assert.equal("fixtureCipher" in dilCore, false);
 
     // The loop stops: the mark goes, and the guardian reads.
     d.stop();

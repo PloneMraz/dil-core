@@ -196,23 +196,18 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
 }
 
 /**
- * The store's cipher, from the host's key (protocol v0.4.0 §9). The data key is
- * made once, when the store is first given a key, and kept wrapped under the
- * host's key in `DIL-KEY.json`; here it is unwrapped — or the key is refused as
- * not this store's. The host's key itself is written nowhere.
+ * The store's cipher, from the host's key (protocol v0.4.0 §9), as the loop
+ * opens it at requisition. The data key is made once, when the store is first
+ * given a key, and kept wrapped under the host's key in `DIL-KEY.json`; here it
+ * is unwrapped — or the key is refused as not this store's. The host's key
+ * itself is written nowhere.
  *
- * Refused while the loop runs (v0.4.0 §9: "An implementation MUST NOT offer a
- * way to read the store's files while the loop runs"): the loop's own opening
- * is `loopStoreCipher`, which the daemon alone uses, before it marks the store.
- */
-export function openStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher {
-  assertLoopStopped(layout);
-  return loopStoreCipher(layout, hostKey, sub);
-}
-
-/**
- * The store's cipher as the loop opens it, at requisition. Not exported from the
- * package: it is the daemon's, and the test fixture's (fixture-key.ts).
+ * The daemon's alone (and the test fixture's, fixture-key.ts): it is not
+ * exported from the package. The host's key is used inside the loop and nowhere
+ * else (Plone, 2026-11-13): there is no reading of the store's files under it
+ * from outside the loop, the loop running or not. The one such reading is the
+ * guardian's, with its own copy, while the loop is not running
+ * (`guardianStoreCipher`); every other goes through the agent (`daemon.reading`).
  */
 export function loopStoreCipher(layout: StoreLayout, hostKey: Uint8Array, sub: Substrate = fsSubstrate()): StoreCipher {
   if (hostKey.length !== KEY_BYTES) {

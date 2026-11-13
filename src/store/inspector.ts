@@ -49,7 +49,7 @@ export function inspectData(store: DataStore): string {
 }
 
 /** Render the `[event]` log: one line per activity/scar (the datum's diary). */
-export function inspectEventLog(log: EventLog): string {
+export function inspectEventLog(log: Pick<EventLog, "all">): string {
   const records = log.all();
   const lines = records.map((r, i) => {
     if (r.kind === "scar") {

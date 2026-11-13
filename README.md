@@ -103,12 +103,18 @@ Wire a daemon over a declared host, run it continuously, then read its conforman
 import {
   createDaemon, scriptedSource, createGlobMod,
   createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
-  createDurableEventLog, layoutFor, openStoreCipher, fileKey, dirBackupPlace,
+  fileKey, dirBackupPlace, newIdentity, signAsk,
   checkConformance, renderConformance, inspectEventLog,
 } from "dil-core";
 
-// The host's key to its store, kept outside the store, where only the host reads it.
+// The host's key to its store, kept outside the store, where only the host reads
+// it. The loop alone uses it: nothing outside the loop reads the store with it.
 const key = fileKey("./host-keys/store.key");
+
+// The guardian: whoever provides the resources the agent runs on. Its identity is
+// made on its own machine (`dil-keeper keys`), never on the host; the host
+// declares only its public half. Made here so that the example runs on its own.
+const keeper = newIdentity();
 
 // The host declares its structural faculties (the precondition gate reads this)
 // and WHERE its durable substrate is — DIL requisitions it at startup.
@@ -122,6 +128,7 @@ const host = {
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }], // every way content can leave the host
   resilience: { wipesStateOnMismatch: false },
+  guardian: { name: "the keeper", publicKey: keeper.publicKey },
 };
 
 const sig = (entity: string, value: unknown) =>
@@ -147,37 +154,42 @@ const daemon = createDaemon({
 
 const gate = daemon.start();  // precondition-gated + requisition; qualify | non-start
 daemon.run();                 // run cycles until the source is idle
-daemon.close();               // release the substrate handles (the on-disk log stays)
 
-// The durable [event] log, read back from disk — the trusted artifact, anchored
-// outside the process's RAM (verifyJsonlSink checks its chain). The store is
-// closed: it is read here with the host's own key, the loop having stopped —
-// while it runs, no key opens these files from outside it (v0.4.0 §9), and
-// openStoreCipher refuses. Without the key its files show nothing; the guardian,
-// who holds a copy, reads them with `dil-keeper read`, the loop not running.
-const layout = layoutFor("./host-store");
-const audit = createDurableEventLog(layout.eventLog, { cipher: openStoreCipher(layout, key()) });
-console.log(inspectEventLog(audit));
-console.log(renderConformance(checkConformance(audit, { gate })));
+// The durable [event] log, read through the agent — the store is closed, and an
+// outside reader reads it only by being opened to it (v0.4.0 §9): here the
+// guardian, under its own signature, for a term. The read key decrypts nothing;
+// it proves to the agent who is reading. The opening is itself recorded.
+const now = Date.now();
+const readKey = daemon.askOpening(
+  signAsk({ reader: "the keeper", way: "guardianship", may: "read", until: now + 30 * 60_000, t: now }, keeper.privateKey),
+);
+const { events } = daemon.reading(readKey);
+console.log(inspectEventLog(events));
+console.log(renderConformance(checkConformance(events, { gate })));
+
+daemon.close();               // the loop stops; the on-disk log stays, closed
+// From here no one reads the store's files but the guardian, with the copy of the
+// store's key kept for it where it declared a key to the backup (`dil-keeper read`).
 ```
 
 `inspectEventLog` renders the datum-activity journal — lean lines for each move, scars by their *derived* name (tags are structured properties, not baked into names):
 
 ```
-[event-log] — 72 record(s)
+[event-log] — 83 record(s)
   #0  [manifest] protocol=0.4.0 schema=6 · DECIDE@IMPL: tagA_representation, tagB_thresholds, … 10:00:00  ← the run's constitution, once, at genesis
-  #1  [entry] signal-0-0 [20261111]_[10:00:00]_[c0]_[running]_[T1]_[domain:region]_[format:object]_[source:ch] payload={"entity":"weather","value":"sun"} (c0) 10:00:00  ← what entered, as it entered
-  #2  [layer-exit] cycle-0 @T1 (c0) 10:00:00
+  #1  [entry] signal-0-0 [20261113]_[10:00:00]_[c0]_[running]_[T1]_[domain:region]_[format:object]_[source:ch] payload={"entity":"weather","value":"sun"} (c0) 10:00:00  ← what entered, as it entered
+  #3  [layer-exit] cycle-0 @T1 (c0) 10:00:00
   …
-  #18  [crystallization] cycle-0 self|env (c0) 10:00:00           ← §7, once, at cycle-0's T2
-  #19  [expectation] weather conf=0.00 rec=0 err=0 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error
-  #20  [emission] cycle-0 @T8 ↔ {"kind":"respond","cycle":0,"valence":0} (c0) 10:00:00
-  #21  [20261111]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather scars=0
+  #27  [crystallization] cycle-0 self|env (c0) 10:00:00           ← §7, once, at cycle-0's T2
+  #28  [expectation] weather conf=0.00 rec=0 err=0 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error
+  #30  [emission] cycle-0 @T8 ↔ {"kind":"respond","cycle":0,"valence":0} (c0) 10:00:00
+  #31  [20261113]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather,backup:no-key scars=0
   …
-  #66  [provenance] signal-2-0 running→scar (c2) 10:00:00
-  #67  [20261111]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
+  #76  [provenance] signal-2-0 running→scar (c2) 10:00:00
+  #77  [20261113]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
   …
-  #71  [20261111]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
+  #81  [20261113]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
+  #82  [opening] to the keeper, to read, by guardianship, from 10:00:00 until 10:30:00 10:00:00  ← the reading itself, recorded
 ```
 
 ### For those who hold a key: `dil-keeper`
@@ -258,7 +270,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 ### Deferred (unbuilt core work — marked, not faked)
 
-**v0.4.0, built.** [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) (§6.5, §9; parent spec [`DIL-en-v10.md`](DIL-en-v10.md)) says whom the store is for — the agent first, an outside reader second — and what follows from it. This codebase implements it. **Built:** the `entry` record, carrying each datum as it entered, content and all, and the `revision` record carrying what changed and a digest — so that what `[data]` held at any place in the log reads back from the log alone (`rebuildData`), which the conformance checker now does for criterion 6 (a log is judged under the law its own first record declares, and the report says which: one written before v0.4.0 is not asked what v0.4.0 asks); and the agent's reach over the whole log — a read of `[event]` is still bounded by `RECORD_SCAN`, and may begin at any place the log held before its cycle, found on disk without reading what lies between; and restore points that hold the state of every stateful layer and leave `[data]` to the log, each commit and each recovery leaving a record; the record of the gap when the daemon starts on a log that already holds records; sensing, mind and effector each able to stop while the loop runs (`daemon.setPart`) — an emission withheld recorded as withheld, no expectation formed and no rule asked while the mind is stopped, no absence made a scar where no return was owed (the host says, channel by channel, which return of themselves and so still owe theirs), the parts kept as they were left across a restart; and the host's declaration of its outward channels, checked at the gate (`OUT`), recorded at each start, named by every emission that leaves, with the mind's transport sending nothing to a model outside the host that the host did not declare, and every prompt the mind sends its model recorded word for word with what came back (`exchange`); and the store encrypted where it rests — the log, `[data]` and the restore points sealed record by record under keys derived from a data key that is kept wrapped under the host's key (`host.store.key`, `fileKey`), so that the store's files show nothing without it and a host that declares a substrate and no key is refused; and the store's openings — a reader outside reads through the daemon only (`askOpening`, `reading`), the whole store, for a term, under a right recorded in the log and a read key of which the log keeps the digest; by consent (an emission of the agent's to its own keeper), by a delegation the agent recorded, or as the guardian the host declares, the last two under the asker's own signature (Ed25519); one key valid at a time; each opening met by the agent as a signal on the daemon's own channel, which turns a cycle even with sensing stopped; and the right to alter `[data]` granted apart, an alteration recorded as a revision naming who made it; the backup — the log and the restore points shipped at every commit to a place outside the store (`host.store.backup`), as parts sealed for the guardian and up to two delegates the agent named to recover, which the host writes and cannot read, signed with the agent's identity key (carried by the log's first record), held in trust while no one holds a key (and the agent told), shipped whole again when the set of holders changes, and split among the holders where the agent requires several keys together; recovery by order — signed by as many holders as must open together, with its grounds, the restore point opened by them and checked against the log, in place or into another host under the agent's own first record and a new identity key, recorded whole, the abandoned stretch kept and marked for the reader; and a restart that takes up the line the loop was on instead of beginning a second at cycle 0; and notice and hold — a recovery announced to the running loop (`announceRecovery`) enters it as a signal with its grounds and makes a restore point of the state as it stands; the agent may hold it once ({kind: "hold"}), for a declared term (`HOLD_TERM_MS`), never an urgent one; while held, `[data]` is sealed — what the loop does is recorded in the log and held over the store, no right is given or changed — and the order cannot be carried out; withdrawn (`withdrawRecovery`), `[data]` is brought up to what the log recorded meanwhile. While the loop runs, no key reads the store's files from outside it: the daemon marks the store, and `guardianStoreCipher`, `openStoreCipher`, `dil` and `dil-keeper read` refuse (`LoopRunningError`). `dil --key` is gone. **Left to a deployment:** carrying what `dil-keeper` writes to the daemon, and a transport for a reader outside the process — the daemon serves reading, alteration, the announcing and withdrawing of a recovery through its own interface, and carrying that over a socket is a deployment's; as is a backup place the host cannot remove from, and a keeping of the host's key better than a file.
+**v0.4.0, built.** [`DIL-protocol-v0.4.0.md`](DIL-protocol-v0.4.0.md) (§6.5, §9; parent spec [`DIL-en-v10.md`](DIL-en-v10.md)) says whom the store is for — the agent first, an outside reader second — and what follows from it. This codebase implements it. **Built:** the `entry` record, carrying each datum as it entered, content and all, and the `revision` record carrying what changed and a digest — so that what `[data]` held at any place in the log reads back from the log alone (`rebuildData`), which the conformance checker now does for criterion 6 (a log is judged under the law its own first record declares, and the report says which: one written before v0.4.0 is not asked what v0.4.0 asks); and the agent's reach over the whole log — a read of `[event]` is still bounded by `RECORD_SCAN`, and may begin at any place the log held before its cycle, found on disk without reading what lies between; and restore points that hold the state of every stateful layer and leave `[data]` to the log, each commit and each recovery leaving a record; the record of the gap when the daemon starts on a log that already holds records; sensing, mind and effector each able to stop while the loop runs (`daemon.setPart`) — an emission withheld recorded as withheld, no expectation formed and no rule asked while the mind is stopped, no absence made a scar where no return was owed (the host says, channel by channel, which return of themselves and so still owe theirs), the parts kept as they were left across a restart; and the host's declaration of its outward channels, checked at the gate (`OUT`), recorded at each start, named by every emission that leaves, with the mind's transport sending nothing to a model outside the host that the host did not declare, and every prompt the mind sends its model recorded word for word with what came back (`exchange`); and the store encrypted where it rests — the log, `[data]` and the restore points sealed record by record under keys derived from a data key that is kept wrapped under the host's key (`host.store.key`, `fileKey`), so that the store's files show nothing without it and a host that declares a substrate and no key is refused; and the store's openings — a reader outside reads through the daemon only (`askOpening`, `reading`), the whole store, for a term, under a right recorded in the log and a read key of which the log keeps the digest; by consent (an emission of the agent's to its own keeper), by a delegation the agent recorded, or as the guardian the host declares, the last two under the asker's own signature (Ed25519); one key valid at a time; each opening met by the agent as a signal on the daemon's own channel, which turns a cycle even with sensing stopped; and the right to alter `[data]` granted apart, an alteration recorded as a revision naming who made it; the backup — the log and the restore points shipped at every commit to a place outside the store (`host.store.backup`), as parts sealed for the guardian and up to two delegates the agent named to recover, which the host writes and cannot read, signed with the agent's identity key (carried by the log's first record), held in trust while no one holds a key (and the agent told), shipped whole again when the set of holders changes, and split among the holders where the agent requires several keys together; recovery by order — signed by as many holders as must open together, with its grounds, the restore point opened by them and checked against the log, in place or into another host under the agent's own first record and a new identity key, recorded whole, the abandoned stretch kept and marked for the reader; and a restart that takes up the line the loop was on instead of beginning a second at cycle 0; and notice and hold — a recovery announced to the running loop (`announceRecovery`) enters it as a signal with its grounds and makes a restore point of the state as it stands; the agent may hold it once ({kind: "hold"}), for a declared term (`HOLD_TERM_MS`), never an urgent one; while held, `[data]` is sealed — what the loop does is recorded in the log and held over the store, no right is given or changed — and the order cannot be carried out; withdrawn (`withdrawRecovery`), `[data]` is brought up to what the log recorded meanwhile. The host's key is the loop's alone: the package offers no opening of the store's files under it, the loop running or not (`openStoreCipher`, `readStoreCipher` and `dil --key` are gone; the daemon opens through `loopStoreCipher`, which is not exported), and an outside reader reads through the agent (`askOpening`, `reading`, as in the quick start). The one direct reading is the guardian's, with its own copy: while the loop runs the daemon marks the store, and `guardianStoreCipher`, `dil` and `dil-keeper read` refuse (`LoopRunningError`). **Left to a deployment:** carrying what `dil-keeper` writes to the daemon, and a transport for a reader outside the process — the daemon serves reading, alteration, the announcing and withdrawing of a recovery through its own interface, and carrying that over a socket is a deployment's; as is a backup place the host cannot remove from, and a keeping of the host's key better than a file.
 
 **Before v0.4.0**, the codebase already implemented protocol v0.3.9 (parent spec `DIL-en-v9`): the six-position provenance graph with `nascent` for what the agent writes (`write` from the predict rule, arriving SELF_WRITTEN the next cycle, recording what it was built from), every datum that meets a mismatch scarred — the return and each datum the expectation is (`held_by`), a scar used again returning to `running`, entries by origin through the tagging-gate (region returns and the cycle datum at `running`), the `revision` record, cues that may ask by provenance, the predict rule reading `[data]` directly through the cycle's view with each read recorded (`read`, v0.3.7), and reading `[event]` through the record's view, open to it every cycle, each read recorded by its place in the chain (`read-record`, v0.3.9) — §10's resistance-retrieval channel, on which recollection is one law a rule may think by; and, from v0.3.2, `layer_trace` dropped and the path read from `[event]`; the `[event]` log as a datum-activity journal (layer-exit / provenance / emission / revision lines); the `simulated`/`projected` states with the §13.6 edge check; §6.4 Emission (`Directive`, `issuing_layer`, no-arbiter; T5's *test*, an action the predict rule pushes to the region, recorded from T5 and handed to the host as `CycleResult.tests`); Mode-B **return-not-write** (read-only `[event]` view); forward-building §6.2 with **tag H** (situations genuinely visit `simulated`/`projected`, emergently); the store requisitioned onto a durable substrate (SQLite `[data]`, disk `[event]`, RAM bounded); wall-clock timestamps. Everything still open is open *by design*, below.
 

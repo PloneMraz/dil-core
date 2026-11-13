@@ -154,7 +154,6 @@ export {
   fsSubstrate,
   layoutFor,
   claimSubstrate,
-  openStoreCipher,
   keepGuardianCopy,
   guardianStoreCipher,
   SubstrateClaimError,
@@ -193,6 +192,7 @@ export {
   type StoreCipher,
 } from "./cipher.js";
 
-export { FIXTURE_KEY, fixtureCipher } from "./fixture-key.js";
+// The fixture key, for tests and examples; the cipher it opens is the daemon's way in, and is not exported (fixture-key.ts).
+export { FIXTURE_KEY } from "./fixture-key.js";
 
 export { assertLoopStopped, loopState, markRunning, markStopped, LoopRunningError, type LoopState, type RunningMark } from "./loop-marker.js";
