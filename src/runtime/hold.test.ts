@@ -33,6 +33,7 @@ import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { checkConformance } from "../conformance/checker.js";
 import type { CommitRecord, EntryActivity, HoldRecord, LogRecord, NoticeRecord, RecoveryRecord } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
+import { fixtureGuardian } from "./fixture-guardian.js";
 
 type Keys = Identity & BoxKey;
 const guardian: Keys = { ...newIdentity(), ...newBoxKey() };
@@ -61,7 +62,7 @@ function world(name: string) {
     emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: false },
-    guardian: { name: "the keeper", publicKey: guardian.publicKey, boxPublicKey: guardian.boxPublicKey },
+    guardian: fixtureGuardian("the keeper", guardian),
   };
   let fed = 0;
   const start = (recovery?: Parameters<typeof createDaemon>[0]["recovery"]): Daemon => {

@@ -33,7 +33,7 @@ If a design ever has DIL generating output to the world, commanding the model, o
 
 ## Status
 
-All six build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **537 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All six build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **540 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -103,7 +103,7 @@ Wire a daemon over a declared host, run it continuously, then read its conforman
 import {
   createDaemon, scriptedSource, createGlobMod,
   createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
-  fileKey, dirBackupPlace, newIdentity, signAsk,
+  fileKey, dirBackupPlace, newIdentity, signAsk, declareGuardian, evidenceDigest,
   checkConformance, renderConformance, inspectEventLog,
 } from "dil-core";
 
@@ -111,10 +111,17 @@ import {
 // it. The loop alone uses it: nothing outside the loop reads the store with it.
 const key = fileKey("./host-keys/store.key");
 
-// The guardian: whoever provides the resources the agent runs on. Its identity is
-// made on its own machine (`dil-keeper keys`), never on the host; the host
-// declares only its public half. Made here so that the example runs on its own.
+// The guardian: whoever provides the resources the agent runs on. It takes the
+// position up on its own machine (`dil-keeper keys`, then `dil-keeper accept`):
+// what it provides, who it is — anchored by the digest of its evidence, a
+// document or a face, which never enters the store — signed with its identity.
+// The host declares what it signed. Made here so that the example runs on its own.
 const keeper = newIdentity();
+const evidence = "the keeper's identity document"; // what the deployment checks it against
+const guardian = declareGuardian(
+  { name: "the keeper", grounds: ["the machine the agent runs on"], identity: { method: "identity document", digest: evidenceDigest(evidence) } },
+  keeper,
+);
 
 // The host declares its structural faculties (the precondition gate reads this)
 // and WHERE its durable substrate is — DIL requisitions it at startup.
@@ -128,7 +135,7 @@ const host = {
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }], // every way content can leave the host
   resilience: { wipesStateOnMismatch: false },
-  guardian: { name: "the keeper", publicKey: keeper.publicKey },
+  guardian, // its grounds, its anchored identity, its acceptance — checked at the gate
 };
 
 const sig = (entity: string, value: unknown) =>
@@ -157,11 +164,13 @@ daemon.run();                 // run cycles until the source is idle
 
 // The durable [event] log, read through the agent — the store is closed, and an
 // outside reader reads it only by being opened to it (v0.4.0 §9): here the
-// guardian, under its own signature, for a term. The read key decrypts nothing;
-// it proves to the agent who is reading. The opening is itself recorded.
+// guardian, under its own signature and showing who it is, for a term. The read
+// key decrypts nothing; it proves to the agent who is reading. The opening is
+// itself recorded, with how the guardian's identity was checked.
 const now = Date.now();
 const readKey = daemon.askOpening(
   signAsk({ reader: "the keeper", way: "guardianship", may: "read", until: now + 30 * 60_000, t: now }, keeper.privateKey),
+  { evidence }, // a deployment checks a face or a document instead (verifyIdentity)
 );
 const { events } = daemon.reading(readKey);
 console.log(inspectEventLog(events));

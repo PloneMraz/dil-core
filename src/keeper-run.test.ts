@@ -26,6 +26,7 @@ import { readLogRecords } from "./store/event-sink.js";
 import { FIXTURE_KEY, fixtureCipher } from "./store/fixture-key.js";
 import type { RecoveryRecord } from "./store/resist-event.js";
 import type { HostDeclaration } from "./host/declaration.js";
+import { FIXTURE_EVIDENCE, FIXTURE_SHOWN } from "./runtime/fixture-guardian.js";
 
 const io = () => ({ s: "", write(x: string) { this.s += x; } });
 function call(...argv: string[]): { code: number; out: string; err: string } {
@@ -53,7 +54,12 @@ function world() {
     resilience: { wipesStateOnMismatch: false },
     ...(guardian ? { guardian } : {}),
   });
-  const host = hostWith({ name: "the keeper", ...pub });
+  // The guardian takes the position up on its own machine: what it provides, who it is, signed.
+  const evidence = path.join(theirs, "identity.txt");
+  fs.writeFileSync(evidence, FIXTURE_EVIDENCE);
+  const accepted = call("accept", keysFile, "--name", "the keeper", "--grounds", "the machine the agent runs on", "--grounds", "its power", "--identity-method", "fixture", "--identity-evidence", evidence);
+  assert.equal(accepted.code, 0, accepted.err);
+  const host = hostWith(JSON.parse(accepted.out) as HostDeclaration["guardian"]);
   let fed = 0;
   const start = (cycles: number, extra: { recovery?: Parameters<typeof createDaemon>[0]["recovery"]; host?: HostDeclaration; rule?: PredictRule } = {}): Daemon => {
     const d = createDaemon({
@@ -209,7 +215,7 @@ test("an ask signed with dil-keeper opens the store through the daemon; a withdr
     d.run();
     const ask = call("ask", w.keysFile, "--reader", "the keeper", "--way", "guardianship", "--minutes", "30");
     assert.equal(ask.code, 0, ask.err);
-    const readKey = d.askOpening(JSON.parse(ask.out));
+    const readKey = d.askOpening(JSON.parse(ask.out), FIXTURE_SHOWN);
     assert.ok(d.reading(readKey).events.size() > 0);
 
     const opened = call("open-backup", path.join(w.base, "backup"), "--holder", `the keeper=${w.keysFile}`, "--out", path.join(w.theirs, "opened"));

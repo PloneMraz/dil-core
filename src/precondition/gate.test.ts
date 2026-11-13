@@ -41,7 +41,7 @@ test("valid host qualifies with all checks passed", () => {
   const result = checkPrecondition(validHost());
   assert.equal(result.outcome, "qualify");
   assert.ok(result.checks.every((c) => c.passed));
-  assert.equal(result.checks.length, 8);
+  assert.equal(result.checks.length, 9);
 });
 
 // 2 — E1 missing boundary.
@@ -135,7 +135,7 @@ test("gate evaluates all conditions and reports every failure", () => {
     assert.ok(failed.includes(id as never), `expected ${id} in failed`);
   }
   // and the full check list is still complete (no short-circuit)
-  assert.equal(result.checks.length, 8);
+  assert.equal(result.checks.length, 9);
 });
 
 // ── Probes (option-1 hardening): evidence beats claim ──────────────────────

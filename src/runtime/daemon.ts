@@ -35,6 +35,7 @@ import {
   SUFFICIENT_RECURRENCE,
 } from "../loop/decisions.js";
 import { markRunning, markStopped } from "../store/loop-marker.js";
+import type { GuardianDeclared } from "../store/resist-event.js";
 import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
@@ -48,7 +49,7 @@ import type { TaggedDatum, OpenTags } from "../store/tags.js";
 import type { Signal } from "../loop/types.js";
 import { OWN_CHANNEL } from "../loop/decisions.js";
 import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
-import { askIsSignedBy, keyDigest, newReadKey, type May, type SignedAsk, type Way } from "./rights.js";
+import { askIsSignedBy, keyDigest, newReadKey, type May, type SignedAsk, type Way, evidenceDigest } from "./rights.js";
 import { createHash } from "node:crypto";
 import type { ChainedEventLine } from "../store/hash-chain.js";
 import { recordTogether } from "../store/resist-event.js";
@@ -125,6 +126,15 @@ export interface DaemonDeps {
    */
   readonly onRequest?: (request: { readonly what: string; readonly why?: string; readonly cycle: number }) => void;
   /**
+   * Whether who asks as guardian is the person the declaration anchored (v0.4.0
+   * §9, "Guardianship"): the position is held by a person, not by whoever holds
+   * its key. Given the anchor (a method, and the digest of its evidence) and
+   * what the asker shows, the deployment says yes or no — a face matched, a
+   * document checked. Without it, what is shown must be the evidence itself:
+   * its sha256 must be the anchored digest. Nothing shown is kept.
+   */
+  readonly verifyIdentity?: (anchor: { readonly method: string; readonly digest: string }, shown: IdentityShown) => boolean;
+  /**
    * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
    * signed by as many holders of a key as must open the backup together; the
    * restore point it names, opened by them, since the host cannot open it; and,
@@ -137,6 +147,12 @@ export interface DaemonDeps {
     readonly point: OpenedPoint;
     readonly log?: readonly ChainedEventLine[];
   };
+}
+
+/** What an asker shows of who it is, at an ask as guardian: the evidence, or what the deployment's check takes. */
+export interface IdentityShown {
+  readonly evidence?: Uint8Array | string;
+  readonly [more: string]: unknown;
 }
 
 /** An opening of the store as it is handed to its reader: the right's terms, and the read key. */
@@ -221,10 +237,12 @@ export interface Daemon {
    * Ask for the store to be opened, by delegation or as the guardian (v0.4.0
    * §9). The ask is signed by who makes it; it is taken when a delegation the
    * agent recorded, or the host's declaration of its guardian, names that
-   * signer and allows what is asked. Returns the read key for the term, and
-   * records the right. Throws StoreClosedError when the store stays closed.
+   * signer and allows what is asked. The guardian shows, besides its signature,
+   * who it is (`shown`): the position is a person's, not a key's. Returns the
+   * read key for the term, and records the right. Throws StoreClosedError when
+   * the store stays closed.
    */
-  askOpening(ask: SignedAsk): string;
+  askOpening(ask: SignedAsk, shown?: IdentityShown): string;
   /**
    * Read the store under a read key (v0.4.0 §9). A key with no right behind it,
    * or whose term has passed, or that a later one has ended, reads nothing.
@@ -287,6 +305,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
   /** Whom the agent named, by the log's delegation records: name → the identity's public half and what it may do. */
   const delegates = new Map<string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }>();
+  /** Who the log last says stood as guardian (its last manifest or gap), and whether the log has said it at all. */
+  let guardianSeen: GuardianDeclared | undefined;
+  let guardianKnown = false;
   const clockNow = (): number => (deps.now ?? Date.now)();
 
   // ── The backup and recovery (v0.4.0 §9) ──
@@ -334,7 +355,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** Keep beside the store, sealed, what the log says of rights and where the backup stands, as of its present length. */
   const keepRights = (): void => {
     if (requisitioned && events) {
-      requisitioned.writeRights({ upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending });
+      requisitioned.writeRights({
+        upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending,
+        ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
+      });
     }
   };
   /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
@@ -360,6 +384,27 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (pending !== null && pending.digest === r.digest) pending.heldUntil = r.until;
     } else if (r.kind === "withdrawal") {
       if (pending !== null && pending.digest === r.digest) pending = null;
+    } else if (r.kind === "manifest" || r.kind === "gap") {
+      guardianSeen = r.guardian;
+      guardianKnown = true;
+    }
+  };
+  /**
+   * Who stands as guardian has changed since the log last said (v0.4.0 §9): the
+   * host declares, and the agent is told — the same person under another key,
+   * another person, the position taken up, or fallen empty. It meets it as a
+   * signal, and the cycle it enters records it.
+   */
+  const tellGuardianChange = (was: GuardianDeclared | undefined, now: GuardianDeclared | undefined): void => {
+    if (was === undefined && now === undefined) return;
+    const t = clockNow();
+    const tell = (entity: string, value: Record<string, unknown>): void => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity, value }, t });
+    if (was === undefined) tell("guardian:taken-up", { name: now!.name, grounds: now!.grounds ?? [] });
+    else if (now === undefined) tell("guardian:empty", { was: was.name });
+    else if (was.identity?.digest !== undefined && was.identity.digest === now.identity?.digest) {
+      if (was.publicKey !== now.publicKey) tell("guardian:rekeyed", { name: now.name, samePerson: true });
+    } else if (was.publicKey !== now.publicKey || was.identity?.digest !== now.identity?.digest) {
+      tell("guardian:changed", { was: was.name, now: now.name, samePerson: false, grounds: now.grounds ?? [] });
     }
   };
   /**
@@ -411,7 +456,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   };
 
   /** Record a right, issue its key, and let the agent meet the opening as a signal. */
-  function grant(reader: string, may: May, way: Way, until: number): Opening {
+  function grant(reader: string, may: May, way: Way, until: number, identityMethod?: string): Opening {
     if (!cycle || !events) throw new StoreClosedError("the daemon has not started");
     const from = clockNow();
     if (!(until > from)) throw new StoreClosedError("an opening is for a term: it ends after it begins");
@@ -423,7 +468,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     const before = valid[may];
     // At most one key is valid at any time: issuing another ends the one before it.
     const ends = before !== null && before.until > from ? before.digest : undefined;
-    events.append(recordOpening({ may, reader, way, from, until, key: digest, ...(ends !== undefined ? { ends } : {}), t: from }));
+    events.append(recordOpening({ may, reader, way, ...(identityMethod !== undefined ? { identity: identityMethod } : {}), from, until, key: digest, ...(ends !== undefined ? { ends } : {}), t: from }));
     valid[may] = { digest, reader, way, from, until };
     // "An opening is a signal into the loop": by a channel of the daemon's own,
     // admitted through the gate as any arrival is, in the next cycle.
@@ -695,7 +740,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
       if (fresh) {
-        events.append(collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey));
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey);
+        events.append(manifest);
+        readInto(0, manifest);
       } else {
         // The parts stay as they were left: a part stopped before the host went
         // down is stopped when it comes up. Read from the log's end back to the
@@ -712,11 +759,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
             break;
           }
         }
-        // The gap (v0.4.0 §9): the log already holds records, so the loop was
-        // stopped and starts again. From the last record to now it did not run,
-        // and what happened to the store then left no record.
-        const last = events.back(events.size(), 1)[0]!;
-        events.append(recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian));
         // Whom the agent named, and has not taken back: from the log's delegation
         // records — what was kept of them at an earlier start, and what the log
         // says since.
@@ -728,9 +770,21 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (kept!.backup !== undefined) Object.assign(backupState, kept!.backup as BackupState);
           for (const range of (kept!.abandoned ?? []) as [number, number][]) abandoned.push(range);
           if (kept!.pending !== undefined && kept!.pending !== null) pending = kept!.pending as typeof pending;
+          if ("guardianSeen" in kept!) {
+            guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
+            guardianKnown = true;
+          }
         }
         // And how many keys must open the backup together, and what a recovery abandoned.
         for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
+        // The gap (v0.4.0 §9): the log already holds records, so the loop was
+        // stopped and starts again. From the last record to now it did not run,
+        // and what happened to the store then left no record.
+        const last = events.back(events.size(), 1)[0]!;
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian);
+        if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
+        events.append(gap);
+        readInto(events.size() - 1, gap);
       }
       // What a stop left of an archive half made, or made and not recorded: completed.
       if (store !== null && archiving) {
@@ -975,7 +1029,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       syncStore();
     },
     recoveryPending: () => (pending === null ? null : { digest: pending.digest, ...(pending.heldUntil !== undefined ? { heldUntil: pending.heldUntil } : {}) }),
-    askOpening(ask: SignedAsk): string {
+    askOpening(ask: SignedAsk, shown?: IdentityShown): string {
       if (seal?.isSealed()) throw new StoreClosedError("the store is sealed while a recovery is held: no right over it is given");
       const now = clockNow();
       if (Math.abs(now - ask.t) > ASK_FRESH_MS) throw new StoreClosedError("the ask is not of now: it is taken only near the time it was signed for");
@@ -985,6 +1039,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (ask.reader !== guardian.name || !askIsSignedBy(ask, guardian.publicKey)) {
           throw new StoreClosedError("the ask is not the guardian's: it is not signed with the guardian's key");
         }
+        // The key is not the person: who asks shows who it is, against the anchor the declaration holds.
+        const anchor = guardian.identity;
+        const answers = shown !== undefined && (deps.verifyIdentity !== undefined
+          ? deps.verifyIdentity(anchor, shown) === true
+          : shown.evidence !== undefined && evidenceDigest(shown.evidence) === anchor.digest);
+        if (!answers) {
+          throw new StoreClosedError(`the guardian is known by who it is, not by its key alone: what was shown does not answer to its anchored identity (${anchor.method})`);
+        }
+        return grant(ask.reader, ask.may, ask.way, ask.until, anchor.method).readKey;
       } else if (ask.way === "delegation") {
         const named = delegates.get(ask.reader);
         if (named === undefined) throw new StoreClosedError(`the agent has named no delegate "${ask.reader}"`);

@@ -34,6 +34,7 @@ import type {
   CycleSealActivity, DelegationRecord, EmissionActivity, EntryActivity, OpeningRecord, RevisionActivity,
 } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
+import { fixtureGuardian, FIXTURE_SHOWN } from "./fixture-guardian.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -104,9 +105,9 @@ const store6 = (events: EventLog) => checkConformance(events).results.find((r) =
 
 test("the guardian, asking under its own signature, is given a read key and reads the whole store through the agent", () => {
   const guardian = newIdentity();
-  const { daemon, events, data, step, ask, time } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const { daemon, events, data, step, ask, time } = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   step(3);
-  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN);
 
   const reading = daemon.reading(key);
   assert.equal(reading.reader, "the keeper");
@@ -119,7 +120,7 @@ test("the guardian, asking under its own signature, is given a read key and read
   // The right is a record in the log: who, by which way, from when to when — and the key's digest, never the key.
   const [right] = openings(events);
   assert.deepEqual(right, {
-    kind: "opening", may: "read", reader: "the keeper", way: "guardianship",
+    kind: "opening", may: "read", reader: "the keeper", way: "guardianship", identity: "fixture",
     from: time.now, until: time.now + HOUR, key: keyDigest(key), t: time.now,
   });
   assert.equal(JSON.stringify(events.all()).includes(key), false, "the key is in no record");
@@ -128,11 +129,11 @@ test("the guardian, asking under its own signature, is given a read key and read
 
 test("an opening is a signal into the loop: the agent meets it in its next cycle, even with its senses stopped", () => {
   const guardian = newIdentity();
-  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }), cycles: 2 });
+  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }), cycles: 2 });
   step(2);
   daemon.setPart("sensing", false);
   assert.equal(daemon.step(), false, "nothing arrives, and no cycle turns");
-  daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  daemon.askOpening(ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN);
   assert.equal(daemon.step(), true, "the opening itself turns a cycle");
   assert.equal(daemon.cyclesRun(), 3);
 
@@ -149,11 +150,11 @@ test("an opening is a signal into the loop: the agent meets it in its next cycle
 
 test("a read key with no right behind it, or past its term, reads nothing", () => {
   const guardian = newIdentity();
-  const { daemon, step, ask, time } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const { daemon, step, ask, time } = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   step(2);
   assert.throws(() => daemon.reading("a key that was never issued"), /no right to read goes with this key/);
 
-  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship", "read", HOUR));
+  const key = daemon.askOpening(ask(guardian, "the keeper", "guardianship", "read", HOUR), FIXTURE_SHOWN);
   const reading = daemon.reading(key);
   assert.ok(reading.events.size() > 0);
   time.now += HOUR; // the term ends
@@ -164,10 +165,10 @@ test("a read key with no right behind it, or past its term, reads nothing", () =
 
 test("at most one read key is valid: issuing another ends the one before it, and the ending is recorded", () => {
   const guardian = newIdentity();
-  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   step(2);
-  const first = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
-  const second = daemon.askOpening(ask(guardian, "the keeper", "guardianship"));
+  const first = daemon.askOpening(ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN);
+  const second = daemon.askOpening(ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN);
   assert.throws(() => daemon.reading(first), /a later one ended it/);
   assert.ok(daemon.reading(second).events.size() > 0);
   const [a, b] = openings(events);
@@ -190,13 +191,13 @@ test("where none of the three ways applies, the store stays closed", () => {
   assert.throws(() => none.daemon.askOpening(none.ask(stranger, "anyone", "guardianship")), /no one stands as guardian/);
   assert.throws(() => none.daemon.askOpening(none.ask(stranger, "anyone", "delegation")), /has named no delegate "anyone"/);
 
-  const kept = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const kept = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   kept.step(2);
   assert.throws(() => kept.daemon.askOpening(kept.ask(stranger, "the keeper", "guardianship")), /not signed with the guardian's key/);
   const good = kept.ask(guardian, "the keeper", "guardianship");
   assert.throws(() => kept.daemon.askOpening({ ...good, until: good.until + 1 }), /not signed with the guardian's key/, "an ask changed after it was signed");
-  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", OPENING_MAX_TERM_MS + 1)), /never standing/);
-  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", -1)), /ends after it begins/);
+  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", OPENING_MAX_TERM_MS + 1), FIXTURE_SHOWN), /never standing/);
+  assert.throws(() => kept.daemon.askOpening(kept.ask(guardian, "the keeper", "guardianship", "read", -1), FIXTURE_SHOWN), /ends after it begins/);
   const old = kept.ask(guardian, "the keeper", "guardianship");
   kept.time.now += ASK_FRESH_MS + 1;
   assert.throws(() => kept.daemon.askOpening(old), /not of now/, "an ask overheard is not presented again later");
@@ -259,23 +260,23 @@ test("with the mind stopped there is no consent to give: only the guardian, or a
   const guardian = newIdentity();
   const tick = { cycle: 0 };
   const rule = commanding(new Map<number, unknown>([[2, { kind: "open-store", reader: "the auditor", until: 1_000_000 + HOUR }]]), tick);
-  const m = make({ rule, host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const m = make({ rule, host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = m.daemon.cyclesRun(); m.daemon.step(); } };
   step(2);
   m.daemon.setPart("mind", false);
   step(2);
   assert.equal(m.opened.length, 0, "nothing commanded the opening");
-  assert.ok(m.daemon.reading(m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship"))).events.size() > 0);
+  assert.ok(m.daemon.reading(m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN)).events.size() > 0);
 });
 
 test("the right to alter is granted apart from the right to read, and an alteration is recorded as a revision naming who made it", () => {
   const guardian = newIdentity();
-  const m = make({ host: hostWith({ guardian: { name: "the keeper", publicKey: guardian.publicKey } }) });
+  const m = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }) });
   m.step(3);
-  const readKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "read"));
+  const readKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "read"), FIXTURE_SHOWN);
   assert.throws(() => m.daemon.alter(readKey, "signal-0-0", { payload: "forged" }), /no right to alter goes with this key/);
 
-  const alterKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "alter"));
+  const alterKey = m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship", "alter"), FIXTURE_SHOWN);
   assert.throws(() => m.daemon.reading(alterKey), /no right to read goes with this key/);
   assert.ok(m.daemon.reading(readKey).events.size() > 0, "the key to read is still valid: the two rights are apart");
   assert.throws(() => m.daemon.alter(alterKey, "no-such-datum", { payload: 1 }), /nothing enters the store but through the gate/);

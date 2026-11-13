@@ -659,6 +659,8 @@ export interface OpeningRecord {
   readonly may: "read" | "alter";
   readonly reader: string;
   readonly way: "consent" | "delegation" | "guardianship";
+  /** By guardianship: the method by which the guardian's identity was checked against its anchor at this ask. */
+  readonly identity?: string;
   readonly from: number;
   readonly until: number;
   /** The digest of the read key issued for this opening. */
@@ -694,6 +696,12 @@ export interface GuardianDeclared {
   readonly publicKey: string;
   /** The public half of the key by which the guardian opens the backup; absent when it holds none. */
   readonly boxPublicKey?: string;
+  /** What the guardian provides the agent runs on: the grounds of the position (absent in logs before 2026-11-13). */
+  readonly grounds?: readonly string[];
+  /** Who the guardian is, anchored: the method, and the digest of the evidence — never the evidence. */
+  readonly identity?: { readonly method: string; readonly digest: string };
+  /** The guardian's own signature over the rest: it took up the position. */
+  readonly accepted?: { readonly t: number; readonly signature: string };
 }
 
 /**
@@ -817,7 +825,9 @@ export function recordTogether(count: number, cycle: number, t: number): Togethe
 /** Build an `opening` line: the right, with the digest of the read key issued with it. */
 export function recordOpening(o: Omit<OpeningRecord, "kind">): OpeningRecord {
   return {
-    kind: "opening", may: o.may, reader: o.reader, way: o.way, from: o.from, until: o.until, key: o.key,
+    kind: "opening", may: o.may, reader: o.reader, way: o.way,
+    ...(o.identity !== undefined ? { identity: o.identity } : {}),
+    from: o.from, until: o.until, key: o.key,
     ...(o.ends !== undefined ? { ends: o.ends } : {}),
     t: o.t,
   };

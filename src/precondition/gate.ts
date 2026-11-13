@@ -17,9 +17,10 @@
 
 import type { HostDeclaration } from "../host/declaration.js";
 import { PROBE_NONCE_PREFIX } from "./decisions.js";
+import { guardianDefect } from "../runtime/rights.js";
 
 /** The seven structural conditions of protocol §4. */
-export type ConditionId = "E1" | "E2" | "E3" | "E4" | "P_a" | "P_b" | "P_c" | "OUT";
+export type ConditionId = "E1" | "E2" | "E3" | "E4" | "P_a" | "P_b" | "P_c" | "OUT" | "GUARD";
 
 /**
  * How a condition's verdict was reached (precondition/decisions.ts):
@@ -233,9 +234,26 @@ function checkOut(host: HostDeclaration): ConditionResult {
 }
 
 /**
+ * GUARD — who stands as guardian (v0.4.0 §9, "Guardianship"). No one need: the
+ * position may be empty. Where the host declares someone, the declaration
+ * states its grounds (what the guardian provides the agent runs on), anchors
+ * who the guardian is (a method and the digest of its evidence), and carries
+ * the guardian's own signature taking the position up. The gate reads all three;
+ * that the grounds are true, and the evidence the person's, is the host's word
+ * and the deployment's check (`verifyIdentity`, at each ask of the guardian's).
+ */
+function checkGuard(host: HostDeclaration): ConditionResult {
+  const g = host.guardian;
+  if (g === undefined) return { id: "GUARD", passed: true, basis: "declared", detail: "no one stands as guardian" };
+  const defect = guardianDefect(g);
+  if (defect !== null) return { id: "GUARD", passed: false, basis: "declared", detail: defect };
+  return { id: "GUARD", passed: true, basis: "declared", detail: `${g.name} stands as guardian, providing ${g.grounds.join(", ")}; identity anchored by ${g.identity.method}; the position taken up under its own signature` };
+}
+
+/**
  * Run the precondition gate over a host declaration.
  *
- * Evaluates all eight conditions, then decides. Pass all → qualify (the king
+ * Evaluates all nine conditions, then decides. Pass all → qualify (the king
  * sits, the loop may start). Fail any → non-start, with the failing condition
  * ids and a reason assembled from their details.
  */
@@ -259,6 +277,7 @@ export function checkPrecondition(host: HostDeclaration): GateResult {
     },
     checkPc(host),
     checkOut(host),
+    checkGuard(host),
   ];
 
   const failedChecks = checks.filter((c) => !c.passed);

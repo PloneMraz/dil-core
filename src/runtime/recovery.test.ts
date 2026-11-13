@@ -43,7 +43,7 @@ function hostAt(root: string, guardian?: { name: string; keys: Keys }): HostDecl
     emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }],
     resilience: { wipesStateOnMismatch: false },
-    ...(guardian ? { guardian: { name: guardian.name, publicKey: guardian.keys.publicKey, boxPublicKey: guardian.keys.boxPublicKey } } : {}),
+    ...(guardian ? { guardian: fixtureGuardian(guardian.name, guardian.keys) } : {}),
   };
 }
 
@@ -390,6 +390,7 @@ test("a recovery stands by the log alone: its order, its grounds and its signatu
 // ── The whole log shipped again for a new set of holders, its first stretch already archived (2026-11-12) ──
 
 import { readChainedLines } from "../store/event-sink.js";
+import { fixtureGuardian } from "./fixture-guardian.js";
 
 test("a new set of holders gets the whole log again, read through the archives its first stretch now lies in; and the agent recovers from it into another host", () => {
   const rootA = tmp("reship-a");

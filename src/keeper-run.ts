@@ -7,6 +7,9 @@
  * It does what the protocol leaves to them, and nothing the agent does:
  *
  *   keys <file>                    make a holder's keys (if not there) and print their public halves
+ *   accept <keys> --name <name> --grounds <what you provide> [--grounds …] --identity-method <method> --identity-evidence <file>
+ *                                  take up the position of guardian: print the declaration, signed, for the host
+ *                                  to declare — the evidence is read here and only its digest leaves
  *   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
  *                                  sign an ask to open the store (for the host to hand to its daemon)
  *   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
@@ -29,7 +32,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { newIdentity, signAsk } from "./runtime/rights.js";
+import { newIdentity, signAsk, declareGuardian, evidenceDigest } from "./runtime/rights.js";
 import { dirBackupPlace } from "./runtime/backup.js";
 import { newBoxKey } from "./store/box.js";
 import { openBackup, orderDigest, signOrder, signWithdrawal, type OpenedPoint, type RecoveryOrder, type SignedOrder } from "./runtime/recovery.js";
@@ -51,6 +54,7 @@ export interface HolderKeys {
 const USAGE = `dil-keeper — for those who hold a key to an agent's store or backup. Run it on your own machine, never on the agent's host.
 
   keys <file>                    make your keys (if not there); print their public halves
+  accept <keys> --name <name> --grounds <what you provide> [--grounds …] --identity-method <method> --identity-evidence <file>
   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
@@ -134,6 +138,23 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         const k = readKeys(file);
         // The public halves: for the host's declaration of its guardian, or for the agent to name you a delegate.
         out.write(JSON.stringify({ publicKey: k.publicKey, boxPublicKey: k.boxPublicKey }, null, 2) + "\n");
+        return 0;
+      }
+      case "accept": {
+        // The position is taken up by its holder, under its own signature: who it
+        // is (anchored by the digest of its evidence, which never leaves here),
+        // what it provides the agent runs on, and the keys it holds.
+        const { rest, opts } = parse(args);
+        if (rest[0] === undefined) throw new Usage("missing <keys>");
+        const keys = readKeys(rest[0]);
+        const grounds = opts.get("--grounds") ?? [];
+        if (grounds.length === 0) throw new Usage("missing --grounds: a guardian is one by what it provides the agent runs on");
+        const evidence = fs.readFileSync(one(opts, "--identity-evidence"));
+        const declared = declareGuardian(
+          { name: one(opts, "--name"), boxPublicKey: keys.boxPublicKey, grounds, identity: { method: one(opts, "--identity-method"), digest: evidenceDigest(evidence) } },
+          keys,
+        );
+        out.write(JSON.stringify(declared, null, 2) + "\n");
         return 0;
       }
       case "ask": {

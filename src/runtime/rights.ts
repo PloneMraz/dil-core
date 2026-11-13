@@ -18,6 +18,65 @@
 
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 import { canonical, type Json } from "../store/content-diff.js";
+import type { HostDeclaration } from "../host/declaration.js";
+
+/** The host's declaration of its guardian, as the guardian signs it. */
+export type GuardianDeclaration = NonNullable<HostDeclaration["guardian"]>;
+
+/** The digest that anchors an identity: sha256 of its evidence, in hex. The evidence is kept by whoever established it. */
+export function evidenceDigest(evidence: Uint8Array | string): string {
+  return createHash("sha256").update(typeof evidence === "string" ? Buffer.from(evidence, "utf8") : evidence).digest("hex");
+}
+
+const guardianText = (g: Omit<GuardianDeclaration, "accepted">, t: number): Buffer =>
+  Buffer.from(
+    canonical({
+      name: g.name,
+      publicKey: g.publicKey,
+      boxPublicKey: g.boxPublicKey ?? null,
+      grounds: [...g.grounds],
+      identity: { method: g.identity.method, digest: g.identity.digest },
+      t,
+    } as unknown as Json),
+    "utf8",
+  );
+
+/**
+ * The guardian takes up the position (v0.4.0 §9, "Guardianship"): it signs,
+ * with its own identity, who it is, what it provides, and the keys it holds.
+ * Run on the guardian's machine (`dil-keeper accept`); the host declares what
+ * comes out of it.
+ */
+export function declareGuardian(
+  fields: { readonly name: string; readonly boxPublicKey?: string; readonly grounds: readonly string[]; readonly identity: { readonly method: string; readonly digest: string } },
+  keys: Identity,
+  t: number = Date.now(),
+): GuardianDeclaration {
+  const g = { name: fields.name, publicKey: keys.publicKey, ...(fields.boxPublicKey !== undefined ? { boxPublicKey: fields.boxPublicKey } : {}), grounds: [...fields.grounds], identity: { ...fields.identity } };
+  const key = createPrivateKey({ key: Buffer.from(keys.privateKey, "base64"), type: "pkcs8", format: "der" });
+  return { ...g, accepted: { t, signature: sign(null, guardianText(g, t), key).toString("base64") } };
+}
+
+/** What is wanting in a declaration of a guardian, or null when it stands: grounds, an anchored identity, its own acceptance. */
+export function guardianDefect(g: GuardianDeclaration): string | null {
+  if (typeof g.name !== "string" || g.name.length === 0) return "the guardian has no name";
+  if (typeof g.publicKey !== "string" || g.publicKey.length === 0) return "the guardian is named by no identity";
+  if (!Array.isArray(g.grounds) || g.grounds.length === 0 || g.grounds.some((x) => typeof x !== "string" || x.trim().length === 0)) {
+    return "the declaration states no grounds: a guardian is one by what it provides the agent runs on";
+  }
+  if (g.identity === undefined || typeof g.identity.method !== "string" || g.identity.method.length === 0 || !/^[0-9a-f]{64}$/.test(String(g.identity.digest))) {
+    return "the guardian's identity is not anchored: a method, and the sha256 of its evidence";
+  }
+  if (g.accepted === undefined || typeof g.accepted.signature !== "string" || typeof g.accepted.t !== "number") {
+    return "the guardian has not taken the position up: its acceptance is not signed";
+  }
+  try {
+    const ok = verify(null, guardianText(g, g.accepted.t), createPublicKey({ key: Buffer.from(g.publicKey, "base64"), type: "spki", format: "der" }), Buffer.from(g.accepted.signature, "base64"));
+    return ok ? null : "the acceptance is not signed with the guardian's identity, or the declaration was changed after it was signed";
+  } catch {
+    return "the acceptance is not signed with the guardian's identity, or the declaration was changed after it was signed";
+  }
+}
 
 /** What an opening allows: to read the whole store, or to alter `[data]`. Granted apart. */
 export type May = "read" | "alter";

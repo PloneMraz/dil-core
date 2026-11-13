@@ -229,6 +229,28 @@ export interface HostDeclaration {
     readonly name: string;
     readonly publicKey: string;
     /**
+     * The grounds of the position: what the guardian provides the agent runs on
+     * (a machine, its power, storage, a model it thinks with…). At least one. A
+     * guardian is one by what it provides, not by being named.
+     */
+    readonly grounds: readonly string[];
+    /**
+     * Who the guardian is, anchored, so that the position is held by a person and
+     * not by whoever holds the key: the method by which the identity was
+     * established (an identity document, a face, …: the deployment's) and the
+     * digest (sha256, hex) of its evidence. The evidence itself is never in the
+     * store: the log is never altered or removed from, and a likeness or a
+     * document kept in it would be kept for ever.
+     */
+    readonly identity: { readonly method: string; readonly digest: string };
+    /**
+     * The guardian's acceptance of the position: its signature, with the
+     * identity key named above, over the name, the keys, the grounds and the
+     * identity (`declareGuardian`, `dil-keeper accept`). A host cannot name as
+     * guardian someone who did not take the position up.
+     */
+    readonly accepted: { readonly t: number; readonly signature: string };
+    /**
      * The public half of the key by which the guardian opens the backup (v0.4.0
      * §9: "At most three keys open it at any time: one the guardian's…"). Absent:
      * the guardian may open the store, and holds no key to the backup.
