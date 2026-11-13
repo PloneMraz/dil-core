@@ -6,6 +6,27 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:02 — feat: lời khai Người Giám Hộ có căn cứ, danh tính được neo và chữ ký nhận vị trí
+**Commit:** `8cc80df`
+
+Plone quyết định (2026-11-13): Người Giám Hộ được nhận mặc định. Lời khai bắt buộc nêu căn cứ và có chữ ký nhận vị trí. Danh tính được neo, để vị trí thuộc về một con người, không phải ai có key thì vào. Cơ chế được viết sẵn; cách kiểm cụ thể để mở cho deployment.
+
+- **`host.guardian` bắt buộc ba thứ:**
+  - `grounds`: Người Giám Hộ cung cấp gì cho agent chạy;
+  - `identity: { method, digest }`: digest là sha256 của bằng chứng. Bản thân bằng chứng không bao giờ vào store, vì log không sửa được; ảnh hay giấy tờ để trong đó sẽ nằm đó mãi mãi;
+  - `accepted`: chữ ký Ed25519 của chính Người Giám Hộ trên tên, các key, căn cứ và danh tính.
+- **`rights.ts`:** thêm `declareGuardian`, `guardianDefect`, `evidenceDigest`. Lệnh mới `dil-keeper accept` chạy trên máy của Người Giám Hộ: nó đọc bằng chứng tại chỗ, in ra lời khai đã ký, và chỉ digest rời khỏi máy.
+- **Cổng tiền điều kiện:** thêm điều kiện `GUARD`. Lời khai thiếu căn cứ, thiếu neo danh tính, thiếu chữ ký, hoặc bị sửa sau khi ký thì loop không khởi động.
+- **`askOpening(ask, shown)`:** Người Giám Hộ xin mở store phải cho thấy mình là ai. Nếu deployment có `verifyIdentity(anchor, shown)` thì hàm đó quyết định; nếu không, bằng chứng đưa ra phải có digest trùng với digest đã neo. Bản ghi lần mở ghi phương thức kiểm; những gì được đưa ra không được giữ lại.
+- **Mỗi lần khởi động:** nếu Người Giám Hộ được khai khác với lần cuối log ghi, agent nhận tín hiệu trên kênh riêng của nó:
+  - `guardian:rekeyed`: cùng người, key khác;
+  - `guardian:changed`: người khác;
+  - `guardian:empty`: không còn ai;
+  - `guardian:taken-up`: có người nhận vị trí.
+- **Test và README:** thêm `guardian.test.ts`; các test có khai Người Giám Hộ chuyển sang dùng `fixture-guardian.ts`. Quick start khai Người Giám Hộ có chữ ký và đưa bằng chứng khi xin mở; đã chạy đúng như viết trong README. 540 test qua.
+
+---
+
 ### 08:25 — feat: chìa của host chỉ dùng trong loop; quick start đọc qua agent
 **Commit:** `bf72eb8`
 
