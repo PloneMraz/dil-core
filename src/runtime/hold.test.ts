@@ -267,3 +267,25 @@ test("a hold stands through a host that goes down and comes up; an urgent order 
     w.done();
   }
 });
+
+test("a refusal of the guardian may be withdrawn while a recovery is held: no right changes by it (Plone, 2026-11-13)", () => {
+  const w = world("hold-refusal");
+  try {
+    const d = w.start();
+    w.commands.set(1, { kind: "refuse-guardian" });
+    w.step(d, 4);
+    assert.equal(w.log().filter((r) => r.kind === "refusal").length, 1);
+    const clean = d.commit()!;
+    w.step(d, 1);
+    d.announceRecovery(w.order(clean));
+    w.commands.set(d.cyclesRun() + 1, { kind: "hold" });
+    w.commands.set(d.cyclesRun() + 2, { kind: "withdraw-refusal" });
+    w.step(d, 4);
+    const records = w.log();
+    assert.equal(records.filter((r) => r.kind === "hold").length, 1, "the recovery is held");
+    assert.equal(records.filter((r) => r.kind === "refusal-withdrawn").length, 1, "and the refusal withdrawn while it is");
+    d.close();
+  } finally {
+    w.done();
+  }
+});

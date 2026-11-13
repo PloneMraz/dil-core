@@ -283,6 +283,16 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.kind === "refused" && (!Number.isInteger(rec.refusal) || !Array.isArray(rec.ends))) return "a `refused` record names no refusal";
     return null;
   }
+  if (rec.kind === "refusal-withdrawn") {
+    if (typeof rec.name !== "string" || !Number.isInteger(rec.refusal)) return "a withdrawal of a refusal names no refusal";
+    return null;
+  }
+  if (rec.kind === "reacceptance") {
+    if (typeof rec.name !== "string" || typeof rec.publicKey !== "string" || !Number.isInteger(rec.refused) || typeof rec.accepted !== "number") {
+      return "a reacceptance names no guardian, no refusal it takes back, or no acceptance";
+    }
+    return null;
+  }
   // A part stopped or started (v0.4.0 §6.5).
   if (rec.kind === "part") {
     if (!["sensing", "mind", "effector"].includes(rec.part) || typeof rec.running !== "boolean") return "a part record names no part, or not whether it runs";
@@ -944,6 +954,10 @@ export function checkConformance(
           refusedKeys.add(r.publicKey);
           if (r.identity !== undefined) refusedKeys.add(r.identity);
           if (rights.get(r.name) === r.publicKey) rights.delete(r.name);
+        } else if (r.kind === "reacceptance") {
+          refusedKeys.delete(r.publicKey);
+          if (r.identity !== undefined) refusedKeys.delete(r.identity);
+          if (guardianName === r.name) rights.set(r.name, r.publicKey);
         } else if (r.kind === "delegation") {
           if (r.withdrawn || !r.may.includes("recover")) rights.delete(r.name);
           else rights.set(r.name, r.publicKey);
@@ -972,22 +986,35 @@ export function checkConformance(
     let badRefusal: string | undefined;
     {
       const made = new Map<number, number>();
+      const withdrawn = new Set<number>();
       const gone = new Set<string>();
+      const effectAt = new Map<number, number>();
       records.forEach((r, seq) => {
         if (badRefusal !== undefined) return;
         if (r.kind === "refusal") made.set(seq, r.effective);
-        else if (r.kind === "refused") {
+        else if (r.kind === "refusal-withdrawn") {
+          if (!made.has(r.refusal)) badRefusal = "a refusal was withdrawn that the log does not hold";
+          else if ([...effectAt.keys()].some((k) => records[k]?.kind === "refused" && (records[k] as { refusal: number }).refusal === r.refusal)) badRefusal = "a refusal was withdrawn after it took effect";
+          withdrawn.add(r.refusal);
+        } else if (r.kind === "refused") {
           const effective = made.get(r.refusal);
           if (effective === undefined) badRefusal = "a refusal took effect that the log does not hold";
+          else if (withdrawn.has(r.refusal)) badRefusal = "a refusal took effect after the agent withdrew it";
           else if (r.t < effective) badRefusal = "a refusal took effect before its term";
+          effectAt.set(seq, r.t);
           gone.add(r.name);
+        } else if (r.kind === "reacceptance") {
+          const t = effectAt.get(r.refused);
+          if (t === undefined) badRefusal = "a guardian was taken back whose refusal the log does not show in effect";
+          else if (!(r.accepted > t)) badRefusal = "a guardian was taken back under an acceptance signed before its refusal took effect";
+          gone.delete(r.name);
         } else if (r.kind === "opening" && r.way === "guardianship" && gone.has(r.reader)) {
           badRefusal = `the store was opened by guardianship to ${r.reader} after the agent's refusal of it took effect`;
         }
       });
     }
     const refusalClaims: ClaimCheck[] = records.some((r) => r.kind === "refusal")
-      ? [claim("every refusal of the guardian took effect no sooner than its term, and nothing was opened by guardianship to the guardian refused after (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
+      ? [claim("every refusal of the guardian took effect no sooner than its term and only if not withdrawn, nothing was opened by guardianship to the guardian refused after until it was taken back, and every guardian taken back took the position up again after its refusal (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
       : [];
     const recoveryClaims: ClaimCheck[] = records.some((r) => r.kind === "recovery" && r.order !== undefined)
       ? [claim("every recovery was ordered with its grounds under as many keys as the log shows a right for and requires together, and was announced unless urgent (§9, v0.4.0)", "trace", badRecovery ? "fail" : "pass")]

@@ -767,6 +767,39 @@ export interface RefusedRecord {
   readonly t: number;
 }
 
+/**
+ * The agent withdrew a refusal of its guardian before it took effect (Plone,
+ * 2026-11-13): no privilege had left the guardian, and none does. The guardian
+ * is told.
+ */
+export interface RefusalWithdrawnRecord {
+  readonly kind: "refusal-withdrawn";
+  readonly name: string;
+  /** The place in the chain of the refusal withdrawn. */
+  readonly refusal: number;
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * The agent took back a guardian it had refused (Plone, 2026-11-13): by an act
+ * of its own, the guardian having taken the position up again under a signature
+ * made after its refusal took effect. The privileges are its again, the copy of
+ * the store's key among them — of every epoch, the time it was refused included.
+ */
+export interface ReacceptanceRecord {
+  readonly kind: "reacceptance";
+  readonly name: string;
+  readonly publicKey: string;
+  readonly identity?: string;
+  /** The place in the chain of the refusal's effect (`refused`) this takes back. */
+  readonly refused: number;
+  /** When the guardian signed its new acceptance. */
+  readonly accepted: number;
+  readonly cycle: number;
+  readonly t: number;
+}
+
 export type LogRecord =
   | EventRecord
   | ActivityRecord
@@ -783,7 +816,9 @@ export type LogRecord =
   | WithdrawalRecord
   | ArchiveRecord
   | RefusalRecord
-  | RefusedRecord;
+  | RefusedRecord
+  | RefusalWithdrawnRecord
+  | ReacceptanceRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -855,6 +890,19 @@ export function recordRefused(r: Omit<RefusedRecord, "kind">): RefusedRecord {
   return {
     kind: "refused", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
     refusal: r.refusal, ...(r.epoch !== undefined ? { epoch: r.epoch } : {}), ends: [...r.ends], t: r.t,
+  };
+}
+
+/** Build a `refusal-withdrawn` line: the agent withdrew its refusal before it took effect. */
+export function recordRefusalWithdrawn(r: Omit<RefusalWithdrawnRecord, "kind">): RefusalWithdrawnRecord {
+  return { kind: "refusal-withdrawn", name: r.name, refusal: r.refusal, cycle: r.cycle, t: r.t };
+}
+
+/** Build a `reacceptance` line: the agent took back a guardian it had refused. */
+export function recordReacceptance(r: Omit<ReacceptanceRecord, "kind">): ReacceptanceRecord {
+  return {
+    kind: "reacceptance", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
+    refused: r.refused, accepted: r.accepted, cycle: r.cycle, t: r.t,
   };
 }
 

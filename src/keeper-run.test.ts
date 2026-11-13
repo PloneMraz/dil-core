@@ -24,10 +24,11 @@ import { LoopRunningError } from "./store/loop-marker.js";
 import { spawnSync } from "node:child_process";
 import { readLogRecords } from "./store/event-sink.js";
 import { FIXTURE_KEY, fixtureCipher } from "./store/fixture-key.js";
-import type { RecoveryRecord } from "./store/resist-event.js";
+import type { RecoveryRecord, RefusedRecord } from "./store/resist-event.js";
 import type { HostDeclaration } from "./host/declaration.js";
 import { FIXTURE_EVIDENCE, FIXTURE_SHOWN } from "./runtime/fixture-guardian.js";
 import { REFUSAL_TERM_MS } from "./runtime/decisions.js";
+import { declareGuardian, evidenceDigest } from "./runtime/rights.js";
 
 const io = () => ({ s: "", write(x: string) { this.s += x; } });
 function call(...argv: string[]): { code: number; out: string; err: string } {
@@ -378,6 +379,51 @@ test("within the term the guardian may rescue the agent: a recovery to a point b
     assert.ok(after.some((x) => x.kind === "recovery"));
     assert.equal(after.some((x) => x.kind === "refused"), false, "the refusal fell with the line it was made on");
     assert.ok((JSON.parse(fs.readFileSync(layout.keyFile, "utf8")) as { guardian?: unknown }).guardian !== undefined, "the guardian keeps its copy");
+  } finally {
+    w.done();
+  }
+});
+
+test("a guardian taken back on a store gets its copy again, of every epoch: it reads the whole store, the time it was refused included", () => {
+  const w = world();
+  try {
+    const keys = JSON.parse(fs.readFileSync(w.keysFile, "utf8")) as HolderKeys;
+    const layout = layoutFor(w.root);
+    const time = { now: Date.now() };
+    let command: unknown = { kind: "refuse-guardian" };
+    const rule: PredictRule = (entityId, window, observed, contribute, ask, write, test) => {
+      if (command !== null) {
+        test!(command);
+        command = null;
+      }
+      return persistence(entityId, window, observed, contribute, ask, write);
+    };
+    const d = w.start(8, { rule, now: () => time.now });
+    for (let i = 0; i < 3; i++) d.step();
+    time.now += REFUSAL_TERM_MS;
+    for (let i = 0; i < 3; i++) d.step();
+    d.close();
+    const refused = readLogRecords(layout.eventLog, fixtureCipher(w.root)).find((r): r is RefusedRecord => r.kind === "refused")!;
+    assert.ok(refused);
+
+    // It takes the position up again, on its own machine, after the refusal took effect; the agent takes it back.
+    const again = declareGuardian(
+      { name: "the keeper", boxPublicKey: keys.boxPublicKey, grounds: ["the machine the agent runs on", "its power"], identity: { method: "fixture", digest: evidenceDigest(FIXTURE_EVIDENCE) } },
+      keys,
+      refused.t + 1,
+    );
+    command = { kind: "accept-guardian" };
+    const b = w.start(4, { rule, host: w.hostWith(again), now: () => time.now });
+    for (let i = 0; i < 3; i++) b.step();
+    b.close();
+    const log = readLogRecords(layout.eventLog, fixtureCipher(w.root));
+    assert.ok(log.some((r) => r.kind === "reacceptance"));
+    const kept = JSON.parse(fs.readFileSync(layout.keyFile, "utf8")) as { guardian?: { epochs?: number } };
+    assert.equal(kept.guardian?.epochs, 2, "its copy holds both epochs' keys");
+    // It reads the whole store again: what was written before, while it was refused, and since.
+    const v = call("read", "verify", w.root, w.keysFile);
+    assert.equal(v.code, 0, v.err);
+    assert.equal(readLogRecords(layout.eventLog, guardianStoreCipher(layout, keys.boxPrivateKey)).length, log.length);
   } finally {
     w.done();
   }

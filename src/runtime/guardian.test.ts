@@ -275,3 +275,67 @@ test("a guardian refused stays refused across starts, under any key, while the h
   const fourth = make(hostWith(declareGuardian({ name: "the provider", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest(evidence) } }, other)), { events, data, time });
   assert.ok(fourth.daemon.askOpening(fourth.ask(other, "the provider"), { evidence }).length > 0);
 });
+
+test("the agent may withdraw its refusal until it takes effect — within the term, or after it while the refusal waits — and the guardian is told", () => {
+  const keeper = newIdentity();
+  // Within the term.
+  const m = make(hostWith(fixtureGuardian("the keeper", keeper)), { commands: new Map<number, unknown>([[1, { kind: "refuse-guardian" }], [3, { kind: "withdraw-refusal" }]]), cycles: 10 });
+  m.step(5);
+  const [refusal] = kinds(m.events, "refusal") as RefusalRecord[];
+  const [withdrawn] = kinds(m.events, "refusal-withdrawn") as { refusal: number; name: string }[];
+  assert.deepEqual([withdrawn?.name, withdrawn?.refusal], ["the keeper", m.events.all().indexOf(refusal!)]);
+  m.time.now = refusal!.effective + 1;
+  m.step(2);
+  assert.equal(kinds(m.events, "refused").length, 0, "a refusal withdrawn does not take effect");
+  assert.ok(m.daemon.askOpening(m.ask(keeper), FIXTURE_SHOWN).length > 0, "the guardian keeps its privileges");
+  assert.deepEqual(m.notices.map((n) => n.kind), ["refusal", "withdrawn"]);
+  assert.equal(checkConformance(m.events).results.find((r) => r.id === "6")!.claims.find((c) => c.claim.startsWith("every refusal of the guardian"))?.verdict, "pass");
+
+  // After the term, while the refusal waits for the agent to have met the warning: still in time.
+  const late = make(hostWith(fixtureGuardian("the keeper", keeper)), { commands: new Map<number, unknown>([[1, { kind: "refuse-guardian" }], [2, { kind: "withdraw-refusal" }]]), cycles: 10 });
+  late.step(2);
+  late.time.now = (kinds(late.events, "refusal")[0] as RefusalRecord).effective + 1;
+  late.step(3);
+  assert.equal(kinds(late.events, "refused").length, 0);
+  assert.equal(kinds(late.events, "refusal-withdrawn").length, 1);
+
+  // Nothing to withdraw: refused, and the agent told why.
+  const none = make(hostWith(fixtureGuardian("the keeper", keeper)), { commands: new Map<number, unknown>([[1, { kind: "withdraw-refusal" }]]), cycles: 4 });
+  none.step(3);
+  assert.ok(none.events.all().some((r) => r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: string }).entity).startsWith("refused:withdraw-refusal")));
+});
+
+test("a guardian refused is taken back by the agent's own act, once it has taken the position up again after the refusal took effect", () => {
+  const keeper = newIdentity();
+  const events = createEventLog();
+  const data = createDataStore();
+  const time = { now: 1_000_000 };
+  const signedAt = (t: number) => declareGuardian({ name: "the keeper", grounds: ["the machine the agent runs on"], identity: { method: "fixture", digest: evidenceDigest(FIXTURE_EVIDENCE) } }, keeper, t);
+  const before = signedAt(time.now - 1);
+  const first = make(hostWith(before), { events, data, time, commands: new Map([[1, { kind: "refuse-guardian" }]]), cycles: 6 });
+  first.step(3);
+  time.now += REFUSAL_TERM_MS;
+  first.step(2);
+  first.daemon.stop();
+  const refused = kinds(events, "refused")[0] as RefusedRecord;
+  assert.ok(refused);
+
+  // The host declares it again, under the acceptance it signed before: the agent cannot take it back on that.
+  const stale = make(hostWith(before), { events, data, time, commands: new Map([[0, { kind: "accept-guardian" }]]), cycles: 3 });
+  stale.step(2);
+  stale.daemon.stop();
+  assert.equal(kinds(events, "reacceptance").length, 0);
+  assert.ok(events.all().some((r) => r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: string }).entity).startsWith("refused:accept-guardian")));
+
+  // It takes the position up again; the agent takes it back.
+  const again = signedAt(refused.t + 1);
+  const back = make(hostWith(again), { events, data, time, commands: new Map([[0, { kind: "accept-guardian" }]]), cycles: 4 });
+  back.step(2);
+  const [re] = kinds(events, "reacceptance") as { refused: number; accepted: number }[];
+  assert.deepEqual([re?.refused, re?.accepted], [events.all().indexOf(refused), refused.t + 1]);
+  assert.ok(back.daemon.askOpening(back.ask(keeper), FIXTURE_SHOWN).length > 0, "its privileges are its again");
+  back.step(1);
+  assert.ok(told(events).includes("guardian:reaccepted"));
+  assert.deepEqual(back.notices.map((n) => n.kind), ["reaccepted"]);
+  assert.equal(checkConformance(events).results.find((r) => r.id === "6")!.claims.find((c) => c.claim.startsWith("every refusal of the guardian"))?.verdict, "pass");
+});
