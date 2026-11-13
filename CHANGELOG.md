@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 07:58 — docs: khi loop chạy, bản sao chìa không được đi thẳng vào store/
+**Commit:** `49d5109`
+
+Plone xác nhận (2026-11-13): đặc quyền của Người Giám Hộ chỉ có tác dụng khi loop dừng, và đó là ngoại lệ duy nhất cho phép đọc thẳng vào `store/`. Khi loop đang chạy, chìa không được đi thẳng vào `store/`, và mọi lượt đọc phải theo luật của dil-core.
+
+- **Protocol v0.4.0 §9:** đây là lối đọc file của store từ ngoài loop duy nhất, và nó chấm dứt khi loop chạy lại. Khi loop đang chạy:
+  - bản sao chìa KHÔNG ĐƯỢC dùng trên file của store;
+  - mọi lượt đọc, kể cả của Người Giám Hộ, đều đi qua agent, với right và read key;
+  - bản cài đặt KHÔNG ĐƯỢC cung cấp cách nào để đọc file của store.
+- **Đặc tả v10, CONTEXT.md §7a, AGENTS.md:** nói cùng điều đó.
+- **README, Deferred:** ghi rõ là việc từ chối chưa được dựng. Hiện `dil --key`, `dil --guardian-keys` và `dil-keeper read` vẫn đọc file của store dù loop có đang chạy hay không.
+
+---
+
 ### 07:52 — docs: bản sao chìa của Người Giám Hộ là ngoại lệ duy nhất của việc đọc qua agent
 **Commit:** `df86090`
 
