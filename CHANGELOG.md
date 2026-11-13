@@ -6,6 +6,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:14 — docs: vị trí Người Giám Hộ và việc từ chối, trong protocol, đặc tả và các tài liệu hướng dẫn
+**Commit:** `70ff561`
+
+Ghi các quyết định của Plone ngày 2026-11-13 vào luật và các tài liệu hướng dẫn.
+
+- **Protocol v0.4.0 §9 "Guardianship":**
+  - Người Giám Hộ là người cung cấp tài nguyên, không phải người được chỉ định;
+  - lời khai BẮT BUỘC nêu căn cứ, neo danh tính bằng digest của bằng chứng (bản thân bằng chứng KHÔNG ĐƯỢC vào store), và có chữ ký nhận vị trí; thiếu một trong ba thì bản cài đặt KHÔNG ĐƯỢC khởi động;
+  - người xin mở store với tư cách Người Giám Hộ BẮT BUỘC cho thấy mình là ai, và được kiểm theo neo; cách kiểm là của deployment;
+  - Người Giám Hộ được nhận mặc định, và agent được báo khi Người Giám Hộ thay đổi.
+- **§9, mục mới "Refusing the guardian":** rút cả bốn đặc quyền một lần; được ghi lại và báo cho Người Giám Hộ; có hiệu lực sau một thời hạn đã khai; không thực hiện khi đang có lệnh phục hồi. Một lần phục hồi về điểm trước lúc từ chối sẽ huỷ việc từ chối. Agent còn lại một mình được báo trước. Khi có hiệu lực, những gì ghi sau được niêm phong bằng một chìa Người Giám Hộ chưa từng có. Việc từ chối nhắm vào con người, dưới bất kỳ key nào.
+- **§9 "Addressed to its own keeper":** thêm việc từ chối. Mục "The backup" giờ ghi "to ask for a guardian, or to name a delegate", vì agent không chỉ định Người Giám Hộ.
+- **§11:** thêm rằng agent được từ chối một Người Giám Hộ nó không tin được, và nói rõ việc từ chối không lấy đi được những gì.
+- **§12 và §13:** tag B thêm thời hạn của việc từ chối; tiêu chí 6 của §13 thêm lời khai và việc từ chối.
+- **Đặc tả v10:** nói cùng điều đó theo giọng văn của nó; ghi chú triển khai của store thêm thời hạn và việc kiểm danh tính.
+- **Các tài liệu khác:** CONTEXT.md §7a, AGENTS.md, README (`dil-keeper accept`; mục deployment-open mới: cách kiểm danh tính Người Giám Hộ; mục Deferred: phần đã dựng).
+
+---
+
 ### 09:12 — feat: agent được từ chối Người Giám Hộ; việc từ chối có hiệu lực sau thời hạn báo trước
 **Commit:** `8b02bb2`
 
