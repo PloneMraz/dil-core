@@ -2,7 +2,9 @@
  * The store is closed; it is opened by consent (protocol v0.4.0 §9).
  *
  * "An outside reader reads through the agent, never from the disk, and never
- * holds the key that decrypts the store. An opening is of the whole store …
+ * holds the key that decrypts the store, with one exception: the guardian,
+ * through the copy of the key kept for it" (only while the loop is not running).
+ * "An opening is of the whole store …
  * It is for a term … To read, a reader needs both a right and a read key."
  */
 

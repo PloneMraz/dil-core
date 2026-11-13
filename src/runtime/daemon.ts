@@ -151,7 +151,9 @@ export interface Opening {
 /**
  * The whole store, read through the agent (v0.4.0 §9): "An outside reader reads
  * through the agent, never from the disk, and never holds the key that decrypts
- * the store. An opening is of the whole store." Every reading is checked
+ * the store, with one exception: the guardian, through the copy of the key kept
+ * for it" — and that exception applies only while the loop is not running, so
+ * it never comes through here. "An opening is of the whole store." Every reading is checked
  * against the right and the term as it is made; nothing here writes.
  */
 export interface StoreReading {

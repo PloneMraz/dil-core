@@ -699,9 +699,10 @@ export interface GuardianDeclared {
 /**
  * A gap (v0.4.0 §9, "The gap"): the daemon started on a log that already held
  * records. Between the last record before the stop and this start the loop did
- * not run — and "whoever held both the disk and the key could read the store
- * with no record made". The record cannot say whether anyone did; it says when
- * the agent could not have known.
+ * not run. "The guardian could read the store from the disk with its copy of
+ * the key, as is its privilege …, and so could whoever else held both the disk
+ * and that copy …; either way, no record was made." The record cannot say
+ * whether anyone did; it says when the agent could not have known.
  */
 export interface GapRecord {
   readonly kind: "gap";
