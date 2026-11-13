@@ -6,6 +6,28 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 08:10 — feat: khi loop chạy, không chìa nào đọc được file của store; bỏ dil --key
+**Commit:** `defe66a`
+
+Plone duyệt (2026-11-13) cả hai phần, để mã khớp với protocol v0.4.0 §9: "An implementation MUST NOT offer a way to read the store's files while the loop runs".
+
+- **`store/loop-marker.ts`, mới.** Khi loop bắt đầu, daemon ghi dấu vào store: `store/RUNNING.json`, chứa pid, tên máy và thời điểm bắt đầu. Dấu được xoá khi `stop()` hoặc `close()`. `assertLoopStopped` xét dấu này:
+  - không có dấu: loop đã dừng, cho đọc;
+  - dấu của máy này và tiến trình còn sống: từ chối (`LoopRunningError`);
+  - dấu của máy này nhưng tiến trình đã chết: dấu sót lại sau mất điện hoặc crash, bỏ qua và cho đọc;
+  - dấu của máy khác, hoặc dấu bị cắt dở: từ chối, trừ khi Người Giám Hộ xác nhận bằng cờ `--loop-stopped`.
+- **Các hàm mở store:** `guardianStoreCipher` kiểm dấu trước khi mở, và nhận thêm `{ loopStopped }`. `openStoreCipher`, hàm mở bằng chìa của host được export, cũng kiểm. Daemon mở qua `loopStoreCipher`; hàm này không được export ra ngoài package, chỉ daemon và fixture của test dùng.
+- **`dil`:** bỏ `--key`, vì chìa của host không rời khỏi host và lối đọc thẳng duy nhất là bản sao chìa của Người Giám Hộ. Thêm cờ `--loop-stopped`. Tuỳ chọn lạ giờ bị từ chối. `dil-keeper read` chuyển tiếp cờ `--loop-stopped`. `readStoreCipher` bị bỏ, vì nơi duy nhất gọi nó là `--key`.
+- **Test:**
+  - Test mới trong `keeper-run.test.ts` phủ các trường hợp: loop đang chạy, đã dừng, dấu sót lại, dấu của máy khác (có và không có xác nhận), dấu bị cắt dở, và khởi động lại. Cả lối gọi qua thư viện cũng bị từ chối.
+  - `closed-store.test.ts` giờ kiểm rằng `--key` bị từ chối. `archive-switch.test.ts` đọc qua bản sao chìa của Người Giám Hộ.
+  - 537 test qua.
+- **README:** sửa mục audit, mục `dil-keeper`, comment trong quick start và mục Deferred.
+
+Giới hạn, đã ghi trong mã và README: lớp kiểm này chặn sai sót, không chặn được một Người Giám Hộ cố tình lách (§11).
+
+---
+
 ### 07:58 — docs: khi loop chạy, bản sao chìa không được đi thẳng vào store/
 **Commit:** `49d5109`
 
