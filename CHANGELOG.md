@@ -6,6 +6,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 16:36 — docs: "the self forms while DIL runs" thay cho "DIL produces the self"
+**Commit:** `30c2f59`
+
+Plone chỉ ra (2026-11-13): câu "DIL produces the self" không chính xác. DIL là điều kiện để self hình thành, đúng như đoạn văn ngay trên câu đó trong README; DIL là luật của cách cỗ máy vận hành, không phải tác nhân tạo ra thứ gì. CONTEXT.md §4 nói rõ: self "forms on its own when DIL runs continuously, and switches off when DIL dies".
+
+Câu này có ở ba nơi: README.md, CONTEXT.md §0 và AGENTS.md. Cả ba đã được sửa thành "the self forms while DIL runs".
+
+---
+
 ### 09:35 — docs: rút lại việc từ chối và nhận lại Người Giám Hộ, trong protocol, đặc tả và các tài liệu hướng dẫn
 **Commit:** `cc5ba78`
 
