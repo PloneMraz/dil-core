@@ -56,13 +56,13 @@ import { recordTogether } from "../store/resist-event.js";
 import { agentIdentity, type Holder } from "./backup.js";
 import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
 import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
-import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES } from "./decisions.js";
+import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES, REFUSAL_TERM_MS } from "./decisions.js";
 import { ARCHIVE_BLOCKS_PER_CYCLE } from "../store/decisions.js";
 import type { ArchiveDone } from "../store/archive.js";
 import { recordArchive } from "../store/resist-event.js";
 import { isSignedBy } from "./backup.js";
 import { withdrawalText } from "./recovery.js";
-import { recordHold, recordNotice, recordWithdrawal } from "../store/resist-event.js";
+import { recordHold, recordNotice, recordRefusal, recordRefused, recordWithdrawal } from "../store/resist-event.js";
 import { sealable, type SealableDataStore } from "../store/sealable-data.js";
 import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, reinstate, restoreSnapshot, type SystemSnapshot } from "./commit.js";
@@ -71,6 +71,7 @@ import { measureAbsorption } from "./absorption.js";
 import { requisition, type Requisitioned } from "./requisition.js";
 import { collectManifest } from "./manifest.js";
 import type { HostSource } from "./host-source.js";
+import { advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
 
 export interface DaemonDeps {
   /** The host's structural declaration, checked by the precondition gate. */
@@ -134,6 +135,12 @@ export interface DaemonDeps {
    * its sha256 must be the anchored digest. Nothing shown is kept.
    */
   readonly verifyIdentity?: (anchor: { readonly method: string; readonly digest: string }, shown: IdentityShown) => boolean;
+  /**
+   * Told what the guardian must hear of the agent's refusal of it (Plone,
+   * 2026-11-13): that the agent refused it and when the refusal takes effect;
+   * then that it took effect. The host carries it to the guardian.
+   */
+  readonly onGuardianNotice?: (notice: { readonly kind: "refusal" | "refused"; readonly name: string; readonly effective: number }) => void;
   /**
    * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
    * signed by as many holders of a key as must open the backup together; the
@@ -305,6 +312,24 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
   /** Whom the agent named, by the log's delegation records: name → the identity's public half and what it may do. */
   const delegates = new Map<string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }>();
+  /**
+   * The agent's refusal of its guardian, made and not yet in effect (Plone,
+   * 2026-11-13): its place in the chain, whom, and when it takes effect; and
+   * whether the agent was told that, after it, no one can recover it — "pushed"
+   * when the signal waits for a cycle, "delivered" once a cycle has met it.
+   */
+  let refusal: { seq: number; name: string; publicKey: string; identity?: string; effective: number; warned: "no" | "pushed" | "delivered" } | null = null;
+  /** The guardians the agent refused, by key and by the anchor of who they are: the refusal is of the person. */
+  const refused: { publicKey: string; identity?: string }[] = [];
+  /** The epoch of the store's data key a refusal that took effect owes it, if the key has not moved there yet. */
+  let epochOwed = 0;
+  const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
+    refused.some((r) => r.publicKey === g.publicKey || (r.identity !== undefined && r.identity === g.identity?.digest));
+  /** Who stands as guardian with the position's privileges: the one the host declares, unless the agent refused it. */
+  const standingGuardian = () => {
+    const g = deps.host.guardian;
+    return g !== undefined && !isRefused(g) ? g : undefined;
+  };
   /** Who the log last says stood as guardian (its last manifest or gap), and whether the log has said it at all. */
   let guardianSeen: GuardianDeclared | undefined;
   let guardianKnown = false;
@@ -334,7 +359,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const backupHolders = (): Holder[] => {
     const now = clockNow();
     const out: Holder[] = [];
-    const g = deps.host.guardian;
+    const g = standingGuardian();
     if (g?.boxPublicKey !== undefined) out.push({ name: g.name, boxPublicKey: g.boxPublicKey });
     for (const [name, d] of delegates) {
       if (d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until)) out.push({ name, boxPublicKey: d.boxPublicKey });
@@ -345,7 +370,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const recoveryRights = (): Map<string, string> => {
     const now = clockNow();
     const out = new Map<string, string>();
-    const g = deps.host.guardian;
+    const g = standingGuardian();
     if (g !== undefined) out.set(g.name, g.publicKey);
     for (const [name, d] of delegates) {
       if (d.may.includes("recover") && (d.until === undefined || now < d.until)) out.set(name, d.publicKey);
@@ -358,6 +383,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       requisitioned.writeRights({
         upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending,
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
+        refusal, refused, epochOwed,
       });
     }
   };
@@ -378,6 +404,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     } else if (r.kind === "recovery") {
       abandoned.push([r.place, seq]);
       pending = null; // carried out
+      // A refusal made after the place recovered to was an act of the line now abandoned: it falls with it.
+      if (refusal !== null && refusal.seq >= r.place) refusal = null;
     } else if (r.kind === "notice") {
       pending = { digest: r.digest, signers: [...r.signers], urgent: r.order.order.urgent === true };
     } else if (r.kind === "hold") {
@@ -387,7 +415,84 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     } else if (r.kind === "manifest" || r.kind === "gap") {
       guardianSeen = r.guardian;
       guardianKnown = true;
+    } else if (r.kind === "refusal") {
+      refusal = { seq, name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}), effective: r.effective, warned: "no" };
+    } else if (r.kind === "refused") {
+      refused.push({ publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}) });
+      if (refusal !== null && refusal.seq === r.refusal) refusal = null;
+      if (r.epoch !== undefined && r.epoch > epochOwed) epochOwed = r.epoch;
     }
+  };
+  /** Whether, the guardian refused, no one would hold a key to the backup: no delegate the agent named to recover. */
+  const aloneAfterRefusal = (): boolean => {
+    const now = clockNow();
+    return ![...delegates.values()].some((d) => d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until));
+  };
+  /**
+   * Before a refusal takes effect, an agent that would be left with no one to
+   * recover it is told so (Plone, 2026-11-13: "sau việc này không ai cứu được
+   * bạn"), and the refusal does not take effect until a cycle has met it.
+   */
+  const warnIfAlone = (): void => {
+    if (refusal === null || refusal.warned !== "no" || !aloneAfterRefusal()) return;
+    refusal.warned = "pushed";
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: {
+        entity: "guardian:refusal-alone",
+        value: { effective: refusal.effective, after: "after this, no one can recover you: no one but the guardian holds a key to your backup" },
+      },
+      t: clockNow(),
+    });
+  };
+  /** The store's data key moved to the epoch the last refusal owes it, where it has not (a stop between the record and the move). */
+  const settleEpoch = (): void => {
+    if (!requisitioned) return;
+    const key = deps.host.store.key!;
+    while (requisitioned.cipher.epoch() < epochOwed) advanceStoreKey(requisitioned.layout, key(), requisitioned.cipher);
+  };
+  /**
+   * A refusal whose term has passed takes effect: the four privileges together.
+   * Not while a recovery stands — announced, held — for the guardian may be
+   * rescuing the agent from what made it refuse; if the recovery goes back past
+   * the refusal, the refusal falls (readInto). Not before the agent alone has
+   * been told it is alone.
+   */
+  const refusalTakesEffect = (): void => {
+    if (refusal === null || !events || clockNow() < refusal.effective) return;
+    if (pending !== null || seal?.isSealed() === true) return;
+    if (aloneAfterRefusal()) {
+      warnIfAlone();
+      if (refusal.warned !== "delivered") return;
+    }
+    const was = refusal;
+    const t = clockNow();
+    // The rights it held end with it.
+    const ends: string[] = [];
+    for (const may of ["read", "alter"] as const) {
+      const v = valid[may];
+      if (v !== null && v.way === "guardianship" && v.reader === was.name) {
+        ends.push(v.digest);
+        valid[may] = null;
+      }
+    }
+    // What it held opens nothing written from here on: the store's key moves to a new epoch.
+    const epoch = requisitioned ? requisitioned.cipher.epoch() + 1 : undefined;
+    const record = recordRefused({
+      name: was.name, publicKey: was.publicKey, ...(was.identity !== undefined ? { identity: was.identity } : {}),
+      refusal: was.seq, ...(epoch !== undefined ? { epoch } : {}), ends, t,
+    });
+    events.append(record);
+    readInto(events.size() - 1, record);
+    syncStore();
+    settleEpoch();
+    // Its copy of the store's key is taken away (none is given to a guardian refused).
+    if (requisitioned) keepGuardianCopy(requisitioned.layout, deps.host.store.key!(), standingGuardian());
+    ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:refused", value: { name: was.name, ...(epoch !== undefined ? { epoch } : {}) } }, t });
+    deps.onGuardianNotice?.({ kind: "refused", name: was.name, effective: t });
+    // The backup: shipped whole again to those who still hold a key — or held in trust.
+    shipBackup();
+    keepRights();
   };
   /**
    * Who stands as guardian has changed since the log last said (v0.4.0 §9): the
@@ -564,6 +669,29 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           continue;
         }
         deps.onRequest({ what, ...(str(a.why) !== undefined ? { why: str(a.why)! } : {}), cycle: cycle.cycleCount() - 1 });
+      } else if (a.kind === "refuse-guardian") {
+        // The agent refuses its guardian (Plone, 2026-11-13): the four privileges
+        // together, a declared term from now. Not while a recovery stands.
+        const g = standingGuardian();
+        if (g === undefined) {
+          refuse("refuse-guardian", "", "no one stands as guardian");
+          continue;
+        }
+        if (refusal !== null) {
+          refuse("refuse-guardian", g.name, `it is refused already; the refusal takes effect at ${refusal.effective}`);
+          continue;
+        }
+        if (pending !== null) {
+          refuse("refuse-guardian", g.name, "a recovery is announced: no right over the store is withdrawn while it stands");
+          continue;
+        }
+        const effective = clockNow() + REFUSAL_TERM_MS;
+        const record = recordRefusal({ name: g.name, publicKey: g.publicKey, identity: g.identity.digest, effective, cycle: cycle.cycleCount() - 1, t: clockNow() });
+        events.append(record);
+        readInto(events.size() - 1, record);
+        deps.onGuardianNotice?.({ kind: "refusal", name: g.name, effective });
+        warnIfAlone();
+        keepRights();
       } else if (a.kind === "keys-together") {
         // "By default one key opens the backup; the agent MAY instead require
         // that several open it together, and MUST declare which."
@@ -646,10 +774,16 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     // What the daemon itself has to tell the loop — an opening of the store —
     // comes by a channel of its own, which "does not stop with" the senses: it
     // turns a cycle even when nothing else arrives.
+    // A refusal whose term has passed takes effect between cycles; an agent left
+    // alone by it hears so first. A delegate's term may lapse during the refusal's.
+    warnIfAlone();
+    refusalTakesEffect();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     if (sensed === null && ownSignals.length === 0) return false;
+    const warning = refusal?.warned === "pushed";
     const input = { ...(sensed ?? { changes: [] }), signals: [...(sensed?.signals ?? []), ...ownSignals.splice(0)] };
     const result = cycle.run(input);
+    if (warning && refusal !== null) refusal.warned = "delivered";
     carryOut(result.own);
     // A recovery was announced: "the cycle it enters records it and makes a restore point of the state as it stands".
     if (commitNext) {
@@ -770,6 +904,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (kept!.backup !== undefined) Object.assign(backupState, kept!.backup as BackupState);
           for (const range of (kept!.abandoned ?? []) as [number, number][]) abandoned.push(range);
           if (kept!.pending !== undefined && kept!.pending !== null) pending = kept!.pending as typeof pending;
+          if (kept!.refusal !== undefined && kept!.refusal !== null) refusal = kept!.refusal as typeof refusal;
+          for (const r of (kept!.refused ?? []) as { publicKey: string; identity?: string }[]) refused.push(r);
+          if (typeof kept!.epochOwed === "number") epochOwed = kept!.epochOwed;
           if ("guardianSeen" in kept!) {
             guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
             guardianKnown = true;
@@ -785,6 +922,18 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         events.append(gap);
         readInto(events.size() - 1, gap);
+      }
+      // The guardian's privileges as the log now says them (Plone, 2026-11-13): the
+      // store's key at the epoch a refusal owes it; a refusal whose term passed
+      // while the loop was down takes effect; the copy of the store's key kept for
+      // the guardian who stands, and for no other — a guardian the agent refused
+      // is given none, whatever the host declares.
+      settleEpoch();
+      warnIfAlone();
+      refusalTakesEffect();
+      if (store !== null) keepGuardianCopy(store.layout, deps.host.store.key!(), standingGuardian());
+      if (deps.host.guardian !== undefined && standingGuardian() === undefined) {
+        ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:declared-refused", value: { name: deps.host.guardian.name } }, t: clock() });
       }
       // What a stop left of an archive half made, or made and not recorded: completed.
       if (store !== null && archiving) {
@@ -1034,8 +1183,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const now = clockNow();
       if (Math.abs(now - ask.t) > ASK_FRESH_MS) throw new StoreClosedError("the ask is not of now: it is taken only near the time it was signed for");
       if (ask.way === "guardianship") {
-        const guardian = deps.host.guardian;
-        if (guardian === undefined) throw new StoreClosedError("no one stands as guardian: there is no such privilege");
+        const guardian = standingGuardian();
+        if (guardian === undefined) {
+          throw new StoreClosedError(deps.host.guardian !== undefined ? "the agent refused its guardian: the position's privileges are withdrawn" : "no one stands as guardian: there is no such privilege");
+        }
         if (ask.reader !== guardian.name || !askIsSignedBy(ask, guardian.publicKey)) {
           throw new StoreClosedError("the ask is not the guardian's: it is not signed with the guardian's key");
         }

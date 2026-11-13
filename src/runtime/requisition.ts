@@ -22,7 +22,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { claimSubstrate, keepGuardianCopy, loopStoreCipher, type StoreLayout } from "../store/substrate.js";
+import { claimSubstrate, loopStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
 import { createArchiver, type Archiver } from "../store/archive.js";
 import { ARCHIVE_PLACES, archivePlaces } from "../store/event-sink.js";
@@ -138,8 +138,7 @@ export function requisition(
   const layout = claimSubstrate(root);
   const hostKey = host.store.key();
   const cipher = loopStoreCipher(layout, hostKey);
-  // The one copy of the store's key held outside the host: the guardian's, sealed to its key; none where there is no guardian.
-  keepGuardianCopy(layout, hostKey, host.guardian);
+  // The guardian's copy of the store's key is kept by the daemon, once it has read the log: a guardian the agent refused gets none.
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
   const events = createDurableEventLog(layout.eventLog, { ...segments, cipher });
   const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");

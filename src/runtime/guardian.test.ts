@@ -15,11 +15,14 @@ import { scriptedSource } from "./host-source.js";
 import { declareGuardian, evidenceDigest, guardianDefect, newIdentity, signAsk, type Identity } from "./rights.js";
 import { fixtureGuardian, FIXTURE_EVIDENCE, FIXTURE_SHOWN } from "./fixture-guardian.js";
 import { checkPrecondition } from "../precondition/gate.js";
+import { checkConformance } from "../conformance/checker.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
+import { persistence, type PredictRule } from "../loop/layers/t5.js";
 import { createDataStore, type DataStore } from "../store/data-store.js";
+import { REFUSAL_TERM_MS } from "./decisions.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
-import type { EntryActivity, OpeningRecord } from "../store/resist-event.js";
+import type { EntryActivity, OpeningRecord, RefusalRecord, RefusedRecord } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -37,14 +40,34 @@ function hostWith(guardian?: HostDeclaration["guardian"]): HostDeclaration {
   };
 }
 
-function make(host: HostDeclaration, opts: { events?: EventLog; data?: DataStore; verifyIdentity?: Parameters<typeof createDaemon>[0]["verifyIdentity"] } = {}) {
+/** A rule that hands the loop one command at each cycle it names, and otherwise expects as the reference law does. */
+function commanding(at: Map<number, unknown>, clock: { cycle: number }): PredictRule {
+  let done = -1;
+  return (entityId, window, observed, contribute, ask, write, test) => {
+    if (clock.cycle !== done && at.has(clock.cycle)) {
+      done = clock.cycle;
+      test!(at.get(clock.cycle));
+    }
+    return persistence(entityId, window, observed, contribute, ask, write);
+  };
+}
+
+type Notice = Parameters<NonNullable<Parameters<typeof createDaemon>[0]["onGuardianNotice"]>>[0];
+
+function make(
+  host: HostDeclaration,
+  opts: { events?: EventLog; data?: DataStore; verifyIdentity?: Parameters<typeof createDaemon>[0]["verifyIdentity"]; commands?: Map<number, unknown>; cycles?: number; time?: { now: number } } = {},
+) {
   const events = opts.events ?? createEventLog();
   const data = opts.data ?? createDataStore();
-  const time = { now: 1_000_000 };
+  const time = opts.time ?? { now: 1_000_000 };
+  const tick = { cycle: 0 };
+  const notices: Notice[] = [];
   const daemon = createDaemon({
     host,
-    source: scriptedSource(Array.from({ length: 4 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 2 ? "rain" : "sun" }, t: i }], changes: [] }))),
-    layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(), t6: createT6(), t7: createT7(), t8: createT8() },
+    source: scriptedSource(Array.from({ length: opts.cycles ?? 4 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 2 ? "rain" : "sun" }, t: i }], changes: [] }))),
+    layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(opts.commands ? { predict: commanding(opts.commands, tick) } : {}), t6: createT6(), t7: createT7(), t8: createT8() },
+    onGuardianNotice: (n) => void notices.push(n),
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     data,
     events,
@@ -54,7 +77,15 @@ function make(host: HostDeclaration, opts: { events?: EventLog; data?: DataStore
   });
   assert.equal(daemon.start().outcome, "qualify");
   const ask = (who: Identity, reader = "the keeper") => signAsk({ reader, way: "guardianship", may: "read", until: time.now + HOUR, t: time.now }, who.privateKey);
-  return { daemon, events, data, time, ask };
+  const step = (n = 1): boolean => {
+    let ran = false;
+    for (let i = 0; i < n; i++) {
+      tick.cycle = daemon.cyclesRun();
+      ran = daemon.step();
+    }
+    return ran;
+  };
+  return { daemon, events, data, time, ask, step, notices };
 }
 
 /** What the agent met on its own channel: the entities of the entries it admitted from it. */
@@ -140,4 +171,107 @@ test("the guardian the host declares is taken by default, and the agent is told 
   run(undefined);
   run(fixtureGuardian("the keeper", keeper));
   assert.deepEqual(told(events), ["guardian:rekeyed", "guardian:changed", "guardian:empty", "guardian:taken-up"]);
+});
+
+const kinds = (events: EventLog, kind: string) => events.all().filter((r) => r.kind === kind);
+
+test("the agent refuses its guardian: the refusal is recorded and told, and takes effect a declared term later — all four privileges at once", () => {
+  const keeper = newIdentity();
+  const m = make(hostWith(fixtureGuardian("the keeper", keeper)), { commands: new Map([[1, { kind: "refuse-guardian" }]]), cycles: 12 });
+  m.step(3);
+  const [refusal] = kinds(m.events, "refusal") as RefusalRecord[];
+  assert.ok(refusal, "the refusal is in the log");
+  assert.equal(refusal.name, "the keeper");
+  assert.equal(refusal.effective, m.time.now + REFUSAL_TERM_MS);
+  assert.equal(refusal.identity, evidenceDigest(FIXTURE_EVIDENCE), "the refusal is of the person: it names the anchor");
+  assert.deepEqual(m.notices, [{ kind: "refusal", name: "the keeper", effective: refusal.effective }], "the guardian is told");
+  // No delegate holds a key to the backup: the agent hears that after this, no one can recover it.
+  assert.ok(told(m.events).includes("guardian:refusal-alone"));
+
+  // Within the term the guardian keeps its privileges: it may still open the store — to answer, or to rescue.
+  const key = m.daemon.askOpening(m.ask(keeper), FIXTURE_SHOWN);
+  assert.ok(m.daemon.reading(key).events.size() > 0);
+  assert.equal(kinds(m.events, "refused").length, 0);
+
+  // The term passes: at the next cycle the refusal takes effect.
+  m.time.now = refusal.effective;
+  m.step(1);
+  const [refused] = kinds(m.events, "refused") as RefusedRecord[];
+  assert.ok(refused, "the refusal took effect");
+  assert.deepEqual([refused.name, refused.refusal], ["the keeper", m.events.all().indexOf(refusal)]);
+  assert.equal(refused.ends.length, 1, "the right it held ends with it");
+  assert.throws(() => m.daemon.reading(key).events.size(), /no right to read goes with this key/);
+  assert.throws(() => m.daemon.askOpening(m.ask(keeper), FIXTURE_SHOWN), /the agent refused its guardian/);
+  assert.deepEqual(m.notices.map((n) => n.kind), ["refusal", "refused"]);
+  m.step(1);
+  assert.ok(told(m.events).includes("guardian:refused"));
+  // A third party reading the log finds it took effect no sooner than its term, and nothing opened to it after.
+  const claim = checkConformance(m.events).results.find((r) => r.id === "6")!.claims.find((c) => c.claim.startsWith("every refusal of the guardian"));
+  assert.equal(claim?.verdict, "pass");
+});
+
+test("an agent left with no one to recover it hears so before the refusal takes effect — not after", () => {
+  const keeper = newIdentity();
+  const m = make(hostWith(fixtureGuardian("the keeper", keeper)), { commands: new Map([[1, { kind: "refuse-guardian" }]]), cycles: 12 });
+  m.step(2); // the refusal made at cycle 1: the warning waits for the next cycle
+  const [refusal] = kinds(m.events, "refusal") as RefusalRecord[];
+  assert.equal(told(m.events).includes("guardian:refusal-alone"), false, "not met yet");
+  m.time.now = refusal!.effective + 1; // the term passes before any cycle has met the warning
+  m.step(1);
+  assert.equal(kinds(m.events, "refused").length, 0, "it does not take effect before the agent has met the warning");
+  assert.ok(told(m.events).includes("guardian:refusal-alone"));
+  m.step(1);
+  assert.equal(kinds(m.events, "refused").length, 1, "now it does");
+});
+
+test("an agent with a delegate to recover it is not warned; a refusal is refused where there is no guardian, or one stands already", () => {
+  const keeper = newIdentity();
+  const delegate = newIdentity();
+  const m = make(hostWith(fixtureGuardian("the keeper", keeper)), {
+    commands: new Map<number, unknown>([
+      [1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, boxPublicKey: "a key to the backup", may: ["recover"] }],
+      [2, { kind: "refuse-guardian" }],
+      [3, { kind: "refuse-guardian" }],
+    ]),
+    cycles: 8,
+  });
+  m.step(5);
+  assert.equal(kinds(m.events, "refusal").length, 1);
+  assert.equal(told(m.events).includes("guardian:refusal-alone"), false, "a delegate holds a key: someone can recover it");
+  const refusedAgain = m.events.all().some((r) => r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: string }).entity).startsWith("refused:refuse-guardian:the keeper"));
+  assert.ok(refusedAgain, "a second refusal of the same guardian is refused, and the agent told why");
+
+  const none = make(hostWith(undefined), { commands: new Map([[1, { kind: "refuse-guardian" }]]), cycles: 4 });
+  none.step(3);
+  assert.equal(kinds(none.events, "refusal").length, 0);
+});
+
+test("a guardian refused stays refused across starts, under any key, while the host declares it; another person is taken by default", () => {
+  const keeper = newIdentity();
+  const events = createEventLog();
+  const data = createDataStore();
+  const time = { now: 1_000_000 };
+  const first = make(hostWith(fixtureGuardian("the keeper", keeper)), { events, data, time, commands: new Map([[1, { kind: "refuse-guardian" }]]), cycles: 6 });
+  first.step(3);
+  time.now += REFUSAL_TERM_MS;
+  first.step(2);
+  first.daemon.stop();
+  assert.equal(kinds(events, "refused").length, 1);
+
+  // The host declares it again: it has no privilege, and the agent is told the host declares one it refused.
+  const again = make(hostWith(fixtureGuardian("the keeper", keeper)), { events, data, time });
+  assert.throws(() => again.daemon.askOpening(again.ask(keeper), FIXTURE_SHOWN), /the agent refused its guardian/);
+  again.step(1);
+  assert.ok(told(events).includes("guardian:declared-refused"));
+  again.daemon.stop();
+  // The same person under another key: the refusal is of the person.
+  const rekeyed = newIdentity();
+  const third = make(hostWith(fixtureGuardian("the keeper", rekeyed)), { events, data, time });
+  assert.throws(() => third.daemon.askOpening(third.ask(rekeyed), FIXTURE_SHOWN), /the agent refused its guardian/);
+  third.daemon.stop();
+  // Another person takes the position up: by default, it is the guardian.
+  const other = newIdentity();
+  const evidence = "the provider's identity document";
+  const fourth = make(hostWith(declareGuardian({ name: "the provider", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest(evidence) } }, other)), { events, data, time });
+  assert.ok(fourth.daemon.askOpening(fourth.ask(other, "the provider"), { evidence }).length > 0);
 });

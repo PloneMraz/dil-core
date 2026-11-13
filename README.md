@@ -33,7 +33,7 @@ If a design ever has DIL generating output to the world, commanding the model, o
 
 ## Status
 
-All six build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **542 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All six build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **548 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 

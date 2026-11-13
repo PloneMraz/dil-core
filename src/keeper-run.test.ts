@@ -27,6 +27,7 @@ import { FIXTURE_KEY, fixtureCipher } from "./store/fixture-key.js";
 import type { RecoveryRecord } from "./store/resist-event.js";
 import type { HostDeclaration } from "./host/declaration.js";
 import { FIXTURE_EVIDENCE, FIXTURE_SHOWN } from "./runtime/fixture-guardian.js";
+import { REFUSAL_TERM_MS } from "./runtime/decisions.js";
 
 const io = () => ({ s: "", write(x: string) { this.s += x; } });
 function call(...argv: string[]): { code: number; out: string; err: string } {
@@ -61,7 +62,7 @@ function world() {
   assert.equal(accepted.code, 0, accepted.err);
   const host = hostWith(JSON.parse(accepted.out) as HostDeclaration["guardian"]);
   let fed = 0;
-  const start = (cycles: number, extra: { recovery?: Parameters<typeof createDaemon>[0]["recovery"]; host?: HostDeclaration; rule?: PredictRule } = {}): Daemon => {
+  const start = (cycles: number, extra: { recovery?: Parameters<typeof createDaemon>[0]["recovery"]; host?: HostDeclaration; rule?: PredictRule; now?: () => number } = {}): Daemon => {
     const d = createDaemon({
       host: extra.host ?? host,
       source: scriptedSource(Array.from({ length: cycles }, () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: fed++ % 2 ? "rain" : "sun" }, t: fed }], changes: [] }))),
@@ -70,6 +71,7 @@ function world() {
       initialEmission: { action: "boot" },
       commitEvery: 4,
       ...(extra.recovery ? { recovery: extra.recovery } : {}),
+      ...(extra.now ? { now: extra.now } : {}),
     });
     assert.equal(d.start().outcome, "qualify");
     return d;
@@ -281,4 +283,102 @@ test("dil-keeper says what it wants when it is not given it", () => {
   assert.match(call("ask", "/nowhere").err, /ENOENT|no keys/);
   assert.equal(call("order", "/tmp/x.json", "--into", "elsewhere").code, 1);
   assert.equal(call("frobnicate").code, 1);
+});
+
+test("the refusal taking effect on a store: the guardian's copy of the key taken away, the key moved to a new epoch, its order of recovery refused", () => {
+  const w = world();
+  try {
+    const keys = JSON.parse(fs.readFileSync(w.keysFile, "utf8")) as HolderKeys;
+    const layout = layoutFor(w.root);
+    const time = { now: Date.now() };
+    const clock = { cycle: 0 };
+    let done = false;
+    const rule: PredictRule = (entityId, window, observed, contribute, ask, write, test) => {
+      if (!done && clock.cycle === 1) {
+        done = true;
+        test!({ kind: "refuse-guardian" });
+      }
+      return persistence(entityId, window, observed, contribute, ask, write);
+    };
+    const d = w.start(12, { rule, now: () => time.now });
+    const step = (n: number) => { for (let i = 0; i < n; i++) { clock.cycle = d.cyclesRun(); d.step(); } };
+    step(4);
+    // What the guardian held before: the copy kept for it, and the backup it can open.
+    const saved = path.join(w.theirs, "DIL-KEY.before.json");
+    fs.copyFileSync(layout.keyFile, saved);
+    const opened = call("open-backup", path.join(w.base, "backup"), "--holder", `the keeper=${w.keysFile}`, "--out", path.join(w.theirs, "opened"));
+    assert.equal(opened.code, 0, opened.err);
+    const summary = JSON.parse(opened.out) as { agent: string; points: { hash: string }[] };
+
+    // The term passes; the refusal takes effect; the loop goes on, and stops.
+    time.now += REFUSAL_TERM_MS;
+    step(4);
+    d.close();
+    const log = readLogRecords(layout.eventLog, fixtureCipher(w.root));
+    const refusedAt = log.findIndex((r) => r.kind === "refused");
+    assert.ok(refusedAt > 0, "the refusal took effect");
+    assert.ok(log.length > refusedAt + 1, "and the loop wrote on after it");
+
+    // No copy is kept for it any more, and the store's key is at a new epoch.
+    const kept = JSON.parse(fs.readFileSync(layout.keyFile, "utf8")) as { guardian?: unknown; epochs?: unknown[] };
+    assert.equal(kept.guardian, undefined);
+    assert.equal(kept.epochs?.length, 1);
+    assert.match(call("read", "verify", w.root, w.keysFile).err, /keeps no guardian's copy/);
+    // What it held opens what was written before, and nothing after.
+    const old = guardianStoreCipher({ ...layout, keyFile: saved, runningFile: path.join(w.theirs, "no-mark") }, keys.boxPrivateKey);
+    assert.throws(() => readLogRecords(layout.eventLog, old), /epoch 1, which this reader does not hold/);
+
+    // Its order of recovery, signed after the refusal took effect, is refused.
+    const orderFile = path.join(w.theirs, "order.json");
+    const ordered = call("order", orderFile, "--agent", summary.agent, "--point", summary.points[0]!.hash, "--into", "place",
+      "--reason", "the agent refused me", "--rests", "3", "--urgent", "--holder", `the keeper=${w.keysFile}`);
+    assert.equal(ordered.code, 0, ordered.err);
+    assert.throws(() => w.start(1, { recovery: loadRecovery(orderFile, path.join(w.theirs, "opened")), now: () => time.now }), /recovery refused: it is given under 0 signature/);
+  } finally {
+    w.done();
+  }
+});
+
+test("within the term the guardian may rescue the agent: a recovery to a point before the refusal takes the refusal back with the line it was made on", () => {
+  const w = world();
+  try {
+    const layout = layoutFor(w.root);
+    const time = { now: Date.now() };
+    const clock = { cycle: 0 };
+    let done = false;
+    const rule: PredictRule = (entityId, window, observed, contribute, ask, write, test) => {
+      if (!done && clock.cycle === 9) {
+        done = true;
+        test!({ kind: "refuse-guardian" });
+      }
+      return persistence(entityId, window, observed, contribute, ask, write);
+    };
+    const d = w.start(14, { rule, now: () => time.now });
+    for (let i = 0; i < 12; i++) { clock.cycle = d.cyclesRun(); d.step(); }
+    d.close();
+    const before = readLogRecords(layout.eventLog, fixtureCipher(w.root));
+    const refusalAt = before.findIndex((r) => r.kind === "refusal");
+    assert.ok(refusalAt > 0, "the agent refused its guardian");
+
+    // Within the term, the guardian orders a recovery to a restore point taken before the refusal.
+    const opened = call("open-backup", path.join(w.base, "backup"), "--holder", `the keeper=${w.keysFile}`, "--out", path.join(w.theirs, "opened"));
+    assert.equal(opened.code, 0, opened.err);
+    const summary = JSON.parse(opened.out) as { agent: string; points: { hash: string; place: number }[] };
+    const point = summary.points.filter((p) => p.place <= refusalAt).at(-1);
+    assert.ok(point, "a restore point before the refusal");
+    const orderFile = path.join(w.theirs, "order.json");
+    assert.equal(call("order", orderFile, "--agent", summary.agent, "--point", point.hash, "--into", "place",
+      "--reason", "it refused me after it was taken over", "--rests", String(refusalAt), "--urgent", "--holder", `the keeper=${w.keysFile}`).code, 0);
+    const r = w.start(2, { recovery: loadRecovery(orderFile, path.join(w.theirs, "opened")), now: () => time.now });
+    // The term passes: the refusal fell with the abandoned line, and does not take effect.
+    time.now += REFUSAL_TERM_MS + 1;
+    r.run();
+    r.close();
+    const after = readLogRecords(layout.eventLog, fixtureCipher(w.root));
+    assert.ok(after.some((x) => x.kind === "recovery"));
+    assert.equal(after.some((x) => x.kind === "refused"), false, "the refusal fell with the line it was made on");
+    assert.ok((JSON.parse(fs.readFileSync(layout.keyFile, "utf8")) as { guardian?: unknown }).guardian !== undefined, "the guardian keeps its copy");
+  } finally {
+    w.done();
+  }
 });

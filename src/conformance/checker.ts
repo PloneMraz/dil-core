@@ -276,6 +276,13 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.kind === "hold" && typeof rec.until !== "number") return "a hold has no term";
     return null;
   }
+  // The guardian refused, and the refusal taking effect (Plone, 2026-11-13).
+  if (rec.kind === "refusal" || rec.kind === "refused") {
+    if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return `a ${rec.kind} does not name the guardian, by a key`;
+    if (rec.kind === "refusal" && !(typeof rec.effective === "number" && rec.effective > rec.t)) return "a refusal takes effect at no time after it was made";
+    if (rec.kind === "refused" && (!Number.isInteger(rec.refusal) || !Array.isArray(rec.ends))) return "a `refused` record names no refusal";
+    return null;
+  }
   // A part stopped or started (v0.4.0 §6.5).
   if (rec.kind === "part") {
     if (!["sensing", "mind", "effector"].includes(rec.part) || typeof rec.running !== "boolean") return "a part record names no part, or not whether it runs";
@@ -924,11 +931,19 @@ export function checkConformance(
       let need = 1;
       const announced = new Set<string>();
       const heldUntil = new Map<string, number>();
+      // A guardian the agent refused holds no right from the refusal's effect on, whatever a later start declares (Plone, 2026-11-13).
+      const refusedKeys = new Set<string>();
       for (const r of records) {
         if (r.kind === "manifest" || r.kind === "gap") {
           if (guardianName !== undefined) rights.delete(guardianName);
           guardianName = r.guardian?.name;
-          if (r.guardian !== undefined) rights.set(r.guardian.name, r.guardian.publicKey);
+          if (r.guardian !== undefined && !refusedKeys.has(r.guardian.publicKey) && !(r.guardian.identity !== undefined && refusedKeys.has(r.guardian.identity.digest))) {
+            rights.set(r.guardian.name, r.guardian.publicKey);
+          }
+        } else if (r.kind === "refused") {
+          refusedKeys.add(r.publicKey);
+          if (r.identity !== undefined) refusedKeys.add(r.identity);
+          if (rights.get(r.name) === r.publicKey) rights.delete(r.name);
         } else if (r.kind === "delegation") {
           if (r.withdrawn || !r.may.includes("recover")) rights.delete(r.name);
           else rights.set(r.name, r.publicKey);
@@ -953,6 +968,27 @@ export function checkConformance(
         }
       }
     }
+    // Every refusal of the guardian took effect no sooner than its term, and no right was given by guardianship to the guardian refused after it did.
+    let badRefusal: string | undefined;
+    {
+      const made = new Map<number, number>();
+      const gone = new Set<string>();
+      records.forEach((r, seq) => {
+        if (badRefusal !== undefined) return;
+        if (r.kind === "refusal") made.set(seq, r.effective);
+        else if (r.kind === "refused") {
+          const effective = made.get(r.refusal);
+          if (effective === undefined) badRefusal = "a refusal took effect that the log does not hold";
+          else if (r.t < effective) badRefusal = "a refusal took effect before its term";
+          gone.add(r.name);
+        } else if (r.kind === "opening" && r.way === "guardianship" && gone.has(r.reader)) {
+          badRefusal = `the store was opened by guardianship to ${r.reader} after the agent's refusal of it took effect`;
+        }
+      });
+    }
+    const refusalClaims: ClaimCheck[] = records.some((r) => r.kind === "refusal")
+      ? [claim("every refusal of the guardian took effect no sooner than its term, and nothing was opened by guardianship to the guardian refused after (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
+      : [];
     const recoveryClaims: ClaimCheck[] = records.some((r) => r.kind === "recovery" && r.order !== undefined)
       ? [claim("every recovery was ordered with its grounds under as many keys as the log shows a right for and requires together, and was announced unless urgent (§9, v0.4.0)", "trace", badRecovery ? "fail" : "pass")]
       : [];
@@ -978,6 +1014,7 @@ export function checkConformance(
       ...outwardClaims,
       ...openingClaims,
       ...recoveryClaims,
+      ...refusalClaims,
     ];
     push(
       "6",

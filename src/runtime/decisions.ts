@@ -86,3 +86,13 @@ export const HOLD_TERM_MS = 60 * 60 * 1000;
  * those it named to be reached; short enough that a hold is a delay and never a
  * refusal. An order that cannot wait is marked urgent, and is not held.
  */
+
+/**
+ * DECIDE@IMPL — how long after the agent refuses its guardian the refusal takes
+ * effect (Plone, 2026-11-13: "Hủy có hiệu lực sau thời hạn báo trước").
+ * Rationale (tunable, NOT derived): long enough for the guardian to be told and
+ * to act — to answer, or to order a recovery with its grounds if the refusal is
+ * the act of an agent that was taken over — and short enough that an agent that
+ * cannot trust its guardian is not left in its hands for long. A day.
+ */
+export const REFUSAL_TERM_MS = 24 * 60 * 60 * 1000;

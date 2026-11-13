@@ -731,6 +731,42 @@ export interface GapRecord {
  * one-time manifest (the constitution the run operates under), and the records
  * of commits, recoveries and gaps.
  */
+/**
+ * The agent refuses its guardian (v0.4.0 §9; Plone, 2026-11-13). Recorded when
+ * it says so; it takes effect at `effective`, a declared term later
+ * (REFUSAL_TERM_MS), when the four privileges of the position are withdrawn
+ * together — the store's opening by guardianship, the copy of its key, a key to
+ * the backup, the signing of an order of recovery. The guardian is told.
+ */
+export interface RefusalRecord {
+  readonly kind: "refusal";
+  readonly name: string;
+  readonly publicKey: string;
+  /** The digest that anchors the guardian's identity: the refusal is of the person, under whatever key. */
+  readonly identity?: string;
+  readonly effective: number;
+  readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * The refusal took effect: the guardian's privileges withdrawn, the rights it
+ * held ended (`ends`, by the digests of their keys), its copy of the store's key
+ * taken away and the store's data key moved to a new `epoch`, so that what it
+ * held opens nothing written from here on.
+ */
+export interface RefusedRecord {
+  readonly kind: "refused";
+  readonly name: string;
+  readonly publicKey: string;
+  readonly identity?: string;
+  /** The place in the chain of the refusal that took effect. */
+  readonly refusal: number;
+  readonly epoch?: number;
+  readonly ends: readonly string[];
+  readonly t: number;
+}
+
 export type LogRecord =
   | EventRecord
   | ActivityRecord
@@ -745,7 +781,9 @@ export type LogRecord =
   | NoticeRecord
   | HoldRecord
   | WithdrawalRecord
-  | ArchiveRecord;
+  | ArchiveRecord
+  | RefusalRecord
+  | RefusedRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -805,6 +843,19 @@ export function recordNotice(digest: string, order: SignedOrderRecorded, signers
 /** Build a `hold` line: the agent holds the order until then. */
 export function recordHold(digest: string, until: number, cycle: number, t: number): HoldRecord {
   return { kind: "hold", digest, until, cycle, t };
+}
+
+/** Build a `refusal` line: the agent refuses its guardian, to take effect at `effective`. */
+export function recordRefusal(r: Omit<RefusalRecord, "kind">): RefusalRecord {
+  return { kind: "refusal", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}), effective: r.effective, cycle: r.cycle, t: r.t };
+}
+
+/** Build a `refused` line: the refusal took effect. */
+export function recordRefused(r: Omit<RefusedRecord, "kind">): RefusedRecord {
+  return {
+    kind: "refused", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
+    refusal: r.refusal, ...(r.epoch !== undefined ? { epoch: r.epoch } : {}), ends: [...r.ends], t: r.t,
+  };
 }
 
 /** Build a `withdrawal` line: the order was withdrawn before it was carried out. */

@@ -76,6 +76,12 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     if (r.kind === "hold") {
       return `  #${i}  [hold] the agent holds recovery ${r.digest.slice(0, 12)}… until ${clock(r.until)} (c${r.cycle}) ${clock(r.t)}`;
     }
+    if (r.kind === "refusal") {
+      return `  #${i}  [refusal] the agent refuses its guardian ${r.name}, to take effect at ${clock(r.effective)} (c${r.cycle}) ${clock(r.t)}`;
+    }
+    if (r.kind === "refused") {
+      return `  #${i}  [refused] ${r.name} is guardian no more: its privileges withdrawn${r.epoch !== undefined ? `, the store's key at epoch ${r.epoch}` : ""} ${clock(r.t)}`;
+    }
     if (r.kind === "withdrawal") {
       return `  #${i}  [withdrawal] recovery ${r.digest.slice(0, 12)}… withdrawn by ${r.by.join(", ")} ${clock(r.t)}`;
     }
