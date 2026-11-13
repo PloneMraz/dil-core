@@ -6,6 +6,27 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-13
 
+### 09:05 — feat: data key của store có epoch; secret của agent có gốc riêng
+**Commit:** `56dbeec`
+
+Bước chuẩn bị cho việc từ chối Người Giám Hộ (Plone, 2026-11-13). Rút bản sao chìa không làm Người Giám Hộ quên được chìa họ đã giữ. Vì vậy, những gì ghi sau khi từ chối phải được niêm phong bằng một chìa họ chưa từng có.
+
+Tôi còn phát hiện một lỗ hổng: ai có bản sao data key thì suy ra được identity key của agent, tức là ký được thay agent. Giờ bản sao chỉ đọc được store, không làm được gì hơn.
+
+- **`cipher.ts`:**
+  - `createStoreCipher(keys[], { secret })`: data key có epoch, tối đa 128; mọi thứ niêm phong lúc này dùng epoch cuối. `advance(key)` mở một epoch mới.
+  - Mỗi thứ được niêm phong ghi epoch của nó vào 7 bit cao của byte cờ, và epoch được xác thực cùng vị trí. Mỗi khối archive bắt đầu bằng một byte epoch (định dạng archive 2; định dạng 1 vẫn đọc được).
+  - Người đọc chỉ có một số epoch thì mở được những gì niêm phong trong các epoch đó, và bị từ chối phần còn lại.
+  - `secret(purpose)` lấy từ gốc riêng nếu store có gốc này.
+- **`substrate.ts`:**
+  - `DIL-KEY.json` giữ thêm các epoch sau (`epochs[]`) và gốc secret (`secret`), mỗi thứ bọc bằng chìa của host. Store tạo trước thay đổi này không có gốc secret riêng, nên vẫn suy identity từ data key đầu tiên.
+  - `advanceStoreKey` ghi epoch mới xuống file rồi mới chuyển cipher đang chạy sang epoch đó.
+  - Bản sao chìa của Người Giám Hộ chứa chìa của mọi epoch, và được niêm phong lại mỗi khi số epoch thay đổi.
+- **`decisions.ts`:** `STORE_ENCRYPTION` khai thêm epoch và gốc secret.
+- **Test:** thêm hai test trong `cipher.test.ts`. 542 test qua.
+
+---
+
 ### 09:02 — feat: lời khai Người Giám Hộ có căn cứ, danh tính được neo và chữ ký nhận vị trí
 **Commit:** `8cc80df`
 
