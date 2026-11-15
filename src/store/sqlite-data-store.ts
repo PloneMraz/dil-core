@@ -11,7 +11,7 @@
  *
  * This is one concrete `DataStore` behind the interface; the in-memory Map
  * (`createDataStore`) stays a test fixture. RAM is never the store of record —
- * the store-of-record lives on the requisitioned substrate (CONTEXT §5).
+ * the store-of-record lives on the host's substrate (CONTEXT §5).
  */
 
 import { DatabaseSync } from "node:sqlite";

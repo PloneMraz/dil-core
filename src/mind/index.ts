@@ -1,7 +1,8 @@
 /**
  * The mind — the thinking, seated at the loop's seams; the model is its engine
- * (CONTEXT.md §5a). Not the host, and not DIL: DIL is the mechanism the data
- * runs by between the host and the mind.
+ * (CONTEXT.md §5a). Not the host, and not the loop's mechanism, which is what
+ * the data runs by between the host and the mind. All three are parts of the
+ * agent dil-core is the standard of.
  */
 export { createMind, MIND_TAGS, type Mind, type MindReport } from "./mind.js";
 export {

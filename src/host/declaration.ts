@@ -1,10 +1,12 @@
 /**
  * HostDeclaration — the host's structural self-description.
  *
- * Per the sovereign principle (CONTEXT.md §5, AGENTS.md "Requisition in code"),
- * DIL does not build adapters the host must conform to. The host *declares*
- * where its faculties are and what structural capacities it affords; DIL reads
- * this declaration. This file fixes the shape of that declaration.
+ * The host is a part of the agent this protocol defines (protocol §3), not a
+ * system beside it. dil-core does not build a host: that is a deployment's.
+ * The law by which data moves through a host is here, and the declaration is
+ * where a host built by a deployment states itself to that law (CONTEXT.md §5,
+ * AGENTS.md "The host in code"): where its faculties are, and what structural
+ * capacities it affords. This file fixes the shape of that declaration.
  *
  * Each field maps to exactly one precondition checked by the gate (protocol §4):
  * the gate's job is to read these structural facts — all answerable *before* the
@@ -149,7 +151,7 @@ export interface HostDeclaration {
     readonly probe?: StoreProbe;
     /**
      * The host's *raw durable substrate* location — a directory/partition on its
-     * native storage that DIL requisitions and imposes its store law on (layout,
+     * native storage that the store is kept on, under the protocol's store law (layout,
      * DIL-CLAIM, [data]/[event]/commits). This is NOT a store abstraction DIL
      * conforms to; it is raw physical memory DIL rules. Absent ⇒ DIL runs on an
      * in-memory fixture (test / throwaway minimal host), never a real deployment.
@@ -166,7 +168,7 @@ export interface HostDeclaration {
      * it is the agent's and does not leave the host: the host loads it once,
      * when the daemon starts". Thirty-two bytes, from wherever the host keeps
      * them — a file only it can read (`fileKey`), a keyring, a hardware module.
-     * Asked once, at requisition. A host that declares a substrate declares a
+     * Asked once, at startup. A host that declares a substrate declares a
      * key: a store does not rest on a disk in the clear.
      */
     readonly key?: () => Uint8Array;

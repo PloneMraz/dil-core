@@ -1,10 +1,13 @@
 /**
- * HostSource — the requisition boundary (CONTEXT.md §5; stage 5).
+ * HostSource — the host's senses and hand, as the loop meets them (CONTEXT.md
+ * §5; stage 5).
  *
- * The host declares where its IO is; the daemon threads its mechanism through.
- * A HostSource supplies each cycle's input (the region's returns) and accepts
- * the agent's response. The agent acts through `deliver`; DIL is the condition,
- * not the actor — `deliver` is the host's channel, not DIL speaking to the world.
+ * The host is a part of the agent, not a party the loop talks to: this is not
+ * an interface to something outside. It is the seam inside the agent where a
+ * deployment's host joins the loop's law. A HostSource brings each cycle what
+ * the host's senses took in (the region's returns) and carries out the
+ * response the mind commanded. The agent acts through `deliver`; the loop's
+ * mechanism does not author the action.
  *
  * For the minimal host a scripted source stands in; a real deployment supplies a
  * live source (the Mode-B Other — decisions.ts tag D).

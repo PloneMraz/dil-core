@@ -84,7 +84,7 @@ export const STORE_REPRESENTATION =
   "[data] = SQLite (node:sqlite) under store/memory/; [event] = append-only hash-chained JSONL under store/event-log/; RAM holds only bounded caches, never the store of record" as const;
 /**
  * Rationale (declared choice, not invented): the store-of-record lives on the
- * host's *requisitioned substrate* (CONTEXT §5), never in RAM. `[data]` (mutable
+ * host's *durable substrate* (CONTEXT §5), never in RAM. `[data]` (mutable
  * present) is a SQLite table via `node:sqlite` — SQLite built into Node, so it is
  * synchronous (matching the DataStore interface) and needs no external dependency
  * or native build (sqlite-data-store.ts). `[event]` (append-only) stays JSONL +
@@ -150,7 +150,7 @@ export const STORE_ENCRYPTION =
  *   - TWO KEYS, as Cryptomator's published vault format keeps them. The host's
  *     key wraps the data key and seals nothing else, so who holds the host's
  *     key can change without the store being encrypted again. The host's key is
- *     asked once, at requisition (`host.store.key`), and written nowhere.
+ *     asked once, at startup (`host.store.key`), and written nowhere.
  *   - EACH RECORD ON ITS OWN (Plone, 2026-11-11: this first, then measure). A
  *     line of the log stays a line, opening with its place in the chain in the
  *     clear, so a read may begin at any place without opening what lies before

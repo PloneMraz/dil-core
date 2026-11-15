@@ -1,5 +1,5 @@
 /**
- * Smoke test — Bước 1.5 sub-step (d1): requisition + scan/admit-as-prior.
+ * Smoke test — Bước 1.5 sub-step (d1): opening the host's store + scan/admit-as-prior.
  *
  * DIL imposes its store law on the host's substrate at startup: claims the
  * substrate, binds durable [data]/[event]/commits, and scans the host's
@@ -16,12 +16,12 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { requisition, RequisitionError } from "./requisition.js";
+import { openHostStore, HostStoreError } from "./host-store.js";
 import { SubstrateClaimError } from "../store/substrate.js";
 import type { HostDeclaration } from "../host/declaration.js";
 
 function tmpRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "dil-requisition-"));
+  return fs.mkdtempSync(path.join(os.tmpdir(), "dil-host-store-"));
 }
 
 function hostWith(root: string, preexisting?: HostDeclaration["store"]["preexisting"]): HostDeclaration {
@@ -36,9 +36,9 @@ function hostWith(root: string, preexisting?: HostDeclaration["store"]["preexist
   };
 }
 
-test("requisition claims the substrate and binds usable durable stores", () => {
+test("opening the host's store claims the substrate and binds usable durable stores", () => {
   const root = tmpRoot();
-  const req = requisition(hostWith(root));
+  const req = openHostStore(hostWith(root));
 
   assert.ok(fs.existsSync(req.layout.claimFile), "substrate claimed");
   assert.equal(req.admitted, 0);
@@ -57,7 +57,7 @@ test("pre-existing host content is admitted as `prior` through the gate", () => 
       { id: "note-2", payload: { text: "world" }, open: { domain: "note", kind: "text", source: "host" } },
     ],
   };
-  const req = requisition(hostWith(root, preexisting));
+  const req = openHostStore(hostWith(root, preexisting));
 
   assert.equal(req.admitted, 2);
   assert.equal(req.rejected.length, 0);
@@ -78,7 +78,7 @@ test("an item that fails vetting is rejected, not smuggled in (no side door)", (
       { id: "bad", payload: 2, open: { kind: "text" } as Record<string, string> }, // missing domain, < 3 tags
     ],
   };
-  const req = requisition(hostWith(root, preexisting));
+  const req = openHostStore(hostWith(root, preexisting));
 
   assert.equal(req.admitted, 1);
   assert.equal(req.rejected.length, 1);
@@ -89,18 +89,18 @@ test("an item that fails vetting is rejected, not smuggled in (no side door)", (
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-test("a host with no substrate cannot be requisitioned", () => {
+test("a host with no substrate has no store to open", () => {
   const host = hostWith("x");
   const noRoot: HostDeclaration = { ...host, store: { persistsAcrossCycles: true } };
-  assert.throws(() => requisition(noRoot), RequisitionError);
+  assert.throws(() => openHostStore(noRoot), HostStoreError);
 });
 
-test("a substrate under a foreign law is refused at requisition", () => {
+test("a substrate under a foreign law is refused at startup", () => {
   const root = tmpRoot();
-  const first = requisition(hostWith(root));
+  const first = openHostStore(hostWith(root));
   first.close();
   // stamp a foreign claim
   fs.writeFileSync(first.layout.claimFile, JSON.stringify({ protocol: "0.2", tagSchema: 1, layout: 1 }));
-  assert.throws(() => requisition(hostWith(root)), SubstrateClaimError);
+  assert.throws(() => openHostStore(hostWith(root)), SubstrateClaimError);
   fs.rmSync(root, { recursive: true, force: true });
 });

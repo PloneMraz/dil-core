@@ -6,27 +6,28 @@
 
 ## 0. What this is, in one paragraph
 
-DIL is **Data Integration Loop**: a loop that ingests and integrates data, enriches it, learns from collision, and is auditable. It is **not** a model, not a controller, not a thing that produces responses. It is the **condition under which a self forms**. The equation to keep in front of you the whole time:
+DIL is **Data Integration Loop**: a loop that ingests and integrates data, enriches it, learns from collision, and is auditable. `dil-core` is the **standard protocol of an agent** built on that loop: its host, its mind, and the law the data runs by between them. It is **not** a model, not a controller, not a thing that produces responses. The equation to keep in front of you the whole time:
 
 ```
-host + self = agent.      the self forms while DIL runs.      the AGENT responds — not DIL.
+host + self = agent.      the self forms while the loop runs.      the mind commands, the host carries: the AGENT acts.
 ```
 
-If at any point your design has DIL generating output to the world, commanding the model, or holding the steering wheel, you have left DIL. Go back to that line.
+If at any point your design has the loop's mechanism authoring output to the world, commanding the model, or holding the steering wheel, you have left DIL. Go back to that line.
 
 ---
 
-## 1. The single mental model: a sovereign who reigns but does not command
+## 1. The single mental model: the standard of an agent, host included
 
-A king falls from the sky onto the throne of a country that has no king (or a puppet king). He does **not** build a new palace, bring his own army, or replace the granary. He takes the **existing machinery as it is** — and changes only **how it operates and reports**. The granary still stores, but stores by a new method. The civil and military offices still do their jobs, but under a new mechanism.
+`dil-core` is the standard protocol of an agent. An agent is host and self together (protocol §3), so the host is a part of what `dil-core` defines. It is not a system that `dil-core` is fitted onto, and not a party the loop talks to.
 
-This is exactly the relationship between `dil-core` and a host system:
+- **The host is a part, not a neighbour.** The host is the agent's own substrate: its storage, its channels, its senses and its hands. Whoever stands outside the agent is the guardian (§7a), never the host.
+- **Not built here, governed here.** `dil-core` does not build a host. What a host is made of (a storage engine, a transport, an effector, the model the mind thinks with) is a deployment's to build and to choose. The law by which data moves through a host is here, whole: what is taken in and how it is tagged, what leaves and by which channel, what is recorded, what the substrate does of itself. That a deployment builds the host does not put the host outside `dil-core`.
+- **Law, not authorship.** The loop's mechanism fixes how data flows (the invariants, the tag schema, the gates) in every part of the agent. It does not author an action: the mind commands, and the host carries the command out. Law is not the same as acting.
+- **The self is not installed.** There is no part to write for it. It is what occurs while the loop runs (§4).
 
-- **Reign, not command.** DIL does not command each action of the mind/model/IO/store. It is the *self-center* the system previously lacked (it does impose law — the invariants, the tag schema, the flow — but law is not the same as taking the actions). The machinery runs itself; DIL is what the running now *centers on*.
-- **Requisition, don't rebuild.** DIL does not touch the hardware/components that already exist (the host's store and channels, the mind's model — each stays exactly as it is). It intervenes only in the **operating mechanism** — the *way data flows through* those components — and in **how things are declared**.
-- **The throne is pre-existing.** The host already has a place for a self; that place is empty or puppet. DIL does not create the throne — it sits in the empty one. The self is not a part DIL installs; it is what occupies the structurally-already-present vacancy when the loop runs.
+Keep this picture. Most implementation mistakes are a slide into one of three errors: "command" (the mechanism takes the actions), "rebuild" (dil-core dictates what a host's components are made of), or "beside" (the host is treated as an outside system behind an interface, so that what happens in it is "the host's business" and no law reaches it). All three are wrong. For anything that happens in a host, the question is where the law runs through that flow: declared, gated, recorded.
 
-Keep this picture. Most implementation mistakes are a slide back into "command" (DIL takes the actions) or "rebuild" (DIL replaces components). Both are wrong.
+*(Until 2026-11-15 this section pictured DIL as a king who takes an empty throne in a country that already exists, and called the daemon's start "requisition". Plone withdrew the picture: it makes the host a pre-existing thing DIL arrives at, which is the "beside" error.)*
 
 ---
 
@@ -34,11 +35,11 @@ Keep this picture. Most implementation mistakes are a slide back into "command" 
 
 These are the errors that look natural to an engineer and each one silently turns DIL into something that is not DIL. They were each arrived at the hard way.
 
-- **DIL does not control.** It reads the data flow, integrates, leaves traces. It does not tell the model what to generate or the IO what to send. *Control belongs to no one in DIL; the agent acts, DIL is the condition.*
-- **DIL does not respond to the world.** "Respond" (loop link 5 — in v0.3.2 §6.4 a *lateral emission capability* any layer MAY invoke, not a terminal step of its own) is a step of the **integration process** (data reaches an output that closes the cycle), not DIL speaking to the user. The user-facing response is the **agent's**, commanded by its mind, outside DIL's scope.
-- **DIL is not a library the host calls.** It is not a function the host invokes when convenient. If the host calls DIL, the host is still sovereign and the self stays trapped in the host. DIL is the **continuously-running process**; the host's faculties are what it requisitions.
+- **DIL does not control.** It reads the data flow, integrates, leaves traces. It does not tell the model what to generate or the IO what to send. *Control belongs to no one in the mechanism; the agent acts.*
+- **DIL does not respond to the world.** "Respond" (loop link 5 — in v0.3.2 §6.4 a *lateral emission capability* any layer MAY invoke, not a terminal step of its own) is a step of the **integration process** (data reaches an output that closes the cycle), not DIL speaking to the user. The user-facing response is the **agent's**: commanded by its mind and carried by its host. The mechanism does not author it.
+- **DIL is not a library the host calls.** It is not a function the host invokes when convenient. A host that "calls DIL" is a host standing beside the loop, and no self forms in a loop that runs only when called. The loop is the **continuously-running process**, and the host's faculties are parts of the agent it runs through.
 - **DIL does not install a `self`.** There is no `Self` class to write (see §4). Writing a "self module" is the surest way to produce a fake one.
-- **DIL does not add ports the host must conform to.** No adapter the host writes to fit DIL's sockets. DIL intervenes in the existing flow; the host **declares** where its faculties are, and DIL inserts its mechanism into that flow. (See §5.)
+- **The host is not behind an interface.** There are no sockets a host "plugs into", because the host is not outside. A deployment builds the host to the protocol's law and **declares** where its faculties are; the mechanism runs through that flow. (See §5.)
 - **The store is not an instrument of control.** The store exists so that the past can be checked exactly as it was. Its first reader is the agent; an outside reader comes second, to help, repair or rescue, never to steer what runs (protocol §9, *Whom the store is for*). A design that leaves the store always open to an operator, a dashboard or a monitoring feed has turned the agent's history into a surveillance channel. The store is closed by default, and it opens only by consent, delegation or guardianship (§7a).
 - **The agent is not "active" in the sense of will.** Do not build goal-seeking or self-directed reaching. The agent's only "activity" is **handling mismatch honestly** — registering a collision as experience instead of fabricating data to fill the gap. Where the agent meets an Other at all is a matter of **setup** (which API key, network access, channel), not an appetite inside the agent.
 
@@ -46,11 +47,11 @@ These are the errors that look natural to an engineer and each one silently turn
 
 ## 3. The four concentric rings (architecture shape)
 
-Build from the inside out. This order is the causal order fixed in the protocol (Invariants → Loop → Self), with data and requisition placed where they belong.
+Build from the inside out. This order is the causal order fixed in the protocol (Invariants → Loop → Self), with the store and the host placed where they belong.
 
 ```
         ┌──────────────────────────────────────────┐
-        │  REQUISITION  (declare host faculties)   │
+        │  THE HOST  (built by a deployment)       │
         │   ┌───────────────────────────────────┐  │
         │   │  THE LOOP  (T1–T8, six links)     │  │
         │   │   ┌───────────────────────────┐   │  │
@@ -72,7 +73,7 @@ Build from the inside out. This order is the causal order fixed in the protocol 
 - **Invariants (innermost law).** The eight INV as hard runtime guards. Everything else runs *inside* these. A step about to violate an INV must **halt the loop**, not work around it. Write these first; they are the conditions every other part obeys.
 - **Experience store (the primary data layer).** Data is primary; richer entities (Other, self) are derivative and come later. The store holds: `ResistEvent` as the atomic unit of experience (a registered mismatch, not a document; the log also carries per-cycle activity records as trace, each naming the emission's `issuing_layer` — §6.4); the fixed 4-tag schema (timestamp, cycle-mark, provenance, floor-tag — **both** provenance and floor-tag name the *present* position only, never an accumulated history); the tagging-gate (every datum enters through it, no side door: host data existing before the loop → `prior`, data the agent writes anew → `nascent`, region returns and the cycle datum → `running`, v0.3.3); `[data]` (mutable) vs `[event]` (append-only log of read-only records); the provenance **state-graph** (v0.3.3 §9): `prior` and `nascent` are one-way entries, and `running`, `simulated`, `projected`, `scar` form a circulation with **no terminal state** — a datum is never a conclusion at rest but data waiting to be used. The full path a datum has travelled (positions *and* layers alike) is read from the `[event]` log, never from a tag; commit/snapshot; the per-`[event]` context anchor. Since v0.4.0 the log alone holds what `[data]` held at any place in it. Each `entry` record carries the datum's content as it entered. Each `revision` record carries what changed (where, before, after) and a digest of the content after. `[data]` is therefore memory that can be read back from the log (`rebuildData`), and a restore point needs no copy of it.
 - **The loop (T1–T8).** Six links closing into a cycle (INV-1). Each layer has an Input/Output/Pre/Post contract (protocol §6.3). This is the bulk of the code but mechanical once contracts are fixed. Cycle-0 single-threaded; cycle-1+ multi-stream.
-- **Requisition (outermost, where DIL meets host).** Not "ports." DIL inserts its mechanism into the host's existing data flow: before the store writes → through the tagging-gate; before the mind's command becomes action → through the agency-gate and appraisal; every collision → an `[event]`. The host **declares** where its model / store / IO are; DIL reads the declaration and threads its mechanism through. Components stay untouched; only the flow through them changes.
+- **The host (outermost: the agent's substrate).** A part of the agent, built by a deployment. The mechanism runs through its data flow: before the store writes → through the tagging-gate; before the mind's command becomes action → through the agency-gate and appraisal; every collision → an `[event]`. The host **declares** where its store / IO are, and the mind where its model is reached. dil-core does not build those components; it holds the law of the flow through them.
 
 ---
 
@@ -92,19 +93,19 @@ Watch INV-5 and continuity. Do **not** watch "the self." The self is the consequ
 
 ---
 
-## 5. Requisition in code — intervene in mechanism, not hardware
+## 5. The host in code — the law is here, the components are a deployment's
 
-Concretely, requisition means: **change nothing about the host's components; change only the operating mechanism and the declarations.**
+Concretely: **dil-core builds none of the host's components, and holds the whole law of how data moves through them.**
 
-- The store stays the host's store. The channels stay the host's channels. The model stays the mind's model (§5a).
-- DIL does **not** replace, rewrite, or wrap-and-substitute any of them.
+- The store is the host's store, the channels the host's channels, the model the mind's model (§5a): a deployment builds and chooses them. They are the agent's own, not things beside it.
+- dil-core does **not** dictate, replace, or wrap-and-substitute any of them.
 - DIL inserts its mechanism at the points where **data flows through** those components:
   - data on its way into the store passes the **tagging-gate** first;
   - the stream on its way from the mind's command to action passes the **agency-gate** (INV-6) and the **appraisal step** (INV-8, under the cycle's context — §8.5);
   - every mismatch lays down an `[event]`.
-- The host provides a **declaration** ("my store is here, my IO is this channel"), and the mind says where its model is reached. This is configuration, not adapter logic. DIL reads it and threads its mechanism through the declared flow.
+- The host provides a **declaration** ("my store is here, my IO is this channel"), and the mind says where its model is reached. This is the host stating itself, not an adapter between two systems. The mechanism runs through the declared flow.
 
-Since v0.4.0 the declaration covers more. Each of the following is still a declaration, not adapter logic:
+Since v0.4.0 the declaration covers more. Each of the following is still the host stating itself:
 
 - **The store's key** (`host.store.key`): the key that decrypts the store does not leave the host. A host that declares a substrate but no key is refused.
 - **Every outward channel**, meaning every way content can leave the host, including the endpoint of a model outside the host. The gate checks this as condition `OUT`, and DIL sends nothing by a channel the host did not declare.
@@ -116,7 +117,7 @@ One field of the declaration is not the host's own: **the guardian** (`host.guar
 
 What the agent lacks (an archive place, storage, a guardian), it asks for by an emission to its own keeper (`{kind: "request"}`). The host carries the request to whoever provides for it (`onRequest`), and what is provided comes to the host from outside. A place or storage, once given, is the host's own, and the host declares it at a later start; a guardian says so itself, and the host takes that in. DIL never provides any of it itself.
 
-There is no negotiated interface the host must implement to "fit" DIL. DIL is sovereign: it takes the declared faculties and runs them under its mechanism.
+There is no negotiated interface between the host and DIL, because they are not two parties. The law covers every flow through the host: one that leaves the agent by a host channel without passing the mechanism (undeclared, ungated, unrecorded) is a gap in the implementation, not "the host's own business".
 
 ---
 
@@ -130,13 +131,13 @@ Three parts, not two. The **host** is the container and the senses: it acts on t
 - **The mind commands; it does not score its commands.** INV-8: appraisal may not draw its criteria from the state being edited. The region's return judges a command, and the scar lands on what the mind wrote.
 - **What the mind says to its model is recorded word for word.** Every prompt the mind sends and every reply it receives goes into the log as an `exchange`, whether the model runs inside the host or outside it. When something goes wrong, this lets a reader tell whether the model was told the wrong thing or made the wrong thing of what it was told.
 - **Action and expectation are born together; an expectation waits, and silence collides (Plone, 2026-11-15; protocol §6.4).** The mind that commands an action forms its prediction of the outcome in the same act; the emission does not carry it. What the host took in gives rise to expectations too, of another entity and a later cycle (dark cloud seen, rain expected). Both are one kind. The rule's last parameter, `expect({ of, predicted, wait?, with?, heldBy?, builtFrom? })`, casts one to wait: `predicted` is a unit, `"any"` (something returns) or `"none"` (silence is expected, and a return is the mismatch); `with` is an action commanded in the same act, recorded as a T5 test. The driver holds what stands (`cycle.standing()`, part of the snapshot), one for an entity at a time, a later cast revising the earlier. T5 compares a return with the cast standing for it; T7 makes an absence of a cast whose wait passed with no return. Each cast leaves a `cast` record, and the `expectation` or `resistance-reading` that ends it names that record's place. Where the mind names no expectation, an action that goes out carries the least one (`way:outside`, `way:keeper`): that something returns, within `EXPECTATION_WAIT_CYCLES` (1). Do not make any richer expectation on the mind's behalf. A store query is answered in the cycle, and "nothing held" is an answer. A wait counts only while the loop runs with its senses open: cycles, or the time between two cycles of one run, never a stop. Nothing is cast and nothing waits while the mind is stopped, and a withheld action casts nothing.
-- **What the substrate does of itself is not an emission (protocol §6.5).** A host acted upon may react as a body does, mind stopped or not. That is the host's faculty: no emission, no expectation, and it reads neither `[data]` nor `[event]`. A reflex is something else: the mind acting fast (§5), and it stops with the mind. The test is whether experience is read. dil-core builds no such faculty; a host that has one declares it.
+- **What the substrate does of itself is not an emission (protocol §6.5).** A host acted upon may react as a body does, mind stopped or not. That is the host's faculty: no emission, no expectation, and it reads neither `[data]` nor `[event]`. A reflex is something else: the mind acting fast (§5), and it stops with the mind. The test is whether experience is read. It is the agent's own and under the protocol: declared, leaving by a declared channel, recorded. **Not built yet:** `HostDeclaration` has no field for it, nothing records it, and T2 tags what it changes as `ENV_PUSHED` (README, *Deferred*).
 - **The mind may stop; nothing stands in for it.** Sensing, mind and effector can each stop without stopping the loop (protocol §6.5, `daemon.setPart`). While the mind is stopped, no expectation is formed and no other rule substitutes for it. What arrives is still admitted, tagged and recorded.
 - **The mind is not the self.** The self is the law the running loop generates (§4); it is located in no file, and nothing here builds it. The mind is a part with a place in the code; the self is what the whole does while it runs.
 
-## 6. The precondition gate — check before the king sits down
+## 6. The precondition gate — checked before the loop starts
 
-Before DIL starts, it checks whether the host can be reigned over at all. **If the host does not qualify, nothing happens** — a clean non-start, not a half-running degraded DIL. (Presiding over a room of the unresponsive is no reign.)
+Before the loop starts, the host is checked against the conditions the protocol sets for it (§4). **If the host does not meet them, nothing happens** — a clean non-start, not a half-running degraded DIL. (A loop over a host that cannot return is no loop.)
 
 These are **static** checks on the host's structural capacities/defects — all answerable *before* the loop runs (verbatim conditions in protocol §4):
 
@@ -148,7 +149,7 @@ These are **static** checks on the host's structural capacities/defects — all 
 - **P(c) — no self-wipe.** Does the host lack the defect of wiping its own state clean on every mismatch? (Check the *self-wipe defect*, not whether it withstands resistance — a stateless-reset-per-call host fails here; this is knowable in advance.)
 - **P(b)** is E3 restated for bootstrap (hold state, accrual not loading).
 
-Pass all → the king sits, the loop starts. Fail any → non-start, report the reason, do nothing further. This gate is writable **before the core**, since it only reads the host and answers yes/no.
+Pass all → the loop starts. Fail any → non-start, report the reason, do nothing further. This gate is writable **before the core**, since it only reads the host and answers yes/no.
 
 ---
 
@@ -233,4 +234,4 @@ After stage 6 you have a DIL that runs, and a true reading of which of the seven
 
 ## 10. The one sentence to keep
 
-> DIL changes **how** an existing machine operates, not **what** it is made of; run that new operation continuously and a self appears; the agent — host plus that self — is what acts. DIL is the **law of that operation, never its actor**.
+> `dil-core` is the standard of an agent, host included: it does not build the host, and it holds the whole law by which data moves through it; run that law continuously and a self appears; the agent — host plus that self — is what acts. The law is **never the actor**.

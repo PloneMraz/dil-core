@@ -1,7 +1,7 @@
 /**
- * Smoke test — Bước 1.5 sub-step (d2): the durable daemon (requisition at startup).
+ * Smoke test — Bước 1.5 sub-step (d2): the durable daemon (the host's store opened at startup).
  *
- * When the host declares a substrate (store.root), daemon.start() requisitions it
+ * When the host declares a substrate (store.root), daemon.start() opens the store on it
  * — imposes DIL's store law, scans pre-existing host memory into `prior`, and
  * runs over durable [data] (SQLite) + [event] (disk). The store-of-record is the
  * host's physical memory, never RAM.
@@ -39,7 +39,7 @@ function layers() {
   };
 }
 
-test("a substrate-backed daemon requisitions at startup and records [event] on disk", () => {
+test("a substrate-backed daemon opens the host's store at startup and records [event] on disk", () => {
   const root = tmpRoot();
   try {
     const host: HostDeclaration = {
@@ -76,7 +76,7 @@ test("a substrate-backed daemon requisitions at startup and records [event] on d
     const gate = daemon.start();
     assert.equal(gate.outcome, "qualify");
     // Pre-existing host content was admitted as `prior` at startup.
-    assert.equal(daemon.requisitionReport()!.admitted, 1);
+    assert.equal(daemon.startupReport()!.admitted, 1);
 
     daemon.run();
     assert.equal(daemon.cyclesRun(), 5);

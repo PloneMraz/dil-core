@@ -68,7 +68,7 @@ import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, reinstate, restoreSnapshot, type SystemSnapshot } from "./commit.js";
 import { createDiversityMonitor, type DiversityMonitor } from "./diversity.js";
 import { measureAbsorption } from "./absorption.js";
-import { requisition, type Requisitioned } from "./requisition.js";
+import { openHostStore, type HostStore } from "./host-store.js";
 import { collectManifest } from "./manifest.js";
 import type { HostSource } from "./host-source.js";
 import { advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
@@ -76,7 +76,7 @@ import { advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
 export interface DaemonDeps {
   /** The host's structural declaration, checked by the precondition gate. */
   readonly host: HostDeclaration;
-  /** The live source the daemon requisitions (the Mode-B Other, tag D). */
+  /** The live source the daemon takes (the Mode-B Other, tag D). */
   readonly source: HostSource;
   readonly layers: Layers;
   readonly glob: GlobMod;
@@ -87,7 +87,7 @@ export interface DaemonDeps {
   /**
    * In-memory [data] fixture, used ONLY when the host declares no substrate
    * (`host.store.root` absent — test / throwaway). With a substrate, DIL builds
-   * the durable [data] itself at startup (requisition), never RAM.
+   * the durable [data] itself at startup, never RAM.
    */
   readonly data?: DataStore;
   /** In-memory [event] fixture, used ONLY when the host declares no substrate. */
@@ -95,7 +95,7 @@ export interface DaemonDeps {
   /** Optional diversity monitor; one is created if omitted. */
   readonly diversity?: DiversityMonitor;
   /**
-   * Optional commit repo. With a substrate, requisition binds one under
+   * Optional commit repo. With a substrate, the start binds one under
    * store/commits/; without a substrate, pass one here or no commits fire.
    */
   readonly commits?: CommitStore;
@@ -106,7 +106,7 @@ export interface DaemonDeps {
   /** RECOVERY: restore the full system from this marker before starting. */
   readonly recoverFrom?: string;
   /**
-   * When the requisitioned store is synced to disk (DECIDE@IMPL SYNC_CADENCE by
+   * When the hostStore store is synced to disk (DECIDE@IMPL SYNC_CADENCE by
    * default: each record): "cycle" syncs `[data]` and `[event]` once a cycle, at
    * its close and before any commit marker.
    */
@@ -280,16 +280,16 @@ export interface Daemon {
   /** Manual, out-of-loop commit trigger; returns the marker hash, or null without a store. */
   commit(): string | null;
   /**
-   * The startup requisition report (pre-existing host content admitted as
+   * The startup report (pre-existing host content admitted as
    * `prior` / rejected), or null when the daemon ran on an in-memory fixture
    * (no substrate) or has not started.
    */
-  requisitionReport(): {
+  startupReport(): {
     readonly admitted: number;
     readonly rejected: readonly { readonly id: string; readonly reason: string }[];
   } | null;
   /**
-   * Release the requisitioned substrate handles (the SQLite `[data]` store and
+   * Release the handles on the host's substrate (the SQLite `[data]` store and
    * the `[event]` sink file). A no-op on the in-memory fixture path. Stops the
    * daemon; the durable log on disk is untouched (append-only, never rolled back).
    */
@@ -308,14 +308,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const syncCadence = deps.syncCadence ?? SYNC_CADENCE;
   const diversity = deps.diversity ?? createDiversityMonitor();
 
-  // Resolved at STARTUP (requisition), never before: DIL imposes its store law on
-  // the host substrate when "the king sits", after the gate qualifies.
+  // Resolved at STARTUP, never before: the protocol's store law is laid on
+  // the host's substrate once the gate qualifies.
   let cycle: Cycle | null = null;
   let data: DataStore | undefined;
   let events: EventLog | undefined;
   let commits: CommitStore | undefined = deps.commits;
   let chainHead: (() => string) | undefined = deps.chainHead;
-  let requisitioned: Requisitioned | null = null;
+  let hostStore: HostStore | null = null;
 
   let running = false;
   let last: CycleResult | null = null;
@@ -429,8 +429,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   };
   /** Keep beside the store, sealed, what the log says of rights and where the backup stands, as of its present length. */
   const keepRights = (): void => {
-    if (requisitioned && events) {
-      requisitioned.writeRights({
+    if (hostStore && events) {
+      hostStore.writeRights({
         upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending,
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
         refusal, refused, epochOwed, newcomer, termBackup,
@@ -552,18 +552,18 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   };
   /** The store's data key moved to the epoch the last refusal owes it, where it has not (a stop between the record and the move). */
   const settleEpoch = (): void => {
-    if (!requisitioned) return;
+    if (!hostStore) return;
     const key = deps.host.store.key!;
-    while (requisitioned.cipher.epoch() < epochOwed) advanceStoreKey(requisitioned.layout, key(), requisitioned.cipher);
+    while (hostStore.cipher.epoch() < epochOwed) advanceStoreKey(hostStore.layout, key(), hostStore.cipher);
   };
   /**
    * The copy of the store's key kept for the guardian who stands, and for no
    * other: of every epoch — or, in its term, from the epoch of its taking up on.
    */
   const keepCopy = (): void => {
-    if (!requisitioned) return;
+    if (!hostStore) return;
     const g = standingGuardian();
-    keepGuardianCopy(requisitioned.layout, deps.host.store.key!(), g !== undefined && inTerm() && newcomer!.epoch !== undefined ? { ...g, from: newcomer!.epoch } : g);
+    keepGuardianCopy(hostStore.layout, deps.host.store.key!(), g !== undefined && inTerm() && newcomer!.epoch !== undefined ? { ...g, from: newcomer!.epoch } : g);
   };
   /** The place in the log of the commit of a restore point; -1 where the log holds none. */
   const pointPlace = (restorePoint: string): number => {
@@ -582,7 +582,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     // The key moves first, so that the record of the taking up is the first thing
     // sealed in the new epoch: the newcomer's copy opens it, and nothing before it.
     settleEpoch();
-    const epoch = requisitioned ? advanceStoreKey(requisitioned.layout, deps.host.store.key!(), requisitioned.cipher) : undefined;
+    const epoch = hostStore ? advanceStoreKey(hostStore.layout, deps.host.store.key!(), hostStore.cipher) : undefined;
     const record = recordTakingUp({
       name: g.name, publicKey: g.publicKey, ...(g.identity !== undefined ? { identity: g.identity.digest } : {}),
       ...(epoch !== undefined ? { epoch } : {}), term: NEWCOMER_TERM_MS, ...(identity !== undefined ? { agentKey: identity.publicKey } : {}), t: clockNow(),
@@ -651,7 +651,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       }
     }
     // What it held opens nothing written from here on: the store's key moves to a new epoch.
-    const epoch = requisitioned ? requisitioned.cipher.epoch() + 1 : undefined;
+    const epoch = hostStore ? hostStore.cipher.epoch() + 1 : undefined;
     const record = recordRefused({
       name: was.name, publicKey: was.publicKey, ...(was.identity !== undefined ? { identity: was.identity } : {}),
       refusal: was.seq, ...(epoch !== undefined ? { epoch } : {}), ends, t,
@@ -692,7 +692,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
    * record is in the log; the segment is removed only after that".
    */
   const archive = (done: ArchiveDone | null): void => {
-    if (done === null || !requisitioned || !events) return;
+    if (done === null || !hostStore || !events) return;
     events.append(recordArchive(done, clockNow()));
     syncStore();
     retire(done);
@@ -722,7 +722,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   };
   const retire = (done: ArchiveDone): void => {
     try {
-      requisitioned!.archiver.retire(done);
+      hostStore!.archiver.retire(done);
     } catch (err) {
       stopArchiving(err);
     }
@@ -961,11 +961,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** Which of the three parts run (v0.4.0 §6.5). The loop runs whatever they do. */
   const partRuns: Record<Part, boolean> = { sensing: true, mind: true, effector: true };
 
-  /** SYNC_CADENCE "cycle": sync the requisitioned store to disk (a cycle's close). */
+  /** SYNC_CADENCE "cycle": sync the hostStore store to disk (a cycle's close). */
   function syncStore(): void {
-    if (syncCadence === "cycle" && requisitioned) {
-      requisitioned.data.sync();
-      requisitioned.events.sync();
+    if (syncCadence === "cycle" && hostStore) {
+      hostStore.data.sync();
+      hostStore.events.sync();
     }
   }
 
@@ -1062,16 +1062,16 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     scarsSinceCommit += result.scars;
     // Between cycles, a few blocks of a closed segment are archived (ARCHIVE):
     // spread, so the loop is never held up by it.
-    if (requisitioned && archiving) {
+    if (hostStore && archiving) {
       try {
-        archive(requisitioned.archiver.step(ARCHIVE_BLOCKS_PER_CYCLE));
+        archive(hostStore.archiver.step(ARCHIVE_BLOCKS_PER_CYCLE));
       } catch (err) {
         stopArchiving(err);
       }
     }
     // Where the loop now is, for a host that goes down to take up again.
-    if (requisitioned) {
-      requisitioned.writeResume(JSON.stringify({ state: takeSnapshot(deps.layers, deps.glob, cycle.snapshot()), totalScars, scarsSinceCommit }));
+    if (hostStore) {
+      hostStore.writeResume(JSON.stringify({ state: takeSnapshot(deps.layers, deps.glob, cycle.snapshot()), totalScars, scarsSinceCommit }));
     }
     syncStore();
     // §9: the counter fires a commit after COMMIT_EVERY scars, at a cycle boundary.
@@ -1083,23 +1083,23 @@ export function createDaemon(deps: DaemonDeps): Daemon {
 
   return {
     start(): GateResult {
-      // Check before the king sits down (protocol §4).
+      // Checked before the loop starts (protocol §4).
       const gate = checkPrecondition(deps.host);
       if (gate.outcome !== "qualify") return gate;
       windowSaid = false;
 
-      // The king sits: requisition the host's substrate and impose DIL's store
-      // law. Without a declared substrate, fall back to the in-memory fixtures —
+      // The host's store is opened: the protocol's store law, laid on the
+      // substrate the host declares. Without a declared substrate, fall back to the in-memory fixtures —
       // a test / throwaway host; RAM is never a real deployment's store.
       if (deps.host.store.root !== undefined) {
-        requisitioned = requisition(deps.host, Date.now(), deps.segments ?? {});
-        data = requisitioned.data;
-        events = requisitioned.events;
+        hostStore = openHostStore(deps.host, Date.now(), deps.segments ?? {});
+        data = hostStore.data;
+        events = hostStore.events;
         if (syncCadence === "cycle") {
-          requisitioned.data.syncEachCycle();
-          requisitioned.events.syncEachCycle();
+          hostStore.data.syncEachCycle();
+          hostStore.events.syncEachCycle();
         }
-        if (chainHead === undefined) chainHead = requisitioned.events.head;
+        if (chainHead === undefined) chainHead = hostStore.events.head;
       } else {
         if (!deps.data || !deps.events) {
           throw new Error(
@@ -1125,7 +1125,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // A recovery into another host brings the log with it (v0.4.0 §9): the
       // store here is new and empty, and the log is taken line by line as the
       // backup held it — each the chain's next link, each under its own hash.
-      const store: Requisitioned | null = requisitioned;
+      const store: HostStore | null = hostStore;
       const recovery = store !== null ? deps.recovery : undefined;
       if (deps.recovery !== undefined && store === null) throw new Error("a recovery by order is of a store; a fixture recovers with recoverFrom");
       if (store !== null && recovery?.log !== undefined) {
@@ -1161,7 +1161,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // Whom the agent named, and has not taken back: from the log's delegation
         // records — what was kept of them at an earlier start, and what the log
         // says since.
-        const kept = requisitioned?.readRights() ?? null;
+        const kept = hostStore?.readRights() ?? null;
         const since = kept !== null && Number.isInteger(kept.upTo) && kept.upTo >= 0 && kept.upTo <= events.size() ? kept.upTo : 0;
         if (since > 0) {
           for (const [name, d] of kept!.delegates as [string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }][]) delegates.set(name, d);
@@ -1343,7 +1343,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         }
         if (seen + 1 > (resume?.cycle ?? 0)) resume = { ...(resume ?? { lastEmission: null }), cycle: seen + 1 };
       } else if (deps.recoverFrom !== undefined) {
-        if (requisitioned) throw new Error("a store recovers by order (deps.recovery): its restore points are in the backup, sealed for those who hold a key");
+        if (hostStore) throw new Error("a store recovers by order (deps.recovery): its restore points are in the backup, sealed for those who hold a key");
         if (!commits) throw new Error("recoverFrom requires a commit store");
         const marker = commits.getMarker(deps.recoverFrom);
         // The place the restore point names is in this log.
@@ -1361,7 +1361,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // `prior`; each owes the log its entry, the datum as it entered (v0.4.0
       // §9). On a fresh log that is everything `[data]` holds; on a resumed one,
       // what this start admitted (an item held already entered at an earlier one).
-      for (const [id, datum] of fresh ? data.entries() : (requisitioned?.entered ?? [])) {
+      for (const [id, datum] of fresh ? data.entries() : (hostStore?.entered ?? [])) {
         events.append(recordEntry(id, datum, clock()));
       }
 
@@ -1396,7 +1396,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files
       // from outside then; every reading goes through the agent.
-      if (requisitioned) markRunning(requisitioned.layout);
+      if (hostStore) markRunning(hostStore.layout);
 
       // Recovery stamps the fork instantly: parent = the marker restored from.
       if ((commits || shipping !== null) && recoveredFrom) {
@@ -1419,7 +1419,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     },
     stop: () => {
       running = false;
-      if (requisitioned) markStopped(requisitioned.layout);
+      if (hostStore) markStopped(hostStore.layout);
     },
     isRunning: () => running,
     provided(word): void {
@@ -1582,15 +1582,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       syncStore();
     },
     commit: () => (running && (commits || shipping !== null) ? writeMarker() : null),
-    requisitionReport: () =>
-      requisitioned
-        ? { admitted: requisitioned.admitted, rejected: requisitioned.rejected }
+    startupReport: () =>
+      hostStore
+        ? { admitted: hostStore.admitted, rejected: hostStore.rejected }
         : null,
     close: () => {
       running = false;
-      if (requisitioned) {
-        markStopped(requisitioned.layout);
-        requisitioned.close();
+      if (hostStore) {
+        markStopped(hostStore.layout);
+        hostStore.close();
       }
     },
   };

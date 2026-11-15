@@ -1,8 +1,8 @@
 /**
  * Declared DECIDE@IMPL choices for the precondition gate (protocol §4, §12).
  *
- * The gate is declaration-based BY DESIGN: requisition means the host declares
- * where its faculties are and DIL threads through (AGENTS.md); at gate time no
+ * The gate is declaration-based BY DESIGN: the host states where its
+ * faculties are and the loop's law runs through them (AGENTS.md); at gate time no
  * loop has run, so there is no trace evidence to derive from. This file
  * declares the one refinement layered on top: where a condition is mechanically
  * probeable *before* the loop runs, the gate probes it and grades the result

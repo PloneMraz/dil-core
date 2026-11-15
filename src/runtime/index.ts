@@ -1,5 +1,5 @@
 /**
- * The runtime / requisition ring — stage 5 of the build order.
+ * The runtime ring — stage 5 of the build order.
  *
  * Wires the loop as a long-lived daemon over a declared host, with state
  * accruing across cycles. The self is what occurs while it runs.
@@ -49,10 +49,10 @@ export {
 export { collectManifest } from "./manifest.js";
 
 export {
-  requisition,
-  RequisitionError,
-  type Requisitioned,
-} from "./requisition.js";
+  openHostStore,
+  HostStoreError,
+  type HostStore,
+} from "./host-store.js";
 
 export {
   formReading,

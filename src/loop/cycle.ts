@@ -97,7 +97,7 @@ export interface CycleDeps {
   /** The host's bootstrap first emission for cycle-0 (P(a)). */
   readonly initialEmission: Emission;
   /**
-   * The host's server clock — epoch milliseconds (requisition; the wall-clock
+   * The host's server clock — epoch milliseconds (the host's own; the wall-clock
    * where the host operates). Stamps `[event]` timestamps so an auditor can
    * compare and sync a datum's diary. Defaults to `Date.now()` for the minimal
    * host. The `cycleMark` (which cycle) is recorded separately from this.

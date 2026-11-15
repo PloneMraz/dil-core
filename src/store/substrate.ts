@@ -1,13 +1,13 @@
 /**
- * Substrate & DIL-CLAIM — DIL imposes its store law on the host's physical
- * memory (CONTEXT.md §1, §5; the sovereign principle).
+ * Substrate & DIL-CLAIM — the protocol's store law, laid on the host's
+ * physical memory (CONTEXT.md §1, §5).
  *
- * The host supplies only a *raw durable substrate* (a directory/partition on its
- * native storage). DIL does NOT conform to any store abstraction the host might
- * carry; it *requisitions* the raw substrate and imposes its ENTIRE law on it —
- * the layout, the tag schema, the tagging-gate, the append-only [event] log, the
- * provenance lifecycle, the commit DAG. "The granary still stores, but stores by
- * a new method." (CONTEXT §1.)
+ * The host is a part of the agent, and its storage is the agent's own. A
+ * deployment builds it; dil-core does not. What it holds is a *raw durable
+ * substrate* (a directory/partition on its native storage), and the store on it
+ * is kept by the protocol's law, the whole of it: the layout, the tag schema,
+ * the tagging-gate, the append-only [event] log, the provenance lifecycle, the
+ * commit DAG. No store abstraction the substrate carried before stands in for it.
  *
  * This module fixes the two lowest pieces of that imposition:
  *   - the canonical on-substrate LAYOUT (store/{memory,event-log,commits}); and
@@ -128,7 +128,7 @@ export function layoutFor(root: string, sub: Substrate = fsSubstrate()): StoreLa
  *     stamp, or one stamped under a different law).
  *
  * Returns the resolved layout the rest of the store binds onto. This is the
- * concrete act of "the king sits down" — run once at startup, after the gate.
+ * first act of a start — run once at startup, after the gate.
  */
 export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): StoreLayout {
   const layout = layoutFor(root, sub);
@@ -197,7 +197,7 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
 
 /**
  * The store's cipher, from the host's key (protocol v0.4.0 §9), as the loop
- * opens it at requisition. The data key is made once, when the store is first
+ * opens it at startup. The data key is made once, when the store is first
  * given a key, and kept wrapped under the host's key in `DIL-KEY.json`; here it
  * is unwrapped — or the key is refused as not this store's. The host's key
  * itself is written nowhere.
@@ -291,7 +291,7 @@ function readKept(layout: StoreLayout, sub: Substrate): KeptKey {
  * there is no guardian there is no such copy." The store's data key is sealed to
  * the guardian's key to the backup (`guardian.boxPublicKey`) and kept beside the
  * host's wrap in DIL-KEY.json: the guardian opens the store with a key of its
- * own and never holds the host's. Run at requisition: a guardian named, or
+ * own and never holds the host's. Run at startup: a guardian named, or
  * another named, is given the copy; none named, the copy there was is removed.
  * The file is written whole or not at all: it is the one way to the store's key.
  */

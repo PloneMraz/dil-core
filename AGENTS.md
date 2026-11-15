@@ -25,23 +25,25 @@ Guidelines for AI coding agents working in this repository.
 A loop that ingests and integrates data, learns from collision, and is auditable. The equation to keep in front of you the whole time:
 
 ```
-host + self = agent.   the self forms while DIL runs.   the AGENT responds — not DIL.
+host + self = agent.   the self forms while the loop runs.   the mind commands, the host carries: the AGENT acts.
 ```
 
-DIL is **not** a model, not a controller, not a library the host calls, not a thing that produces responses to the world. It is the **condition under which a self forms**.
+`dil-core` is the **standard protocol of an agent**: its host, its mind, and the law the data runs by between them. DIL is **not** a model, not a controller, not a library the host calls, not a thing that produces responses to the world.
 
-If at any point your design has DIL generating output to the world, commanding the model, or holding the steering wheel, you have left DIL. Go back to that line. (Full picture: `CONTEXT.md` §0–§2.)
+If at any point your design has the loop's mechanism authoring output to the world, commanding the model, or holding the steering wheel, you have left DIL. Go back to that line. (Full picture: `CONTEXT.md` §0–§2.)
 
 ---
 
-## Sovereign Principle (core architectural constraint)
+## The standard of an agent, host included (core architectural constraint)
 
-DIL **reigns but does not command** (the king on the empty throne — `CONTEXT.md` §1). It imposes law — the invariants, the tag schema, the flow — but never takes the actions; law is not the same as acting. This is the single mental model; most implementation mistakes are a slide away from it.
+`dil-core` is the standard protocol of an agent, and the host is a part of it (`CONTEXT.md` §1). It is not a system `dil-core` is fitted onto, and not a party the loop talks to. This is the single mental model; most implementation mistakes are a slide away from it.
 
 This means:
-- **Reign, not command.** DIL does not command each action of mind / model / IO / store. The machinery runs itself; DIL is what the running now *centers on*.
-- **Requisition, don't rebuild.** The host's store and channels, and the mind's model, stay **exactly as they are**. DIL changes only the *operating mechanism* — the way data flows through those components — and *how things are declared*.
-- **The throne is pre-existing.** DIL does not create the self or install it as a part. The self occupies a structurally-already-present vacancy when the loop runs.
+- **The host is a part, not a neighbour.** It is the agent's own substrate. Whoever stands outside the agent is the guardian, never the host. Never write or reason "the host is outside dil-core".
+- **Not built here, governed here.** `dil-core` does not build a host's components (storage engine, transport, effector, the mind's model): a deployment does. The law by which data moves through them is here, whole. "A deployment builds it" never means "no law reaches it".
+- **Law, not authorship.** The mechanism fixes how data flows — the invariants, the tag schema, the gates — and never authors an action: the mind commands, the host carries.
+- **The self is not installed.** It occurs while the loop runs.
+- **For anything that happens in a host, ask where the law runs through that flow** (declared, gated, recorded). A flow that leaves the agent by a host channel without passing the mechanism is a gap to close, not the host's own business.
 
 ---
 
@@ -50,10 +52,10 @@ This means:
 Each of these looks natural to an engineer and each one silently turns DIL into something that is not DIL. (`CONTEXT.md` §2.)
 
 - **DIL does not control.** It reads the data flow, integrates, leaves traces. It does not tell the model what to generate or the IO what to send.
-- **DIL does not respond to the world.** "Respond" (loop link 5 — in v0.3.2 §6.4 a *lateral emission capability* any layer may invoke, not a terminal step) is a step of the integration process, not DIL speaking to a user. The user-facing response is the **agent's**, commanded by its mind, outside DIL's scope.
-- **DIL is not a library the host calls.** It is a continuously-running process, not a function invoked when convenient. If the host calls DIL, the self stays trapped in the host.
+- **DIL does not respond to the world.** "Respond" (loop link 5 — in v0.3.2 §6.4 a *lateral emission capability* any layer may invoke, not a terminal step) is a step of the integration process, not DIL speaking to a user. The user-facing response is the **agent's**: commanded by its mind and carried by its host. The mechanism does not author it.
+- **DIL is not a library the host calls.** It is a continuously-running process, not a function invoked when convenient. A host that "calls DIL" stands beside the loop, and no self forms in a loop that runs only when called.
 - **DIL does not install a `self`.** There is no `Self` class to write (see "The self" below). Writing a "self module" is the surest way to produce a fake one.
-- **DIL does not add ports the host must conform to.** No adapter the host writes to fit DIL's sockets. The host **declares** where its faculties are; DIL threads its mechanism through the declared flow.
+- **The host is not behind an interface.** There are no sockets a host "plugs into", because the host is not outside. A deployment builds the host to the protocol's law and **declares** where its faculties are; the mechanism runs through that flow.
 - **The agent is not "active" in the sense of will.** Do not build goal-seeking or self-directed reaching. The agent's only "activity" is handling mismatch honestly — registering a collision as experience instead of fabricating data to fill the gap.
 
 ---
@@ -109,22 +111,22 @@ Two that bite hardest in code:
 
 ---
 
-## Requisition in code
+## The host in code
 
-(`CONTEXT.md` §5.) Change **nothing** about the host's components; change only the operating mechanism and the declarations.
+(`CONTEXT.md` §5.) `dil-core` builds **none** of the host's components, and holds the **whole** law of how data moves through them.
 
-- Store and channels stay the host's; the model stays the mind's (below). DIL does not replace, rewrite, or wrap-and-substitute any of them.
-- DIL inserts its mechanism where data **flows through** those components:
+- Store and channels are the host's; the model is the mind's (below). A deployment builds and chooses them; dil-core does not dictate, replace, or wrap-and-substitute any of them.
+- The mechanism runs where data **flows through** those components:
   - data on its way into the store passes the **tagging-gate** first;
   - the stream from the mind's command to action passes the **agency-gate** (INV-6) and the **appraisal step** (INV-8, under the cycle's context);
   - every mismatch lays down an `[event]`.
-- The host provides a **declaration** ("my store is here, my IO is this channel"); the mind says where its model is reached. This is configuration, not adapter logic.
+- The host provides a **declaration** ("my store is here, my IO is this channel"); the mind says where its model is reached. This is the host stating itself, not an adapter between two systems.
 
 ---
 
-## Precondition gate — check before the king sits down
+## Precondition gate — checked before the loop starts
 
-(`CONTEXT.md` §6; protocol §4.) Before DIL starts, it checks whether the host can be reigned over at all. If the host does not qualify → **clean non-start**, report the reason, do nothing further. Not a half-running degraded DIL.
+(`CONTEXT.md` §6; protocol §4.) Before the loop starts, the host is checked against the conditions the protocol sets for it. If the host does not qualify → **clean non-start**, report the reason, do nothing further. Not a half-running degraded DIL.
 
 These are **static** checks, all answerable before the loop runs:
 - **E1 — Differentiability** (a boundary for internal/external).
@@ -250,4 +252,4 @@ Keep entries newest-first within each date section.
 
 ## The one sentence to keep
 
-> DIL changes **how** an existing machine operates, not **what** it is made of; run that new operation continuously and a self appears; the agent — host plus that self — is what acts. DIL is the **law of that operation, never its actor**.
+> `dil-core` is the standard of an agent, host included: it does not build the host, and it holds the whole law by which data moves through it; run that law continuously and a self appears; the agent — host plus that self — is what acts. The law is **never the actor**.

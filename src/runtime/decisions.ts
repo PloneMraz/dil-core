@@ -1,5 +1,5 @@
 /**
- * Declared DECIDE@IMPL choices for the runtime / requisition ring (protocol §12).
+ * Declared DECIDE@IMPL choices for the runtime ring (protocol §12).
  *
  * This is the outermost ring — where DIL meets the host (CONTEXT.md §3, §5). It
  * declares the live Mode-B source (tag D), the reflection mechanism (tag E), and
@@ -10,7 +10,7 @@
 export const MODE_B_SOURCE = "host-source (live external input the agent does not control)" as const;
 /**
  * Rationale: for the minimal host the live Mode-B source is the `HostSource` the
- * daemon requisitions — a user, another agent, or any region that returns and
+ * daemon takes — a user, another agent, or any region that returns and
  * can resist. This replaces the static appraisal anchor (loop tag C) as the real
  * brake: resistance enters from outside the loop, not self-generated. A
  * compliant source that never resists is useless however much it supplies (the

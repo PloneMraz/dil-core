@@ -1,10 +1,10 @@
 /**
- * The precondition gate — "check before the king sits down" (CONTEXT.md §6).
+ * The precondition gate — checked before the loop starts (CONTEXT.md §6).
  *
- * Before DIL starts, it checks whether the host can be reigned over at all.
- * If the host does not qualify → a *clean non-start* (protocol §4): report the
- * reason, do nothing further. Not a half-running degraded DIL. Presiding over a
- * room of the unresponsive is no reign.
+ * Before the loop starts, the host is checked against the conditions the
+ * protocol sets for it (§4). If the host does not meet them → a *clean
+ * non-start*: report the reason, do nothing further. Not a half-running
+ * degraded DIL. A loop over a host that cannot return is no loop.
  *
  * Every check here is static — answerable purely by reading the host
  * declaration, before the loop runs. The gate evaluates all conditions (so the
@@ -26,7 +26,7 @@ export type ConditionId = "E1" | "E2" | "E3" | "E4" | "P_a" | "P_b" | "P_c" | "O
  * How a condition's verdict was reached (precondition/decisions.ts):
  * `probed` — the gate exercised a host-declared handle and observed the result;
  * `declared` — the gate read the host's declaration (the designed mechanism of
- * requisition; graded honestly rather than dressed up as a measurement).
+ * declaration; graded honestly rather than dressed up as a measurement).
  */
 export type ConditionBasis = "declared" | "probed";
 
@@ -253,8 +253,8 @@ function checkGuard(host: HostDeclaration): ConditionResult {
 /**
  * Run the precondition gate over a host declaration.
  *
- * Evaluates all nine conditions, then decides. Pass all → qualify (the king
- * sits, the loop may start). Fail any → non-start, with the failing condition
+ * Evaluates all nine conditions, then decides. Pass all → qualify (the
+ * loop may start). Fail any → non-start, with the failing condition
  * ids and a reason assembled from their details.
  */
 export function checkPrecondition(host: HostDeclaration): GateResult {

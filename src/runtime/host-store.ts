@@ -1,10 +1,11 @@
 /**
- * Requisition — DIL imposes its store law on the host's substrate at startup
- * (CONTEXT.md §1, §5, §6; the sovereign principle).
+ * The host's store, opened under the protocol's store law at startup
+ * (CONTEXT.md §1, §5, §6).
  *
- * This is "the king sits down": run once at startup (after the precondition gate
- * qualifies), it takes the host's raw durable substrate and imposes DIL's entire
- * store law on it. In order:
+ * The host is a part of the agent this protocol defines. dil-core does not
+ * build the host's storage; the law the store is kept by is here, whole. Run
+ * once at startup (after the precondition gate qualifies), this lays that law
+ * on the durable substrate the host declares. In order:
  *   1. claim the substrate + lay out store/{memory,event-log,commits} + DIL-CLAIM
  *      (refuse a foreign/incompatible claim);
  *   2. bind the durable stores DIL rules on it: `[data]` (SQLite under memory/),
@@ -15,8 +16,9 @@
  *      Nothing enters the store untagged (§9, no side door); an item that cannot
  *      be admitted cleanly is rejected and reported, not smuggled in.
  *
- * DIL does not import host content wholesale and does not conform to the host's
- * storage format — it requisitions raw physical memory and rules it.
+ * Host content is not imported wholesale, and the store does not follow a
+ * format the substrate held before: the substrate is raw durable memory, and
+ * the store on it is kept by the protocol's law.
  */
 
 import * as fs from "node:fs";
@@ -33,11 +35,11 @@ import type { LayerIndex } from "../invariants/types.js";
 import type { HostDeclaration } from "../host/declaration.js";
 import type { TaggedDatum } from "../store/tags.js";
 
-export class RequisitionError extends Error {
+export class HostStoreError extends Error {
   constructor(detail: string) {
-    super(`DIL cannot requisition the host: ${detail}`);
-    this.name = "RequisitionError";
-    Object.setPrototypeOf(this, RequisitionError.prototype);
+    super(`the host's store cannot be opened: ${detail}`);
+    this.name = "HostStoreError";
+    Object.setPrototypeOf(this, HostStoreError.prototype);
   }
 }
 
@@ -65,8 +67,8 @@ export interface Kept {
   readonly [what: string]: unknown;
 }
 
-/** The durable stores DIL rules on the requisitioned substrate, plus the scan report. */
-export interface Requisitioned {
+/** The durable stores kept on the host's substrate, plus the scan report. */
+export interface HostStore {
   readonly layout: StoreLayout;
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
@@ -74,7 +76,7 @@ export interface Requisitioned {
   readonly archiver: Archiver;
   /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
   readonly cipher: StoreCipher;
-  /** Pre-existing host items admitted as `prior` by this requisition. */
+  /** Pre-existing host items admitted as `prior` at this startup. */
   readonly admitted: number;
   /** Those items, as they entered: each owes the log its `entry` (v0.4.0 §9). */
   readonly entered: readonly (readonly [string, TaggedDatum])[];
@@ -103,35 +105,35 @@ export interface Requisitioned {
 }
 
 /**
- * Requisition the host's substrate and impose DIL's store law. Throws
- * RequisitionError if the host declares no substrate; SubstrateClaimError if the
+ * Open the host's store: lay the protocol's store law on the substrate it declares. Throws
+ * HostStoreError if the host declares no substrate; SubstrateClaimError if the
  * substrate carries a foreign/incompatible claim (both surface as a clean
  * non-start at the daemon).
  */
-export function requisition(
+export function openHostStore(
   host: HostDeclaration,
   now: number = Date.now(),
   /** How the log's segments are cut: by size, and by day (event-sink.ts). A seam for deployments and tests. */
   segments: { readonly maxSegmentBytes?: number; readonly dateStamp?: () => string } = {},
-): Requisitioned {
+): HostStore {
   const root = host.store.root;
   if (root === undefined) {
-    throw new RequisitionError(
-      "host declares no durable substrate (store.root); DIL requisitions physical memory, it does not run its store in RAM",
+    throw new HostStoreError(
+      "host declares no durable substrate (store.root); the store is kept on durable memory, never in RAM",
     );
   }
 
   // A store does not rest on a disk in the clear (v0.4.0 §9): a host that
   // declares a substrate declares its key to it. Asked once, here.
   if (host.store.key === undefined) {
-    throw new RequisitionError(
+    throw new HostStoreError(
       "host declares a substrate and no key to it (store.key); the store is encrypted where it rests, and the key is the host's to hold",
     );
   }
   // And the place its backup is kept: the agent's second life is written whether
   // or not anyone holds a key to it (v0.4.0 §9).
   if (host.store.backup === undefined) {
-    throw new RequisitionError(
+    throw new HostStoreError(
       "host declares a substrate and no place for its backup (store.backup); the backup is written outside the store, where the host can add and cannot remove",
     );
   }

@@ -11,7 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { createDaemon } from "./daemon.js";
-import { RequisitionError } from "./requisition.js";
+import { HostStoreError } from "./host-store.js";
 import { scriptedSource } from "./host-source.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import {
@@ -147,7 +147,7 @@ test("without the key the store is closed to every reader of its files", () => {
 test("a host that declares a substrate and no key does not get a store in the clear", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-closed-"));
   try {
-    assert.throws(() => daemonAt(root, undefined).start(), RequisitionError);
+    assert.throws(() => daemonAt(root, undefined).start(), HostStoreError);
     assert.equal(fs.existsSync(path.join(root, "store", "event-log")), false, "nothing was written");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
