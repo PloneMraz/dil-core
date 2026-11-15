@@ -4,6 +4,24 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-15
+
+### 07:10 — docs: host là một phần của agent, không có ý chí riêng; bên đứng ngoài là Người Giám Hộ
+**Commit:** `beb7b96`
+
+Plone chỉ ra (2026-11-15): host là một phần của agent, nhưng một người đọc (GPT) lại hiểu host là kiểm soát viên, có quyền chấm dứt agent và xoá lịch sử của nó. Nguyên nhân: văn bản dùng chữ "host" theo hai nghĩa, chất nền (§3) và một bên biết chỉ định, khai và quyết định. Nghĩa thứ hai đã được bỏ. Bên đứng ngoài agent và cung cấp cho host là Người Giám Hộ.
+
+- **Protocol §3 "Host":** host là một phần của agent, không phải một bên đứng cạnh nó. Khi văn bản viết host khai, ghi, giữ hay chuyển, đó là việc của chất nền. Người Giám Hộ không phải là host.
+- **§9 "Guardianship" và "Refusing the guardian":** bốn câu không còn để host làm người chỉ định hay khai Người Giám Hộ. Lời khai là của chính Người Giám Hộ.
+- **§9 "Archived segments":** đoạn log cũ "is let go" sau khi các bản ghi đã nằm trong dạng mới; không gì trong lịch sử của agent bị xoá.
+- **§9 DECIDE@IMPL:** "restore points retained" chỉ nói về bản giữ trong store; restore point trong sao lưu không bao giờ bị xoá.
+- **§11:** rút tài nguyên là quyền lực của Người Giám Hộ, không phải của host. Nó làm dừng loop, và không cho ai quyền gì với quá khứ của agent: không ai được sửa hay xoá lịch sử đó.
+- **Các tài liệu khác:** đặc tả v10, CONTEXT.md §7a, AGENTS.md và README (comment trong quick start; mục snapshot-payload retention) nói cùng điều đó.
+
+Mã không đổi.
+
+---
+
 ## [Unreleased] — 2026-11-13
 
 ### 16:36 — docs: "the self forms while DIL runs" thay cho "DIL produces the self"
