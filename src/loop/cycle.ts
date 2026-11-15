@@ -34,6 +34,7 @@ import {
   recordLayerExit,
   recordProvenance,
   recordEmission,
+  recordCast,
   recordEntry,
   recordExchange,
   recordCrystallization,
@@ -44,7 +45,7 @@ import {
   recordReadRecord,
 } from "../store/resist-event.js";
 import { CONTEXT_ANCHOR_DEPTH, FIT_FLOOR, FIT_FLOOR_PARAM, H_COUNT } from "../store/decisions.js";
-import { ownActionOf } from "./decisions.js";
+import { EXPECTATION_WAIT_CYCLES, OWN_CHANNEL, REQUEST_WAIT_MS, ownActionOf } from "./decisions.js";
 import { EXPLORATION, NEUTRAL, axis, rising, shiftedCount } from "./field.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
@@ -64,7 +65,7 @@ import {
   gatherT8,
 } from "./gathers.js";
 import type { GlobMod } from "./glob-mod.js";
-import type { Appraisal, Signal, PredErr, ModField, LayerIndex, Directive, InfoUnit } from "./types.js";
+import type { Appraisal, Signal, PredErr, ModField, LayerIndex, Directive, InfoUnit, StandingExpectation } from "./types.js";
 import type { ActivityEnvironment } from "./types.js";
 import type { Emission, ObservedChange, T2Input, T2Output } from "./layers/t2.js";
 import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } from "./layers/t3.js";
@@ -125,6 +126,14 @@ export interface CycleDeps {
    */
   readonly regionChannel?: string;
   /**
+   * Who provides for the agent now (v0.4.0 §9): who owes the word that what it
+   * asked for was provided, and so the source of the scar where none comes.
+   * Absent on a fixture with no keeper.
+   */
+  readonly provider?: () => string | undefined;
+  /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
+  readonly requestWait?: number;
+  /**
    * The channels the host declared as returning of themselves (v0.4.0 §6.5):
    * what they bring is still owed while the effector is stopped. Absent: none.
    */
@@ -177,6 +186,8 @@ export interface DriverState {
   readonly pendingReturns?: readonly Signal[];
   /** Every datum ever recalled from the store — they return only when asked. */
   readonly recalled?: readonly string[];
+  /** The expectations that stand, waiting for their return (v0.4.0 §6.4). */
+  readonly standing?: readonly StandingExpectation[];
   /** Actions layers emitted laterally last cycle, for T2 to read (§6.4). */
   readonly lastLateral?: readonly unknown[];
   /** What the rule wrote last cycle, arriving at T1 now (v0.3.3). */
@@ -250,6 +261,14 @@ export interface Cycle {
   cycleCount(): number;
   /** The driver's accrued state, for the §9 commit snapshot. */
   snapshot(): DriverState;
+  /** The expectations that stand, waiting for their return (v0.4.0 §6.4). */
+  standing(): readonly StandingExpectation[];
+  /**
+   * Whether an expectation that waits in time would have waited its whole wait
+   * were a cycle to run at `at`: silence turns no cycle of itself, so the host
+   * asks, and runs one for the absence to be met.
+   */
+  due(at: number): boolean;
 }
 
 /** Identifier of the agent's editable state, for the INV-8 appraisal check. */
@@ -291,6 +310,27 @@ export function createCycle(deps: CycleDeps): Cycle {
   const recalled = new Set<string>(deps.resume?.recalled ?? []);
   /** Recalled data not arriving this cycle — no absence is owed by them (T7). */
   let unasked: ReadonlySet<string> = new Set();
+  /**
+   * The expectations that stand, waiting for their return (v0.4.0 §6.4): cast
+   * by the mind, or the least one an action carries. One for an entity, and one
+   * for a way, at a time.
+   */
+  let standing: StandingExpectation[] = [...(deps.resume?.standing ?? [])];
+  /** When the last cycle of this run began: the time between two cycles is time the loop ran. A stop is not. */
+  let lastRunAt: number | null = null;
+  /** This cycle: what T5 compares a return with, and what T7 finds its wait has passed for. */
+  let standingNow: readonly StandingExpectation[] = [];
+  let dueNow: readonly (StandingExpectation & { readonly returned: boolean })[] = [];
+  /** This cycle: the place in the log of each emission, by its action. */
+  let emittedAt = new Map<unknown, number>();
+  /**
+   * Whose silence an absence is: the one the cast named as owing the return; the
+   * keeper, for an action addressed to it that it did not answer; else the region.
+   */
+  const absenceSource = (a: { readonly entity_id: string; readonly source?: string }): string =>
+    a.source ?? (a.entity_id === "way:keeper" ? "keeper" : "region");
+  const waited = (s: StandingExpectation): boolean =>
+    s.wait.ms !== undefined ? s.ranMs >= s.wait.ms : s.ranCycles >= (s.wait.cycles ?? EXPECTATION_WAIT_CYCLES);
   /**
    * Wall-clock (host server clock, epoch-ms) at which the cycle currently running
    * began: the cycle datum's timestamp and the seal's `t`. Every record takes the
@@ -403,6 +443,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     // store, to name a delegate), leaves nothing; any other is for the region,
     // and leaves by the channel the host declared for it.
     const via = isStoreQuery(action) || ownActionOf(action) !== undefined ? undefined : deps.regionChannel;
+    if (action !== null && typeof action === "object") emittedAt.set(action, events.size());
     events.append(recordEmission(datumId(), cycle, issuingLayer, action, now(), withheld, via));
     return action;
   }
@@ -434,7 +475,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -451,6 +492,8 @@ export function createCycle(deps: CycleDeps): Cycle {
         unasked,
         ...(noReturnOwed ? { noReturnOwed } : {}),
         ...(noReturnOwed && ofItself !== undefined ? { ofItself } : {}),
+        due: dueNow,
+        ...(t5.output.met !== undefined ? { met: t5.output.met } : {}),
       },
       field,
       datum,
@@ -505,7 +548,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -514,7 +557,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t6.datum;
     logExit(6);
     channel.publish(6, t6.output);
-    const t7 = runLayer(layers.t7, gatherT7(channel, host, unasked, noReturnOwed, ofItself), field, datum);
+    const t7 = runLayer(layers.t7, { ...gatherT7(channel, host, unasked, noReturnOwed, ofItself), due: dueNow, ...(t5.output.met !== undefined ? { met: t5.output.met } : {}) }, field, datum);
     datum = t7.datum;
     logExit(7);
     channel.publish(7, t7.output);
@@ -537,8 +580,17 @@ export function createCycle(deps: CycleDeps): Cycle {
 
   return {
     cycleCount: () => cycle,
+    standing: () => standing.slice(),
+    due: (at) => {
+      // With the mind stopped nothing waits; with the senses stopped, only what looks to the keeper does.
+      const parts = deps.parts?.() ?? { sensing: true, mind: true, effector: true };
+      if (!parts.mind) return false;
+      const more = lastRunAt === null ? 0 : Math.max(0, at - lastRunAt);
+      return standing.some((s) => s.wait.ms !== undefined && (s.keeper || parts.sensing !== false) && s.ranMs + more >= s.wait.ms);
+    },
     snapshot: () => ({
       cycle,
+      standing: standing.slice(),
       lastEmission,
       pendingReturns: [...pending],
       recalled: [...recalled],
@@ -559,6 +611,30 @@ export function createCycle(deps: CycleDeps): Cycle {
       // With the mind stopped nothing expects at all. With only the hand held, a
       // channel that returns of itself still owes its return.
       ofItself = mindStopped ? undefined : deps.selfSending;
+      // ── The expectations that stand have waited one cycle more (§6.4) ──
+      // Counted only while the loop runs and its senses are open: the time
+      // between two cycles of one run, never a stop; and with the senses
+      // stopped, not for what looks to them. With the mind stopped nothing
+      // expects, and nothing waits.
+      {
+        const at = now();
+        const ran = lastRunAt === null ? 0 : Math.max(0, at - lastRunAt);
+        lastRunAt = at;
+        const outside = regionInput.signals.some((s) => s.source_id !== OWN_CHANNEL);
+        const fromKeeper = regionInput.signals.some((s) => s.source_id === OWN_CHANNEL);
+        emittedAt = new Map();
+        if (mindStopped) {
+          standingNow = [];
+          dueNow = [];
+        } else {
+          standing = standing.map((s) => (sensingStopped && !s.keeper ? s : { ...s, ranCycles: s.ranCycles + 1, ranMs: s.ranMs + ran }));
+          const came = (s: StandingExpectation): boolean => ("way" in s.of ? (s.of.way === "keeper" ? fromKeeper : outside) : false);
+          // That something returns, and something did: met, silently.
+          standing = standing.filter((s) => !("way" in s.of && came(s) && s.predicted === "any"));
+          standingNow = standing.filter((s) => "entity" in s.of);
+          dueNow = standing.filter(waited).filter((s) => !(sensingStopped && !s.keeper)).map((s) => ({ ...s, returned: came(s) }));
+        }
+      }
       const field = glob.current();
       // What the log held when the cycle began: the record T5 may read (v0.3.9).
       const before = events.size();
@@ -909,7 +985,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         // `source === entity_id`: for a value-mismatch, the entity IS the resistance
         // source (the scar's source_id, cycle.ts collisions) — recorded explicitly.
         events.append(
-          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? []),
+          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast),
         );
       }
       // ── Resistance readings for absences (§8, T7) ──
@@ -919,7 +995,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // is left un-measurable in the trace (§8.3 absorption covers absences too).
       for (const a of pass.t7.absences) {
         events.append(
-          recordResistanceReading(datumId(), cycle, "region", a.entity_id, "absence", a.recurrence, a.delta, "-", now(), a.channel),
+          recordResistanceReading(datumId(), cycle, absenceSource(a), a.entity_id, "absence", a.recurrence, a.delta, "-", now(), a.channel, a.cast),
         );
       }
 
@@ -1009,7 +1085,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             e: r.predErr,
             held: r.predErr.observed !== null && datumOf.has(r.predErr.observed) ? heldOf.get(r) ?? [] : [],
           })),
-        ...pass.t7.absences.map((e) => ({ source_id: "region", e, held: [] as readonly string[] })),
+        ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: [] as readonly string[] })),
       ];
       const anchor: ContextAnchor = {
         depth: CONTEXT_ANCHOR_DEPTH,
@@ -1110,6 +1186,93 @@ export function createCycle(deps: CycleDeps): Cycle {
       // ── Emit the cycle's committed action (link 5, §6.4) ──
       // Records one emission line naming the issuing layer (T8); register ↔.
       if (directive) emit(directive.issuing_layer, directive.committed_action, effectorStopped);
+
+      // ── The expectations that stand (§6.4) ──
+      // What returned was compared (T5) and what waited its whole wait is done
+      // with (T7): neither stands any longer. Then what the mind cast this
+      // cycle takes its place among them, each with its record; and an action
+      // that went out with no expectation named carries the least one, that
+      // something returns by the way it went. With the mind stopped none is cast.
+      {
+        const gone = new Set<number>([...(pass.t5.met ?? []), ...(pass.t7.lapsed ?? [])]);
+        standing = standing.filter((s) => !gone.has(s.id));
+        const sameOf = (a: StandingExpectation["of"], b: StandingExpectation["of"]): boolean =>
+          "entity" in a ? "entity" in b && a.entity === b.entity : "way" in b && a.way === b.way;
+        const stand = (
+          of: StandingExpectation["of"],
+          predicted: StandingExpectation["predicted"],
+          wait: StandingExpectation["wait"],
+          more: { emission?: number; heldBy?: readonly string[]; builtFrom?: readonly string[]; keeper?: boolean; source?: string },
+        ): void => {
+          const before = standing.find((s) => sameOf(s.of, of));
+          const id = events.size();
+          events.append(
+            recordCast(
+              datumId(),
+              cycle,
+              {
+                of: "entity" in of ? of.entity : `way:${of.way}`,
+                predicted: typeof predicted === "string" ? predicted : predicted.content,
+                ...(more.emission !== undefined ? { emission: more.emission } : {}),
+                ...(more.builtFrom !== undefined ? { builtFrom: more.builtFrom } : {}),
+                wait,
+                ...(more.source !== undefined ? { source: more.source } : {}),
+                ...(before !== undefined ? { revises: before.id } : {}),
+              },
+              now(),
+            ),
+          );
+          standing = [
+            ...standing.filter((s) => s !== before),
+            {
+              id, of, predicted, wait, heldBy: more.heldBy ?? [], keeper: more.keeper ?? false, ranCycles: 0, ranMs: 0,
+              ...(more.emission !== undefined ? { emission: more.emission } : {}),
+              ...(more.source !== undefined ? { source: more.source } : {}),
+            },
+          ];
+        };
+        const ids = (xs: readonly (InfoUnit | string)[] | undefined): string[] =>
+          (xs ?? []).map((x) => (typeof x === "string" ? (data.has(x) ? x : undefined) : unitDatum.get(x))).filter((x): x is string => x !== undefined);
+        // What the mind named: an action born with a cast carries that one, and no least one beside it.
+        const named = new Set<unknown>();
+        if (!mindStopped) {
+          for (const c of pass.t5.casts ?? []) {
+            if (c.emitted !== undefined) {
+              named.add(c.emitted);
+              // Its action did not reach the region: "the expectation born with it MUST NOT stand".
+              if (heldBack(c.emitted)) continue;
+            }
+            const own = c.emitted !== undefined && ownActionOf(c.emitted) !== undefined;
+            stand({ entity: c.of }, c.predicted, c.wait ?? { cycles: EXPECTATION_WAIT_CYCLES }, {
+              ...(c.emitted !== undefined && emittedAt.has(c.emitted) ? { emission: emittedAt.get(c.emitted)! } : {}),
+              heldBy: ids(c.heldBy),
+              builtFrom: ids(c.builtFrom),
+              keeper: own,
+            });
+          }
+          // The least expectation of what went out with none named.
+          let outward: number | undefined;
+          let toKeeper: number | undefined;
+          for (const e of pass.emissions) {
+            if (named.has(e.action) || isStoreQuery(e.action) || heldBack(e.action)) continue;
+            const own = ownActionOf(e.action);
+            const at = emittedAt.get(e.action);
+            if (own === undefined) outward = at ?? outward;
+            else if (own.kind === "request" && typeof own.what === "string" && own.what.length > 0) {
+              // What it asked to be provided with: the return is word from whoever provides, not the keeper's answer.
+              const source = deps.provider?.();
+              stand({ entity: `provision:${own.what}` }, "any", { ms: deps.requestWait ?? REQUEST_WAIT_MS }, {
+                ...(at !== undefined ? { emission: at } : {}),
+                keeper: true,
+                ...(source !== undefined ? { source } : {}),
+              });
+            } else toKeeper = at ?? toKeeper;
+          }
+          if (directive && !effectorStopped) outward = emittedAt.get(directive.committed_action) ?? outward;
+          if (outward !== undefined) stand({ way: "outside" }, "any", { cycles: EXPECTATION_WAIT_CYCLES }, { emission: outward });
+          if (toKeeper !== undefined) stand({ way: "keeper" }, "any", { cycles: EXPECTATION_WAIT_CYCLES }, { emission: toKeeper, keeper: true });
+        }
+      }
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
       // Trace, not experience: it never becomes a scar. It keeps the audit

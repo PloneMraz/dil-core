@@ -41,7 +41,7 @@
  */
 
 import type { ContributeFn, LayerSpec, Snapshottable } from "../layer.js";
-import type { Expectation, InfoUnit, ModField, PredErr } from "../types.js";
+import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpectation, Wait } from "../types.js";
 import type { BoundInfo } from "./t4.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
@@ -53,7 +53,36 @@ export interface T5Result {
   readonly entity_id: string;
   readonly expectation: Expectation;
   readonly predErr: PredErr;
+  /** The cast this return was compared with, where one stood waiting for it (v0.4.0 §6.4). */
+  readonly cast?: number;
 }
+
+/**
+ * An expectation the rule casts to wait for its return (v0.4.0 §6.4). `of`: the
+ * entity it is about, which need not be the one in front of the rule — dark
+ * cloud is seen, and rain is expected. `predicted`: the unit expected, `any`
+ * (something returns) or `none` (silence). `wait`: how long it stands; the
+ * declared default where the rule names none. `with`: an action the mind
+ * commands in the same act — the expectation is born with it, and the action is
+ * recorded as a test from T5. `heldBy`: the held data the expectation is, as
+ * for `Expecting`. `builtFrom`: the data it was built from.
+ */
+export interface Cast {
+  readonly of: string;
+  readonly predicted: Predicted;
+  readonly wait?: Wait;
+  readonly with?: unknown;
+  readonly heldBy?: readonly (InfoUnit | string)[];
+  readonly builtFrom?: readonly (InfoUnit | string)[];
+}
+
+/** A cast as T5 hands it to the driver: with the emission it was born with, where an action was commanded. */
+export interface CastMade extends Cast {
+  readonly emitted?: RegionTest;
+}
+
+/** Casting an expectation to wait for its return: the last parameter of `PredictRule`. */
+export type ExpectFn = (cast: Cast) => void;
 
 /**
  * The rule's read-only view of `[data]`, for one cycle (v0.3.7 §9, "Reading
@@ -114,6 +143,11 @@ export interface T5Input {
    * in each entity's window, as what arrived; the rule is not asked.
    */
   readonly mindStopped?: boolean;
+  /**
+   * The expectations that stand for an entity, waiting for its return (v0.4.0
+   * §6.4), from the driver: what returns for one of them is compared with it.
+   */
+  readonly standing?: readonly StandingExpectation[];
 }
 
 export interface T5Output {
@@ -124,6 +158,10 @@ export interface T5Output {
   readonly tests?: readonly unknown[];
   /** What the rule sent its model and what came back this cycle, in order (v0.4.0 §9). */
   readonly exchanges?: readonly Exchange[];
+  /** The expectations the rule cast this cycle, in order (v0.4.0 §6.4); the driver holds them while they wait. */
+  readonly casts?: readonly CastMade[];
+  /** The casts whose return came this cycle, by the place of their record. */
+  readonly met?: readonly number[];
 }
 
 export interface T5Options {
@@ -213,6 +251,16 @@ export interface T5Options {
  * And it receives `record`, the cycle's view of `[event]` (`RecordView`,
  * v0.3.9): the record of what happened, open to it every cycle, each read
  * recorded. A rule that does not read the record omits the parameter.
+ *
+ * And it receives `expect` (v0.4.0 §6.4; Plone, 2026-11-15). **Why a rule needs
+ * it.** What the rule returns is an expectation of the entity in front of it,
+ * compared in the cycle. But the mind expects more than that: what an action it
+ * commands will bring back, and what follows from what it sees — of another
+ * entity, at a later cycle. `expect` casts such an expectation to wait: it
+ * stands until its return comes or its wait has passed, and no return within
+ * the wait is a mismatch by absence, unless silence is what was predicted. With
+ * `with`, the action is commanded in the same act. One expectation stands for
+ * an entity at a time: a cast for an entity that has one revises it.
  */
 export type PredictRule = (
   entityId: string,
@@ -226,6 +274,7 @@ export type PredictRule = (
   read?: StoreView,
   record?: RecordView,
   said?: ExchangeFn,
+  expect?: ExpectFn,
 ) => InfoUnit | Expecting;
 
 /**
@@ -307,6 +356,24 @@ export type WriteFn = (request: WriteRequest) => void;
 export const persistence: PredictRule = (_entityId, window, observed) =>
   window.length > 0 ? window[window.length - 1]! : observed;
 
+/** The entity a unit names, as T3 typed it into the content (T4 binds a first sighting as a stranger). */
+function namedIn(unit: InfoUnit): string | undefined {
+  const value = (unit.content as { value?: unknown } | null)?.value;
+  const entity = value !== null && typeof value === "object" ? (value as { entity?: unknown }).entity : undefined;
+  return typeof entity === "string" ? entity : undefined;
+}
+
+/**
+ * What a standing expectation predicted, as a unit (INV-4): the unit it named,
+ * or — for `any` and `none` — one saying so, in the frame of what it is set
+ * against.
+ */
+export function predictedUnit(of: string, predicted: Predicted, frame: InfoUnit["ref_frame"], t: number, channel?: unknown): InfoUnit {
+  if (typeof predicted !== "string") return predicted;
+  // The channel the return came by, where one did: what T7 keeps of the entity says how it returns.
+  return { content: { expected: predicted === "any" ? "a return" : "silence", of, ...(typeof channel === "string" ? { channel } : {}) }, ref_frame: frame, t };
+}
+
 function contentEqual(a: InfoUnit, b: InfoUnit): boolean {
   return JSON.stringify(a.content) === JSON.stringify(b.content);
 }
@@ -364,6 +431,20 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         tests.push(action);
         emit(regionTest(action));
       };
+      // And what it casts to wait: an expectation of what follows from what it
+      // sees, or of what an action it commands in the same act will bring back.
+      const casts: CastMade[] = [];
+      const expect: ExpectFn = (cast) => {
+        if (cast.with === undefined) {
+          casts.push(cast);
+          return;
+        }
+        const emitted = regionTest(cast.with);
+        tests.push(cast.with);
+        emit(emitted);
+        casts.push({ ...cast, emitted });
+      };
+      const met: number[] = [];
       const results = input.bound.map((b): T5Result => {
         const id = b.entity_id;
         const observed = b.unit;
@@ -375,9 +456,28 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said);
-        const predicted = isExpecting(out) ? out.predicted : out;
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect);
         const confidence = Math.min(1, count / recurrence);
+        // An expectation that stood waiting for this entity: the return is
+        // compared with it, and not with what the rule makes of the entity now.
+        const named = namedIn(observed);
+        const stood = input.standing?.find((s) => "entity" in s.of && (s.of.entity === id || s.of.entity === named) && !met.includes(s.id));
+        if (stood !== undefined && "entity" in stood.of) {
+          met.push(stood.id);
+          const predicted = predictedUnit(stood.of.entity, stood.predicted, observed.ref_frame, observed.t, channelOf(observed));
+          const matched = stood.predicted === "any" ? true : stood.predicted === "none" ? false : contentEqual(observed, predicted);
+          const nextWindow = [...(windows.get(id) ?? []), observed];
+          while (nextWindow.length > windowSize * 2) nextWindow.shift();
+          windows.set(id, nextWindow);
+          counts.set(id, count + 1);
+          return {
+            entity_id: stood.of.entity,
+            expectation: { predicted, confidence, recurrence: count, built_from: window.slice(), held_by: stood.heldBy.slice(), held_by_declared: true },
+            predErr: { observed, predicted, delta: matched ? 0 : 1, signed: "+" },
+            cast: stood.id,
+          };
+        }
+        const predicted = isExpecting(out) ? out.predicted : out;
 
         const matched = contentEqual(observed, predicted);
         const predErr: PredErr = {
@@ -426,6 +526,8 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(writes.length > 0 ? { writes } : {}),
         ...(tests.length > 0 ? { tests } : {}),
         ...(exchanges.length > 0 ? { exchanges } : {}),
+        ...(casts.length > 0 ? { casts } : {}),
+        ...(met.length > 0 ? { met } : {}),
       };
     },
     // INV-4: predicted and observed are InfoUnits leaving the layer.

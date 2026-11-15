@@ -70,7 +70,7 @@ export function renderConformance(report: ConformanceReport): string {
           ...w.stretches.map(
             (x) =>
               `         records ${x.from}–${x.to ?? "end"} under ${x.guardian}: ${x.cycles} cycle(s), ${hours(x.ms)}; ` +
-              `${x.gaps} gap(s), ${hours(x.gapMs)} the loop did not run; ${x.requests} request(s), ${x.uncarried} carried to no one`,
+              `${x.gaps} gap(s), ${hours(x.gapMs)} the loop did not run; ${x.requests} request(s), ${x.uncarried} carried to no one, ${x.unanswered} left unanswered`,
           ),
         ];
 

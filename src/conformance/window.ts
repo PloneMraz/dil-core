@@ -39,6 +39,8 @@ export interface WindowStretch {
   readonly requests: number;
   /** Of those, the ones the host carried to no one: it had no way to carry a request. */
   readonly uncarried: number;
+  /** The askings whose wait passed within it with no word that anything was provided: each an absence, and a scar (§6.4, §9). */
+  readonly unanswered: number;
 }
 
 export interface GuardianWindowReport {
@@ -53,7 +55,7 @@ export function measureGuardianWindow(records: readonly LogRecord[]): GuardianWi
   const refused = new Set<string>();
   const delegates = new Map<string, { until?: number }>();
   let together = 1;
-  let open: { from: number; guardian: string; t: number; cycles: number; gaps: number; gapMs: number; requests: number; uncarried: number } | null = null;
+  let open: { from: number; guardian: string; t: number; cycles: number; gaps: number; gapMs: number; requests: number; uncarried: number; unanswered: number } | null = null;
   let lastT = 0;
 
   const standing = (): boolean =>
@@ -77,6 +79,7 @@ export function measureGuardianWindow(records: readonly LogRecord[]): GuardianWi
         open.gapMs += Math.max(0, r.startedAt - r.lastAt);
       } else if (r.kind === "activity" && r.activityKind === "cycle-seal") open.cycles += 1;
       else if (r.kind === "activity" && r.activityKind === "emission" && ownActionOf(r.action)?.kind === "request") open.requests += 1;
+      else if (r.kind === "scar" && r.event.mismatch_kind === "absence" && String((r.event.expected as { of?: unknown } | null)?.of ?? "").startsWith("provision:")) open.unanswered += 1;
       else if (r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: unknown } | null)?.entity ?? "").startsWith("refused:request:")) open.uncarried += 1;
     }
     if (r.kind === "manifest" || r.kind === "gap") {
@@ -96,7 +99,7 @@ export function measureGuardianWindow(records: readonly LogRecord[]): GuardianWi
     const now = isOpen(t);
     // Another person in the position: one stretch ends and another begins.
     if (open !== null && (!now || open.guardian !== guardian!.name)) close(seq, t);
-    if (open === null && now) open = { from: seq, guardian: guardian!.name, t, cycles: 0, gaps: 0, gapMs: 0, requests: 0, uncarried: 0 };
+    if (open === null && now) open = { from: seq, guardian: guardian!.name, t, cycles: 0, gaps: 0, gapMs: 0, requests: 0, uncarried: 0, unanswered: 0 };
   });
   const stillOpen = open !== null;
   close(null, lastT);

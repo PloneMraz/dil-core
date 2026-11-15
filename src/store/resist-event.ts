@@ -404,6 +404,8 @@ export interface ExpectationActivity {
   readonly t: number;
   /** The held data the expectation was, by id (v0.3.5 §9); absent when none. */
   readonly heldBy?: readonly string[];
+  /** The place in the log of the cast this return was compared with, where it met one that stood waiting (v0.4.0 §6.4). */
+  readonly cast?: number;
 }
 
 /**
@@ -432,9 +434,46 @@ export interface ResistanceReadingActivity {
   readonly t: number;
   /** The channel the entity had returned on (v0.4.0); absent when it named none, and on records written before. */
   readonly channel?: string;
+  /** The place in the log of the cast whose wait passed with no return (v0.4.0 §6.4); absent on an absence of what had been seen. */
+  readonly cast?: number;
+}
+
+/**
+ * An expectation cast to wait for its return (v0.4.0 §6.4, "Action and
+ * expectation are born together"; Plone, 2026-11-15). The mind that commands an
+ * action forms, in the same act, an expectation of what it will bring back; and
+ * what the host took in gives rise to expectations of what follows from it.
+ * Either way the expectation stands until its return comes or its wait has
+ * passed, and no return within the wait is a mismatch by absence — unless
+ * silence is what was predicted.
+ *
+ * `of`: what it is about — an entity, which need not be the one that gave rise
+ * to it, or a way a return comes by (`way:outside`, `way:keeper`) for the least
+ * expectation an action carries: that something returns. `predicted`: the
+ * content expected, or `any` (something), or `none` (silence). `emission`: the
+ * place in the log of the action it was born with. `builtFrom`: the data it was
+ * built from, by id. `wait`: how long it stands, in cycles of the loop running
+ * or in time the loop ran. `source`: who owes the return, where that is known —
+ * the join key to the scar of its absence. `revises`: the place of the cast it
+ * takes the place of, since one expectation stands for an entity at a time.
+ */
+export interface CastActivity {
+  readonly kind: "activity";
+  readonly activityKind: "cast";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly of: string;
+  readonly predicted: unknown;
+  readonly emission?: number;
+  readonly builtFrom?: readonly string[];
+  readonly wait: { readonly cycles?: number; readonly ms?: number };
+  readonly source?: string;
+  readonly revises?: number;
+  readonly t: number;
 }
 
 export type ActivityRecord =
+  | CastActivity
   | CycleSealActivity
   | LayerExitActivity
   | ProvenanceActivity
@@ -1077,10 +1116,12 @@ export function recordExpectation(
   delta: number,
   t: number,
   heldBy: readonly string[] = [],
+  cast?: number,
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
     ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
+    ...(cast !== undefined ? { cast } : {}),
   };
 }
 
@@ -1100,10 +1141,12 @@ export function recordResistanceReading(
   signed: "+" | "-",
   t: number,
   channel = "",
+  cast?: number,
 ): ResistanceReadingActivity {
   return {
     kind: "activity", activityKind: "resistance-reading", datumId, cycleMark, source, entity, mismatchKind, recurrence, delta, signed, t,
     ...(channel !== "" ? { channel } : {}),
+    ...(cast !== undefined ? { cast } : {}),
   };
 }
 
@@ -1137,6 +1180,24 @@ export function recordCommit(restorePoint: string, place: number, cycle: number,
 }
 
 /** Build an `exchange` line: what was sent a model and what came back, word for word. */
+/** Build the record of an expectation cast to wait for its return (v0.4.0 §6.4). */
+export function recordCast(
+  datumId: string,
+  cycleMark: number,
+  cast: Omit<CastActivity, "kind" | "activityKind" | "datumId" | "cycleMark" | "t">,
+  t: number,
+): CastActivity {
+  return {
+    kind: "activity", activityKind: "cast", datumId, cycleMark, of: cast.of, predicted: cast.predicted,
+    ...(cast.emission !== undefined ? { emission: cast.emission } : {}),
+    ...(cast.builtFrom !== undefined && cast.builtFrom.length > 0 ? { builtFrom: [...cast.builtFrom] } : {}),
+    wait: cast.wait,
+    ...(cast.source !== undefined ? { source: cast.source } : {}),
+    ...(cast.revises !== undefined ? { revises: cast.revises } : {}),
+    t,
+  };
+}
+
 export function recordExchange(
   datumId: string,
   cycleMark: number,

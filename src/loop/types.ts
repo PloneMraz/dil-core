@@ -67,6 +67,45 @@ export type ActivityEnvironment = InfoUnit;
 /** The window of prior information an Expectation was built from. */
 export type HistoryWindow = readonly InfoUnit[];
 
+/**
+ * What an expectation predicts (v0.4.0 §6.4): a unit, or `any` — that something
+ * returns, the least expectation an action carries — or `none`: silence is what
+ * is expected, and then a return is the mismatch.
+ */
+export type Predicted = InfoUnit | "any" | "none";
+
+/** How long an expectation waits for its return: cycles of the loop running, or time the loop ran. */
+export interface Wait {
+  readonly cycles?: number;
+  readonly ms?: number;
+}
+
+/**
+ * An expectation that stands, waiting for its return (v0.4.0 §6.4, "An
+ * expectation waits, and silence collides"). `id` is the place in `[event]` of
+ * its `cast` record. `of`: the entity it is about, or the way the least
+ * expectation of an action looks to — `outside` (what the host's senses bring)
+ * or `keeper` (what the agent's own keeper answers). At most one stands for an
+ * entity, or for a way, at a time.
+ */
+export interface StandingExpectation {
+  readonly id: number;
+  readonly of: { readonly entity: string } | { readonly way: "outside" | "keeper" };
+  readonly predicted: Predicted;
+  /** The place in `[event]` of the emission it was born with, when an action was. */
+  readonly emission?: number;
+  /** The held data it is, by id: scarred with the return where it mismatches. */
+  readonly heldBy: readonly string[];
+  readonly wait: Wait;
+  /** Its return comes through the keeper, not the host's senses: stopped senses do not hold its wait. */
+  readonly keeper: boolean;
+  /** Who owes the return, where that is known: the source of the scar of its absence. */
+  readonly source?: string;
+  /** How long it has waited: cycles run, and time the loop ran, since it was cast. */
+  readonly ranCycles: number;
+  readonly ranMs: number;
+}
+
 /** A prediction about what a stable entity will return (T5). */
 export interface Expectation {
   readonly predicted: InfoUnit;

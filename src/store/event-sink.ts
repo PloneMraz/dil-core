@@ -169,6 +169,7 @@ export interface SerializedExpectation {
   readonly delta: number;
   readonly t: number;
   readonly heldBy?: readonly string[];
+  readonly cast?: number;
 }
 
 /** Serialized form of a lean `resistance-reading` activity line (§8; absence's per-source resistance). */
@@ -184,6 +185,7 @@ export interface SerializedResistanceReading {
   readonly signed: "+" | "-";
   readonly t: number;
   readonly channel?: string;
+  readonly cast?: number;
 }
 
 /** Serialized form of the genesis `manifest` record (§9; the run's DECIDE@IMPL constitution). */
@@ -237,6 +239,21 @@ export interface SerializedExchange {
   readonly t: number;
 }
 
+/** Serialized form of a `cast` line (v0.4.0 §6.4): an expectation cast to wait for its return. */
+export interface SerializedCast {
+  readonly form: "cast";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly of: string;
+  readonly predicted: unknown;
+  readonly emission?: number;
+  readonly builtFrom?: readonly string[];
+  readonly wait: { readonly cycles?: number; readonly ms?: number };
+  readonly source?: string;
+  readonly revises?: number;
+  readonly t: number;
+}
+
 /** Serialized form of a `part` line (v0.4.0 §6.5): a part stopped or started. */
 export interface SerializedPart {
   readonly form: "part";
@@ -261,6 +278,7 @@ export type SerializedEventRecord =
   | SerializedGap
   | SerializedPart
   | SerializedExchange
+  | SerializedCast
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -349,6 +367,16 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         ...(rec.digest !== undefined ? { digest: rec.digest } : {}),
         ...(rec.by !== undefined ? { by: rec.by } : {}),
       };
+    case "cast":
+      return {
+        form: "cast", datumId: rec.datumId, cycleMark: rec.cycleMark, of: rec.of, predicted: rec.predicted,
+        ...(rec.emission !== undefined ? { emission: rec.emission } : {}),
+        ...(rec.builtFrom !== undefined ? { builtFrom: rec.builtFrom } : {}),
+        wait: rec.wait,
+        ...(rec.source !== undefined ? { source: rec.source } : {}),
+        ...(rec.revises !== undefined ? { revises: rec.revises } : {}),
+        t: rec.t,
+      };
     case "exchange":
       return {
         form: "exchange", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, to: rec.to,
@@ -396,6 +424,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         delta: rec.delta,
         t: rec.t,
         ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
+        ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
       };
     case "resistance-reading":
       return {
@@ -410,6 +439,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         signed: rec.signed,
         t: rec.t,
         ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
+        ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
       };
   }
 }
@@ -818,6 +848,17 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.by !== undefined ? { by: rec.by } : {}),
     };
   }
+  if (rec.form === "cast") {
+    return {
+      kind: "activity", activityKind: "cast", datumId: rec.datumId, cycleMark: rec.cycleMark, of: rec.of, predicted: rec.predicted,
+      ...(rec.emission !== undefined ? { emission: rec.emission } : {}),
+      ...(rec.builtFrom !== undefined ? { builtFrom: rec.builtFrom } : {}),
+      wait: rec.wait,
+      ...(rec.source !== undefined ? { source: rec.source } : {}),
+      ...(rec.revises !== undefined ? { revises: rec.revises } : {}),
+      t: rec.t,
+    };
+  }
   if (rec.form === "exchange") {
     return {
       kind: "activity", activityKind: "exchange", datumId: rec.datumId, cycleMark: rec.cycleMark, issuingLayer: rec.issuingLayer, to: rec.to,
@@ -887,6 +928,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       delta: rec.delta,
       t: rec.t,
       ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
+      ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
     };
   }
   if (rec.form === "resistance-reading") {
@@ -903,6 +945,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       signed: rec.signed,
       t: rec.t,
       ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
+      ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
     };
   }
   if (rec.form === "manifest") {

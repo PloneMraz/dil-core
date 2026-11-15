@@ -579,8 +579,19 @@ export function checkConformance(
         ofItself = new Set(r.channels.filter((c) => c.returnsOfItself).map((c) => c.id));
       }
       if (falseAbsence !== undefined) break;
+      // An absence read against a cast (§6.4): the cast is in the log, before
+      // it, and its wait had passed — one that waits in cycles, by the cycles.
+      if (r.kind === "activity" && r.activityKind === "resistance-reading" && r.mismatchKind === "absence" && r.cast !== undefined) {
+        const cast = records[r.cast];
+        const held = cast !== undefined && cast.kind === "activity" && cast.activityKind === "cast" ? cast : undefined;
+        if (held === undefined || (held.wait.cycles !== undefined && r.cycleMark - held.cycleMark < held.wait.cycles)) {
+          falseAbsence = { cycle: r.cycleMark, entity: r.entity };
+          break;
+        }
+      }
       if (r.kind === "activity" && r.activityKind === "resistance-reading" && r.mismatchKind === "absence" && unowed.has(r.cycleMark)) {
-        if (mindStoppedAt.has(r.cycleMark) || !ofItself.has(r.channel ?? "")) falseAbsence = { cycle: r.cycleMark, entity: r.entity };
+        // What was cast to wait stands on its own: it was owed from when it was cast, whatever the hand did since.
+        if (mindStoppedAt.has(r.cycleMark) || (r.cast === undefined && !ofItself.has(r.channel ?? ""))) falseAbsence = { cycle: r.cycleMark, entity: r.entity };
         else allowedAt.add(r.cycleMark);
       }
     }

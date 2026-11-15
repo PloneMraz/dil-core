@@ -207,6 +207,14 @@ export interface Daemon {
   start(): GateResult;
   /** Run one cycle if input is available and the daemon is running; returns whether it ran. */
   step(): boolean;
+  /**
+   * Word that something the agent asked to be provided with was provided
+   * (v0.4.0 §4, §9): the host takes it in, and it is what the asking was
+   * waiting for. It enters the loop as a signal naming what was provided, who
+   * said so, and the place in the log of the asking it answers, where one
+   * still waits. It is what was said and by whom, and not checked here.
+   */
+  provided(word: { readonly what: string; readonly by: string; readonly word?: string }): void;
   /** Run cycles until the source is idle, the daemon is stopped, or maxCycles is reached. */
   run(maxCycles?: number): void;
   stop(): void;
@@ -768,14 +776,30 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** What the agent addressed to its own keeper this cycle (v0.4.0 §9). */
   function carryOut(own: CycleResult["own"]): void {
     if (!cycle || !events) return;
+    // "The keeper MUST answer each one into the loop, as a signal: that it was
+    // done, that it was refused and why, or that it was carried to whoever
+    // provides" (§9): an action addressed to the keeper is an action like any
+    // other, and what it brings back is the keeper's word. Where carrying it
+    // out told the agent nothing, it is told it was done.
     for (const a of own) {
+      const said = ownSignals.length;
+      carry(a);
+      if (ownSignals.length === said) {
+        const of = [a.name, a.what, a.reader, a.count].find((v) => typeof v === "string" || typeof v === "number");
+        ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `${a.kind === "request" ? "carried" : "done"}:${a.kind}${of !== undefined ? `:${String(of)}` : ""}`, value: {} }, t: clockNow() });
+      }
+    }
+  }
+  function carry(a: CycleResult["own"][number]): void {
+    if (!cycle || !events) return;
+    {
       const str = (v: unknown): string | undefined => (typeof v === "string" && v.length > 0 ? v : undefined);
       if (a.kind === "hold") {
         // "It cannot refuse the recovery; it MAY hold it, once for each order
         // and for no longer than a declared term." An urgent order is not held.
         if (pending === null || pending.heldUntil !== undefined || pending.urgent) {
           refuse("hold", pending?.digest.slice(0, 12) ?? "none", pending === null ? "no recovery is announced" : pending.urgent ? "the order is marked urgent" : "the order was held once already");
-          continue;
+          return;
         }
         const until = clockNow() + HOLD_TERM_MS;
         const record = recordHold(pending.digest, until, cycle.cycleCount() - 1, clockNow());
@@ -784,7 +808,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // "From the moment of the hold the store is sealed."
         seal?.seal();
         keepRights();
-        continue;
+        return;
       }
       if (a.kind === "withdraw-refusal") {
         // The agent withdraws its refusal before it takes effect (Plone, 2026-11-13).
@@ -792,7 +816,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // forbids any right being changed, does not forbid this.
         if (refusal === null) {
           refuse("withdraw-refusal", "", "no refusal of the guardian is waiting to take effect");
-          continue;
+          return;
         }
         const was = refusal;
         const record = recordRefusalWithdrawn({ name: was.name, refusal: was.seq, cycle: cycle.cycleCount() - 1, t: clockNow() });
@@ -800,26 +824,33 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         readInto(events.size() - 1, record);
         deps.onGuardianNotice?.({ kind: "withdrawn", name: was.name, effective: was.effective });
         keepRights();
-        continue;
+        return;
       }
       if (seal?.isSealed()) {
         // "No right over the store and no key to the backup is given, withdrawn or changed."
         refuse(a.kind, "", "the store is sealed while a recovery is held");
-        continue;
+        return;
       }
       if (a.kind === "open-store") {
         // Consent: the agent opens its store to the reader it names, for a term.
         const reader = str(a.reader);
-        if (reader === undefined || typeof a.until !== "number") continue;
+        if (reader === undefined || typeof a.until !== "number") {
+          refuse(a.kind, "", "it names nothing the keeper can act on");
+          return;
+        }
         try {
           deps.onOpening?.(grant(reader, a.may === "alter" ? "alter" : "read", "consent", a.until));
         } catch (err) {
           if (!(err instanceof StoreClosedError)) throw err; // a term it may not have: the store stays closed
+          refuse("open-store", reader, err.message);
         }
       } else if (a.kind === "delegate") {
         const name = str(a.name);
         const publicKey = str(a.publicKey);
-        if (name === undefined || publicKey === undefined) continue;
+        if (name === undefined || publicKey === undefined) {
+          refuse(a.kind, "", "it names nothing the keeper can act on");
+          return;
+        }
         const may = (Array.isArray(a.may) ? a.may : [a.may]).filter((m): m is string => typeof m === "string");
         const until = typeof a.until === "number" ? a.until : undefined;
         const boxPublicKey = str(a.boxPublicKey);
@@ -828,7 +859,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const recovering = [...delegates].filter(([n, d]) => n !== name && d.may.includes("recover")).length;
         if (may.includes("recover") && (boxPublicKey === undefined || recovering >= MAX_RECOVER_DELEGATES)) {
           refuse("delegate", name, boxPublicKey === undefined ? "a delegate who may recover is named by a key to the backup" : "two delegates hold a key to the backup already");
-          continue;
+          return;
         }
         const record = recordDelegation({
           name, publicKey, ...(boxPublicKey !== undefined ? { boxPublicKey } : {}), may,
@@ -840,17 +871,23 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       } else if (a.kind === "withdraw") {
         const name = str(a.name);
         const held = name !== undefined ? delegates.get(name) : undefined;
-        if (name === undefined || held === undefined) continue;
+        if (name === undefined || held === undefined) {
+          refuse(a.kind, "", "it names nothing the keeper can act on");
+          return;
+        }
         events.append(recordDelegation({ name, publicKey: held.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
         delegates.delete(name);
         shipBackup();
       } else if (a.kind === "request") {
         // The agent asks; providing is not its to do, nor DIL's.
         const what = str(a.what);
-        if (what === undefined) continue;
+        if (what === undefined) {
+          refuse(a.kind, "", "it names nothing the keeper can act on");
+          return;
+        }
         if (deps.onRequest === undefined) {
           refuse("request", what, "the host carries no requests: no one is there to provide");
-          continue;
+          return;
         }
         deps.onRequest({ what, ...(str(a.why) !== undefined ? { why: str(a.why)! } : {}), cycle: cycle.cycleCount() - 1 });
       } else if (a.kind === "refuse-guardian") {
@@ -859,15 +896,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const g = standingGuardian();
         if (g === undefined) {
           refuse("refuse-guardian", "", "no one stands as guardian");
-          continue;
+          return;
         }
         if (refusal !== null) {
           refuse("refuse-guardian", g.name, `it is refused already; the refusal takes effect at ${refusal.effective}`);
-          continue;
+          return;
         }
         if (pending !== null) {
           refuse("refuse-guardian", g.name, "a recovery is announced: no right over the store is withdrawn while it stands");
-          continue;
+          return;
         }
         const effective = clockNow() + REFUSAL_TERM_MS;
         const record = recordRefusal({ name: g.name, publicKey: g.publicKey, identity: g.identity.digest, effective, cycle: cycle.cycleCount() - 1, t: clockNow() });
@@ -884,15 +921,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const was = g !== undefined ? [...refused].reverse().find((x) => x.publicKey === g.publicKey || (x.identity !== undefined && x.identity === g.identity.digest)) : undefined;
         if (g === undefined || was === undefined) {
           refuse("accept-guardian", g?.name ?? "", g === undefined ? "the host declares no guardian" : "the guardian the host declares was not refused");
-          continue;
+          return;
         }
         if (pending !== null) {
           refuse("accept-guardian", g.name, "a recovery is announced: no right over the store is given while it stands");
-          continue;
+          return;
         }
         if (was.seq === undefined || was.t === undefined || !(g.accepted.t > was.t)) {
           refuse("accept-guardian", g.name, "its acceptance was signed before its refusal took effect: it must take the position up again");
-          continue;
+          return;
         }
         const record = recordReacceptance({
           name: g.name, publicKey: g.publicKey, identity: g.identity.digest, refused: was.seq, accepted: g.accepted.t, cycle: cycle.cycleCount() - 1, t: clockNow(),
@@ -912,7 +949,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const holders = recoveryRights().size;
         if (typeof count !== "number" || !Number.isInteger(count) || count < 1 || count > Math.max(1, holders)) {
           refuse("keys-together", String(count), `it names ${String(count)} of ${holders} holder(s)`);
-          continue;
+          return;
         }
         events.append(recordTogether(count, cycle.cycleCount() - 1, clockNow()));
         together = count;
@@ -995,7 +1032,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     termPasses();
     sayWindow();
     const sensed = partRuns.sensing ? deps.source.next() : null;
-    if (sensed === null && ownSignals.length === 0) return false;
+    // Silence turns no cycle of itself. Where an expectation has waited its whole
+    // wait for a return that did not come, a cycle runs for the absence to be met (§6.4).
+    if (sensed === null && ownSignals.length === 0 && !cycle.due(clockNow())) return false;
     const warning = refusal?.warned === "pushed";
     const meeting = termSaid;
     const input = { ...(sensed ?? { changes: [] }), signals: [...(sensed?.signals ?? []), ...ownSignals.splice(0)] };
@@ -1350,6 +1389,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         ...(regionChannel !== undefined ? { regionChannel } : {}),
         selfSending: new Set(channels.filter((c) => c.returnsOfItself).map((c) => c.id)),
         abandoned: () => abandoned,
+        // Who owes the word that what the agent asked for was provided: the
+        // guardian who stands, or the position where no one does.
+        provider: () => standingGuardian()?.name ?? "the guardian's position",
       });
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files
@@ -1380,6 +1422,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (requisitioned) markStopped(requisitioned.layout);
     },
     isRunning: () => running,
+    provided(word): void {
+      if (!running || !cycle) throw new Error("word of provision is taken in by a running daemon");
+      const asking = cycle.standing().find((s) => "entity" in s.of && s.of.entity === `provision:${word.what}`)?.emission;
+      ownSignals.push({
+        source_id: OWN_CHANNEL,
+        raw_payload: { entity: `provision:${word.what}`, value: { by: word.by, ...(word.word !== undefined ? { word: word.word } : {}), ...(asking !== undefined ? { asking } : {}) } },
+        t: clockNow(),
+      });
+    },
     cyclesRun: () => cycle?.cycleCount() ?? 0,
     diversitySignal: () => diversity.signal(),
     absorptionSignal: () => (events ? measureAbsorption(events.all()).signal : null),

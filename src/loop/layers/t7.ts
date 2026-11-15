@@ -37,7 +37,8 @@
 
 import { OWN_CHANNEL } from "../decisions.js";
 import type { LayerSpec, Snapshottable } from "../layer.js";
-import type { InfoUnit, ModField } from "../types.js";
+import type { InfoUnit, ModField, StandingExpectation } from "../types.js";
+import { predictedUnit } from "./t5.js";
 import { ALERTNESS, axis, castVotes, rising, share } from "../field.js";
 
 export interface T7Input {
@@ -76,6 +77,15 @@ export interface T7Input {
    * means there are none.
    */
   readonly unasked?: ReadonlySet<string>;
+  /**
+   * The expectations whose wait has passed by this cycle (v0.4.0 §6.4, "An
+   * expectation waits, and silence collides"), from the driver; `returned`
+   * where what one looked to came this cycle by its way. One whose return did
+   * not come is an absence, unless silence is what it predicted.
+   */
+  readonly due?: readonly (StandingExpectation & { readonly returned: boolean })[];
+  /** The casts T5 compared a return with this cycle: they are met, not due. */
+  readonly met?: readonly number[];
 }
 
 /**
@@ -95,10 +105,16 @@ export interface AbsenceReading {
   readonly predicted: InfoUnit;
   readonly delta: number;
   readonly signed: "-";
+  /** The cast whose wait passed with no return, by the place of its record; absent on an absence of what had been seen. */
+  readonly cast?: number;
+  /** Who owed the return, where the cast said. */
+  readonly source?: string;
 }
 
 export interface T7Output {
   readonly absences: readonly AbsenceReading[];
+  /** The casts whose wait passed this cycle and are done with: an absence, or the silence they predicted. */
+  readonly lapsed?: readonly number[];
 }
 
 export interface T7Options {
@@ -189,7 +205,29 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // Nothing is owed: the agent's own hand was held, or nothing expects. No
       // absence is registered, and no vote cast on what was not asked — except
       // of what returns of itself, which the held hand did not silence.
-      if (input.noReturnOwed && input.ofItself === undefined) return { absences: [] };
+      // An expectation cast to wait stands on its own: it was cast when an
+      // action went out, or from what was taken in, and its wait has passed.
+      const lapsed: number[] = [];
+      const waited: AbsenceReading[] = [];
+      for (const d of input.due ?? []) {
+        if (input.met?.includes(d.id) || d.returned) continue;
+        lapsed.push(d.id);
+        if (d.predicted === "none") continue; // silence is what it predicted: it matched
+        const of = "entity" in d.of ? d.of.entity : `way:${d.of.way}`;
+        waited.push({
+          entity_id: of,
+          channel: "",
+          recurrence: 0,
+          observed: null,
+          predicted: predictedUnit(of, d.predicted, { boundLayer: 5, ref: `cast:${d.id}` }, 0),
+          delta: 1,
+          signed: "-",
+          cast: d.id,
+          ...(d.source !== undefined ? { source: d.source } : {}),
+        });
+      }
+      const done = lapsed.length > 0 ? { lapsed } : {};
+      if (input.noReturnOwed && input.ofItself === undefined) return { absences: waited, ...done };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
       // set. INV-7 down-channel — read as background, never written.
@@ -231,7 +269,11 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       }
       // Its vote: how much of what the loop was attending to fell silent.
       castVotes(contribute, { [ALERTNESS]: share(absences.length, attended) });
-      return { absences };
+      // That something returns is the least an action expects. Where something
+      // more particular fell silent this cycle, that says it, and the least
+      // one adds nothing to it.
+      const least = (a: AbsenceReading): boolean => a.entity_id === "way:outside";
+      return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length > 0))], ...done };
     },
     // INV-4: the predicted unit of each absence is an InfoUnit.
     infoUnits: (out) => out.absences.map((a) => a.predicted),

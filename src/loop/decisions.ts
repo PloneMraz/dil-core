@@ -87,8 +87,11 @@ export const SUFFICIENT_RECURRENCE = 3;
  * The channel of the daemon's own (protocol v0.4.0 §9): "An opening is a signal
  * into the loop. It arrives through a channel of the daemon's own, which does
  * not pass through the host's senses and does not stop with them." What arrives
- * on it is admitted through the tagging-gate as any arrival is. Its silence is
- * never an absence: an opening is not a return that is owed again.
+ * on it is admitted through the tagging-gate as any arrival is. What arrived on
+ * it is not owed again: an opening that does not come a second time is no
+ * absence. What the agent addressed to its keeper is another matter: the keeper
+ * answers each such action on this channel, and its silence then is an absence
+ * (§6.4, §9 "Addressed to its own keeper").
  */
 export const OWN_CHANNEL = "dil";
 
@@ -329,3 +332,18 @@ export const T8_COMPARISON =
  * one more dimension of the independence evidence T6 accrued, so Others equal
  * in resistance are told apart. Tunable, NOT derived.
  */
+
+/**
+ * DECIDE@IMPL tag B — how long an expectation waits for its return where the
+ * mind names no wait (v0.4.0 §6.4; Plone, 2026-11-15), in cycles of the loop
+ * running. One: what an action brings back is looked for in the next cycle,
+ * which is what the loop did before the wait had a name.
+ */
+export const EXPECTATION_WAIT_CYCLES = 1;
+/**
+ * DECIDE@IMPL tag B — how long the agent waits for word that what it asked to
+ * be provided with was provided (v0.4.0 §9, "Addressed to its own keeper"),
+ * in time the loop ran. A day: those who provide are people, and answer in
+ * people's time. Tunable, NOT derived.
+ */
+export const REQUEST_WAIT_MS = 24 * 60 * 60 * 1000;
