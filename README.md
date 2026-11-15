@@ -115,7 +115,7 @@ const key = fileKey("./host-keys/store.key");
 // position up on its own machine (`dil-keeper keys`, then `dil-keeper accept`):
 // what it provides, who it is — anchored by the digest of its evidence, a
 // document or a face, which never enters the store — signed with its identity.
-// The host declares what it signed. Made here so that the example runs on its own.
+// The host carries what it signed. Made here so that the example runs on its own.
 const keeper = newIdentity();
 const evidence = "the keeper's identity document"; // what the deployment checks it against
 const guardian = declareGuardian(
@@ -295,7 +295,7 @@ One residual of the mind (`src/mind`): `languageModel` holds one expected value 
 - **The open-tag registry** beyond `domain` (tag F) — which descriptive keys exist and what each means is industry-specific; the core fixes only the discipline (consistency, no verdicts, ≥3 tags incl. `domain`).
 - **How a guardian's identity is checked** — the declaration anchors who the guardian is by the digest of its evidence, and every ask by guardianship must answer to it. How the identity is established (a document, a face) and how what an asker shows is checked against the anchor is each deployment's (`verifyIdentity`). Without one, what is shown must be the evidence itself, whose digest the anchor holds: that proves possession of the evidence, not the person.
 - **Chain-head anchoring** — publishing the sink's `head()` (or a commit marker, which pins it) outside the deployment's own write reach is what turns the hash chain's tamper-evidence into total-rewrite detection; where to anchor is each deployment's declaration.
-- **Snapshot-payload retention** — the minimal host prunes nothing; a deployment that prunes payloads must keep at least `MIN_SNAPSHOTS_RETAINED = 9` newest restore points, and markers themselves are never pruned (they are the audit DAG).
+- **Snapshot-payload retention** — this concerns a commit store kept beside a fixture, never the agent's history: no `[event]` record is ever removed, and on a real store the restore points lie in the backup, which is never removed from. The reference prunes nothing; a deployment that prunes the payloads of such a commit store must keep at least `MIN_SNAPSHOTS_RETAINED = 9` newest restore points, and markers themselves are never pruned (they are the audit DAG).
 
 ---
 
