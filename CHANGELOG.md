@@ -6,6 +6,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-15
 
+### 07:39 — docs: khai và thu nhận là hai việc khác nhau; lời khai của Người Giám Hộ là thứ host thu nhận
+**Commit:** `9ad73ad`
+
+Plone chỉ ra (2026-11-15): còn hai chỗ viết "the host's declaration" cho thứ đến từ bên ngoài, và chữ "lời khai" đang gộp hai sự việc khác nhau. Bên ngoài (kể cả Người Giám Hộ) nói với host là việc host thu nhận thông tin, và việc này cần cẩn thận. Host khai với loop là việc chất nền tự mô tả mình.
+
+Mục này cũng làm rõ câu "lời khai là của chính Người Giám Hộ" ở mục CHANGELOG trước: host thu nhận lời đó, không tạo ra nó.
+
+- **Protocol §4, đoạn mới "Declaring and taking in are two things":** host khai nó là gì. Thứ đến từ ngoài agent thì host thu nhận: đó là lời từ bên ngoài, không phải của host, và không đúng chỉ vì nó đã đến. Bản cài đặt BẮT BUỘC ghi lại nó (ai nói, nói gì), BẮT BUỘC kiểm những gì kiểm được, và KHÔNG ĐƯỢC coi nó là một phần lời tự khai của host. Thứ được cấp chỉ trở thành thứ host khai khi nó đã là của host.
+- **§9 "Guardianship":** lời khai của Người Giám Hộ là lời của chính họ; host thu nhận, không tạo ra. Chữ ký là thứ cho phép kiểm điều đó.
+- **§9 "Addressed to its own keeper":** thứ được cấp đến với host từ bên ngoài. Nơi lưu hay dung lượng, một khi đã cấp, là của host, và host khai nó trong năng lực của mình. Người Giám Hộ thì tự nói về mình.
+- **Các tài liệu khác:** đặc tả v10; CONTEXT.md §5 (Người Giám Hộ được đưa ra khỏi danh sách những thứ host khai); AGENTS.md; comment trong quick start của README; comment của trường `HostDeclaration.guardian`.
+
+Hành vi của mã không đổi: mã vốn đã ghi lời khai của Người Giám Hộ và kiểm chữ ký cùng neo danh tính.
+
+---
+
 ### 07:10 — docs: host là một phần của agent, không có ý chí riêng; bên đứng ngoài là Người Giám Hộ
 **Commit:** `beb7b96`
 
