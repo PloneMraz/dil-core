@@ -6,6 +6,23 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-15
 
+### 22:32 — refactor: dil-core là giao thức chuẩn của một agent, gồm cả host; bỏ hình ảnh ông vua và chữ requisition
+**Commit:** `c2245ce`
+
+Plone chỉ ra (2026-11-15) một lỗi lặp lại: host cứ bị coi là nằm ngoài dil-core. Nguồn của lỗi nằm ngay trong văn bản và mã: hình ảnh ông vua ngồi vào ngai có sẵn, và chữ "requisition" (trưng dụng), đều tả host như một thứ có trước mà DIL đến sau. Plone rút hình ảnh đó lại và nêu mô hình mới: dil-core là giao thức chuẩn của một agent; host là một phần của nó; dil-core không dựng host, nhưng luật điều phối dữ liệu qua host thì có sẵn; deployment dựng host không có nghĩa là host nằm ngoài dil-core.
+
+- **README:** đoạn mở đầu, dòng phương trình, sơ đồ bốn vòng (vòng ngoài cùng là THE HOST), câu "one sentence to keep", các chỗ dùng chữ requisition.
+- **AGENTS:** mục *Sovereign Principle* thành *The standard of an agent, host included*; mục *Requisition in code* thành *The host in code*; mục cổng điều kiện bỏ hình ảnh ông vua. Thêm quy tắc: không viết hay lập luận "host nằm ngoài dil-core"; với mọi việc xảy ra ở host, hỏi luật chạy qua luồng đó ở đâu.
+- **CONTEXT:** §0, §1 viết lại (ba lỗi cần tránh: "command", "rebuild", và "beside"), §2, §3, §5, §6. §1 giữ một dòng ghi rằng hình ảnh cũ đã được rút và vì sao.
+- **Đặc tả v10:** §1.5 đổi từ "a protocol overlay ... a pre-existing host" thành "What DIL is the standard of: an agent, host included"; mục lục theo đó. Câu ở E2 bỏ chữ "reign".
+- **Protocol:** §1.2 thêm một đoạn nói protocol là chuẩn của cả agent; §3 (định nghĩa Host), §4 (câu mở), E2, dòng Changes. §6.5: phản ứng của substrate là của thân chứ không của mind, vẫn là của agent và trong protocol: phải được khai, rời đi qua kênh đã khai, và được ghi.
+- **Mã:** `src/runtime/requisition.ts` thành `host-store.ts`; `requisition()` thành `openHostStore()`; `Requisitioned` thành `HostStore`; `RequisitionError` thành `HostStoreError`; `daemon.requisitionReport()` thành `startupReport()`. Các chú thích có ông vua, ngai, "sovereign", "reign", "granary" được viết lại; chú thích của `HostSource` nói rõ đây là mối nối bên trong agent, không phải giao diện với bên ngoài.
+- **Kiểm thử:** 578 bài, đều đạt. Không có thay đổi hành vi.
+
+Chưa xây: phản ứng của substrate theo §6.5. `HostDeclaration` chưa có trường khai, chưa có gì ghi nó, và T2 xếp thay đổi nó gây ra là `ENV_PUSHED`; README mục *Deferred* ghi điều này. Cách T2 xếp loại nó chưa được quyết.
+
+---
+
 ### 19:41 — feat: hành động và kỳ vọng sinh cùng nhau; kỳ vọng chờ, và im lặng cũng là va chạm
 **Commit:** `6e8c3c8`
 
