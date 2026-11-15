@@ -193,7 +193,8 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         }
         writePrivate(path.join(into, "agent.txt"), opened.agent + "\n");
         points.sort((a, b) => a.place - b.place);
-        out.write(JSON.stringify({ agent: opened.agent, records: opened.log.length, points }, null, 2) + "\n");
+        // A guardian in its term holds the log from its taking up on (`from`), and no more of it.
+        out.write(JSON.stringify({ agent: opened.agent, records: opened.log.length, ...(opened.from > 0 ? { from: opened.from } : {}), points }, null, 2) + "\n");
         return 0;
       }
       case "order": {

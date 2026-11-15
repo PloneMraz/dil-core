@@ -127,26 +127,43 @@ function open(key: KeyObject, aad: string, sealed: Buffer, what: string): string
 }
 
 /**
+ * What was sealed under the key of an epoch this reader does not hold: a
+ * guardian newly in the position holds the keys from its taking up on, and what
+ * was sealed before stays closed to it until its term has passed (v0.4.0 §9).
+ */
+export class EpochNotHeldError extends StoreClosedError {
+  constructor(readonly epoch: number) {
+    super(`it was sealed under the key of epoch ${epoch}, which this reader does not hold`);
+    this.name = "EpochNotHeldError";
+    Object.setPrototypeOf(this, EpochNotHeldError.prototype);
+  }
+}
+
+/**
  * A cipher over a store, from its data key — or the keys of its epochs, oldest
  * first; the last is the one sealed under now. `secret`: the root of the agent's
- * own secrets; absent, they come from the first epoch's key (stores made before
- * 2026-11-13, and readers, who have no use for them).
+ * own secrets; absent, they come from the first key given (stores made before
+ * 2026-11-13, and readers, who have no use for them). `from`: the epoch the
+ * first key given is of, where the reader holds none of the epochs before it.
  */
-export function createStoreCipher(dataKey: Uint8Array | readonly Uint8Array[], opts: { readonly secret?: Uint8Array } = {}): StoreCipher {
-  const roots: Buffer[] = (dataKey instanceof Uint8Array ? [dataKey] : [...dataKey]).map((k) => {
+export function createStoreCipher(dataKey: Uint8Array | readonly Uint8Array[], opts: { readonly secret?: Uint8Array; readonly from?: number } = {}): StoreCipher {
+  const given: Buffer[] = (dataKey instanceof Uint8Array ? [dataKey] : [...dataKey]).map((k) => {
     if (k.length !== KEY_BYTES) throw new StoreClosedError(`a data key is ${KEY_BYTES} bytes`);
     return Buffer.from(k);
   });
-  if (roots.length === 0) throw new StoreClosedError("a cipher needs a data key");
+  if (given.length === 0) throw new StoreClosedError("a cipher needs a data key");
+  const first = opts.from ?? 0;
+  if (!Number.isInteger(first) || first < 0) throw new StoreClosedError("the epoch a reader's keys begin at is a whole number, zero or more");
+  const roots: (Buffer | undefined)[] = [...Array.from({ length: first }, () => undefined), ...given];
   if (roots.length > MAX_EPOCHS) throw new StoreClosedError(`a store's data key has at most ${MAX_EPOCHS} epochs`);
-  const secretRoot = Buffer.from(opts.secret ?? roots[0]!);
+  const secretRoot = Buffer.from(opts.secret ?? given[0]!);
   // A derived key is asked for again and again — a segment line after line, a
   // datum each time it is touched — and deriving costs more than sealing does:
   // the last ones derived are kept at hand, a bounded number of them.
   const kept = new Map<string, KeyObject>();
   const derive = (epoch: number, info: string): KeyObject => {
     const root = roots[epoch];
-    if (root === undefined) throw new StoreClosedError(`it was sealed under the key of epoch ${epoch}, which this reader does not hold`);
+    if (root === undefined) throw new EpochNotHeldError(epoch);
     const at = `${epoch}|${info}`;
     let key = kept.get(at);
     if (key === undefined) {

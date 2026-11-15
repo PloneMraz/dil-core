@@ -266,7 +266,8 @@ interface KeptKey {
   readonly secret?: string;
   readonly createdAt?: number;
   /** The guardian's copy: the data keys of every epoch, one after another, sealed to its key to the backup. */
-  readonly guardian?: { readonly name: string; readonly boxPublicKey: string; readonly epochs?: number } & Sealed;
+  /** `from`: the first epoch the copy holds a key of — a guardian newly in the position holds none before its taking up. */
+  readonly guardian?: { readonly name: string; readonly boxPublicKey: string; readonly epochs?: number; readonly from?: number } & Sealed;
 }
 
 /** The data keys of every epoch, as the host's key unwraps them. */
@@ -297,20 +298,23 @@ function readKept(layout: StoreLayout, sub: Substrate): KeptKey {
 export function keepGuardianCopy(
   layout: StoreLayout,
   hostKey: Uint8Array,
-  guardian: { readonly name: string; readonly boxPublicKey?: string } | undefined,
+  guardian: { readonly name: string; readonly boxPublicKey?: string; readonly from?: number } | undefined,
   sub: Substrate = fsSubstrate(),
 ): void {
   const kept = readKept(layout, sub);
-  const want = guardian?.boxPublicKey !== undefined ? { name: guardian.name, boxPublicKey: guardian.boxPublicKey } : undefined;
   const epochs = 1 + (kept.epochs?.length ?? 0);
+  const from = Math.min(Math.max(0, guardian?.from ?? 0), epochs - 1);
+  const want = guardian?.boxPublicKey !== undefined ? { name: guardian.name, boxPublicKey: guardian.boxPublicKey, ...(from > 0 ? { from } : {}) } : undefined;
   if (want === undefined && kept.guardian === undefined) return;
-  if (want !== undefined && kept.guardian?.boxPublicKey === want.boxPublicKey && kept.guardian.name === want.name && (kept.guardian.epochs ?? 1) === epochs) return;
+  if (want !== undefined && kept.guardian?.boxPublicKey === want.boxPublicKey && kept.guardian.name === want.name && (kept.guardian.epochs ?? 1) === epochs && (kept.guardian.from ?? 0) === from) return;
   const { guardian: _was, ...rest } = kept;
-  // The copy holds every epoch's key: a guardian reads the whole store, the past included.
+  // The copy holds every epoch's key: a guardian reads the whole store, the past
+  // included. One newly in the position (`from`) holds the keys from its taking
+  // up on, and none of those before, until its term has passed (Plone, 2026-11-15).
   const next: KeptKey =
     want === undefined
       ? rest
-      : { ...rest, guardian: { ...want, epochs, ...sealTo(want.boxPublicKey, Buffer.concat(allKeys(kept, hostKey)), GUARDIAN_COPY) } };
+      : { ...rest, guardian: { ...want, epochs, ...sealTo(want.boxPublicKey, Buffer.concat(allKeys(kept, hostKey).slice(from)), GUARDIAN_COPY) } };
   (sub.writeWhole ?? sub.writeText)(layout.keyFile, JSON.stringify(next, null, 2) + "\n");
 }
 
@@ -335,7 +339,7 @@ export function guardianStoreCipher(
   try {
     const keys = openFrom(guardianBoxPrivateKey, kept.guardian, GUARDIAN_COPY, "the guardian's copy of the store's key");
     if (keys.length === 0 || keys.length % KEY_BYTES !== 0) throw new Error("not keys");
-    return createStoreCipher(Array.from({ length: keys.length / KEY_BYTES }, (_, i) => keys.subarray(i * KEY_BYTES, (i + 1) * KEY_BYTES)));
+    return createStoreCipher(Array.from({ length: keys.length / KEY_BYTES }, (_, i) => keys.subarray(i * KEY_BYTES, (i + 1) * KEY_BYTES)), { from: kept.guardian.from ?? 0 });
   } catch {
     throw new SubstrateClaimError("the guardian's copy of the store's key does not open with this key");
   }

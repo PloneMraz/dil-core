@@ -93,8 +93,14 @@ export interface OpenedPoint {
 export interface OpenedBackup {
   /** The agent, by the hash of the first record of its log. */
   readonly agent: string;
-  /** The log, as far as the backup holds it without a break, from its first record. */
+  /**
+   * The log, as far as the backup holds it without a break: from its first
+   * record — or, opened by a guardian in its term, from the record of its
+   * taking up (`from`).
+   */
   readonly log: readonly ChainedEventLine[];
+  /** The place in the chain of the first record of `log`: 0, but for a guardian in its term. */
+  readonly from: number;
   /** The restore points it holds, by content address. */
   readonly points: ReadonlyMap<string, OpenedPoint>;
 }
@@ -105,6 +111,11 @@ export interface OpenedBackup {
  * the log's own first record carries: a part that is not this agent's is no part
  * of its backup. The log is read from the newest set of parts that reaches back
  * to the first record, and checked as one chain.
+ *
+ * Where no such set opens to these holders, the parts written for a guardian in
+ * its term are tried (Plone, 2026-11-15): they begin at the record of its taking
+ * up, which carries the agent's identity key, and hold the log and the restore
+ * points from there on, and nothing of what came before.
  */
 export function openBackup(
   place: BackupPlace,
@@ -112,14 +123,20 @@ export function openBackup(
 ): OpenedBackup {
   const parts = place.list().filter((n) => n.endsWith(".part")).map((name) => ({ name, part: JSON.parse(Buffer.from(place.read(name)).toString("utf8")) as Part }));
   if (parts.length === 0) throw new BackupError("the place holds no part");
-  const epochOf = (name: string): number => Number(/^e(\d+)-/.exec(name)?.[1] ?? -1);
-  const epochs = [...new Set(parts.map((p) => epochOf(p.name)))].sort((a, b) => b - a);
+  const setOf = (name: string): string => /^([et]\d+)-/.exec(name)?.[1] ?? "";
+  const epochOf = (set: string): number => Number(set.slice(1));
   // The newest epoch these holders can open: a set of holders is an epoch, and a
-  // change of the set ships the whole log again for the new one.
-  for (const epoch of epochs) {
-    const mine = parts.filter((p) => epochOf(p.name) === epoch);
+  // change of the set ships the whole log again for the new one. The backup's
+  // own sets first, then those of a term.
+  const sets = [...new Set(parts.map((p) => setOf(p.name)))].filter((s) => s !== "")
+    .sort((a, b) => (a[0] === b[0] ? epochOf(b) - epochOf(a) : a[0] === "e" ? -1 : 1));
+  for (const set of sets) {
+    const term = set[0] === "t";
+    const mine = parts.filter((p) => setOf(p.name) === set);
     const logParts = mine.filter((p) => p.part.header.kind === "log").sort((a, b) => (a.part.header.from ?? 0) - (b.part.header.from ?? 0));
-    if (logParts.length === 0 || (logParts[0]!.part.header.from ?? 0) !== 0) continue;
+    if (logParts.length === 0) continue;
+    const from = logParts[0]!.part.header.from ?? 0;
+    if (term ? from === 0 : from !== 0) continue;
     let lines: ChainedEventLine[];
     try {
       lines = logParts.flatMap((p) => openPart(p.part, { holders }).split("\n").filter((l) => l.length > 0).map((l) => JSON.parse(l) as ChainedEventLine));
@@ -130,22 +147,26 @@ export function openBackup(
     // One chain, from its first record.
     let prev: string | undefined;
     lines.forEach((line, i) => {
-      if (line.seq !== i) throw new BackupError(`the log in the backup breaks at record #${i}`);
-      if (prev !== undefined && line.prev !== prev) throw new BackupError(`the log in the backup is not one chain at record #${i}`);
+      if (line.seq !== from + i) throw new BackupError(`the log in the backup breaks at record #${from + i}`);
+      if (prev !== undefined && line.prev !== prev) throw new BackupError(`the log in the backup is not one chain at record #${from + i}`);
       if (hashChainEntry(line.seq, line.prev, line.schemaVersion, line.record) !== line.hash) {
-        throw new BackupError(`record #${i} of the log in the backup does not hold under its own hash`);
+        throw new BackupError(`record #${from + i} of the log in the backup does not hold under its own hash`);
       }
       prev = line.hash;
     });
     const first = lines[0];
     if (first === undefined) continue;
-    const identity = (first.record as { identity?: unknown }).identity;
+    // The agent's identity key: in its first record — or, for a term, in the record of the taking up it begins at.
+    const head = first.record as { form?: string; identity?: unknown; agentKey?: unknown };
+    if (term && head.form !== "taking-up") throw new BackupError("the parts written for a term do not begin at the record of a taking up");
+    const identity = term ? head.agentKey : head.identity;
     if (typeof identity !== "string") throw new BackupError("the first record of the log in the backup carries no identity key");
+    const agent = term ? logParts[0]!.part.header.agent : first.hash;
     // The keys the agent has signed with: the first record's, and each a recovery
     // into another host brought ("from that record on the agent signs with it").
     const identities = [identity, ...lines.map((l) => (l.record as { form?: string; identity?: unknown })).filter((r) => r.form === "recovery" && typeof r.identity === "string").map((r) => r.identity as string)];
     for (const p of mine) {
-      if (p.part.header.agent !== first.hash || !identities.some((k) => partIsOf(p.part, k))) {
+      if (p.part.header.agent !== agent || !identities.some((k) => partIsOf(p.part, k))) {
         throw new BackupError(`part ${p.name} is not of the agent whose log this is`);
       }
     }
@@ -153,7 +174,7 @@ export function openBackup(
     for (const p of mine.filter((x) => x.part.header.kind === "point")) {
       points.set(p.part.header.point!, JSON.parse(openPart(p.part, { holders })) as OpenedPoint);
     }
-    return { agent: first.hash, log: lines, points };
+    return { agent, log: lines, from, points };
   }
   throw new BackupError("no set of parts in the place opens to these holders and reaches back to the first record");
 }

@@ -165,12 +165,13 @@ test("the guardian the host declares is taken by default, and the agent is told 
   // Another person: another anchor.
   const other = newIdentity();
   run(declareGuardian({ name: "the provider", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest("the provider's document") } }, other));
-  assert.deepEqual(told(events), ["guardian:rekeyed", "guardian:changed"]);
+  // Another person is in its term from there (newcomer.test.ts): the agent is told that too.
+  assert.deepEqual(told(events), ["guardian:rekeyed", "guardian:changed", "guardian:term"]);
 
   // No one; and then someone again.
   run(undefined);
   run(fixtureGuardian("the keeper", keeper));
-  assert.deepEqual(told(events), ["guardian:rekeyed", "guardian:changed", "guardian:empty", "guardian:taken-up"]);
+  assert.deepEqual(told(events), ["guardian:rekeyed", "guardian:changed", "guardian:term", "guardian:empty", "guardian:taken-up", "guardian:term"]);
 });
 
 const kinds = (events: EventLog, kind: string) => events.all().filter((r) => r.kind === kind);

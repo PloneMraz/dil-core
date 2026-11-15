@@ -96,3 +96,13 @@ export const HOLD_TERM_MS = 60 * 60 * 1000;
  * cannot trust its guardian is not left in its hands for long. A day.
  */
 export const REFUSAL_TERM_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * DECIDE@IMPL — how long a guardian newly in the position stands before the
+ * agent's past is opened to it (Plone, 2026-11-15). Counted while the loop
+ * runs, from the cycle that met the word of its taking up: a term that ran while
+ * the loop was stopped would be one the agent could not answer in.
+ * Rationale (tunable, NOT derived): the agent is given as long to refuse a
+ * newcomer as a refusal takes to come into effect. A day of the loop running.
+ */
+export const NEWCOMER_TERM_MS = 24 * 60 * 60 * 1000;

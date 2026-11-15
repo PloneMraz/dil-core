@@ -16,7 +16,7 @@
 import * as fs from "node:fs";
 import { guardianStoreCipher, layoutFor, SubstrateClaimError } from "./store/substrate.js";
 import { LoopRunningError } from "./store/loop-marker.js";
-import { StoreClosedError, type StoreCipher } from "./store/cipher.js";
+import { EpochNotHeldError, StoreClosedError, type StoreCipher } from "./store/cipher.js";
 import { verifyJsonlSink, readLogRecords } from "./store/event-sink.js";
 import { inspectEventLog } from "./store/inspector.js";
 import { checkConformance } from "./conformance/checker.js";
@@ -178,6 +178,11 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
       }
       if (e instanceof SubstrateClaimError) {
         err.write(`dil: ${e.message}\n`);
+        return 2;
+      }
+      if (e instanceof EpochNotHeldError) {
+        // A guardian in its term: its copy holds the keys from its taking up on (v0.4.0 §9).
+        err.write(`dil: ${e.message}: a guardian newly in the position reads nothing written before it took the position up until its term has passed and the agent has not refused it; until then it reads through the agent, while the loop runs (dil-keeper ask)\n`);
         return 2;
       }
       if (e instanceof StoreClosedError) {

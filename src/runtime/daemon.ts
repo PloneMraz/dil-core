@@ -56,13 +56,13 @@ import { recordTogether } from "../store/resist-event.js";
 import { agentIdentity, type Holder } from "./backup.js";
 import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
 import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
-import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES, REFUSAL_TERM_MS } from "./decisions.js";
+import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES, NEWCOMER_TERM_MS, REFUSAL_TERM_MS } from "./decisions.js";
 import { ARCHIVE_BLOCKS_PER_CYCLE } from "../store/decisions.js";
 import type { ArchiveDone } from "../store/archive.js";
 import { recordArchive } from "../store/resist-event.js";
 import { isSignedBy } from "./backup.js";
 import { withdrawalText } from "./recovery.js";
-import { recordHold, recordNotice, recordReacceptance, recordRefusal, recordRefusalWithdrawn, recordRefused, recordWithdrawal } from "../store/resist-event.js";
+import { recordHold, recordNotice, recordReacceptance, recordRefusal, recordRefusalWithdrawn, recordRefused, recordSettled, recordTakingUp, recordWithdrawal } from "../store/resist-event.js";
 import { sealable, type SealableDataStore } from "../store/sealable-data.js";
 import { rebuildData } from "../store/rebuild.js";
 import { takeSnapshot, reinstate, restoreSnapshot, type SystemSnapshot } from "./commit.js";
@@ -141,7 +141,7 @@ export interface DaemonDeps {
    * that it withdrew the refusal before then, or that the refusal took effect;
    * that the agent took it back. The host carries it to the guardian.
    */
-  readonly onGuardianNotice?: (notice: { readonly kind: "refusal" | "withdrawn" | "refused" | "reaccepted"; readonly name: string; readonly effective: number }) => void;
+  readonly onGuardianNotice?: (notice: { readonly kind: "refusal" | "withdrawn" | "refused" | "reaccepted" | "settled"; readonly name: string; readonly effective: number }) => void;
   /**
    * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
    * signed by as many holders of a key as must open the backup together; the
@@ -184,6 +184,13 @@ export interface Opening {
 export interface StoreReading {
   readonly reader: string;
   readonly until: number;
+  /**
+   * The place in the chain this reading begins at: 0, the whole store — but for
+   * a guardian in its term (Plone, 2026-11-15), the record of its taking up.
+   * What the log held before it is not read, `all()` and `forward()` begin
+   * there, and `[data]` shows what entered since.
+   */
+  readonly from: number;
   readonly events: Pick<ReadableEventLog, "size" | "all" | "forward" | "back">;
   readonly data: {
     size(): number;
@@ -322,14 +329,34 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let refusal: { seq: number; name: string; publicKey: string; identity?: string; effective: number; warned: "no" | "pushed" | "delivered" } | null = null;
   /** The guardians the agent refused, by key and by the anchor of who they are: the refusal is of the person. */
   const refused: { publicKey: string; identity?: string; seq?: number; t?: number }[] = [];
-  /** The epoch of the store's data key a refusal that took effect owes it, if the key has not moved there yet. */
+  /** The epoch of the store's data key a refusal that took effect, or a taking up, owes it, if the key has not moved there yet. */
   let epochOwed = 0;
+  /**
+   * The guardian in its term (Plone, 2026-11-15): another person who took the
+   * position up over a log that holds a past. The place of its taking up, the
+   * epoch the store's key moved to there, when a cycle met the word of it
+   * (`met`; null until one has), and how long the loop has not run since (`away`).
+   * Until the term has passed, of the loop running, what the log held before
+   * `seq` is closed to it: by the copy of the store's key, by an opening, and by
+   * the backup; it alters nothing, and orders a recovery only to a restore point
+   * made since.
+   */
+  let newcomer: { seq: number; name: string; publicKey: string; identity?: string; epoch?: number; t: number; met: number | null; away: number } | null = null;
+  /** The word of the term waits for a cycle. */
+  let termSaid = false;
+  const samePerson = (a: { readonly publicKey: string; readonly identity?: string }, g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
+    a.publicKey === g.publicKey || (a.identity !== undefined && a.identity === g.identity?.digest);
   const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
     refused.some((r) => r.publicKey === g.publicKey || (r.identity !== undefined && r.identity === g.identity?.digest));
   /** Who stands as guardian with the position's privileges: the one the host declares, unless the agent refused it. */
   const standingGuardian = () => {
     const g = deps.host.guardian;
     return g !== undefined && !isRefused(g) ? g : undefined;
+  };
+  /** Whether the guardian who stands is in its term. */
+  const inTerm = (): boolean => {
+    const g = standingGuardian();
+    return g !== undefined && newcomer !== null && samePerson(newcomer, g);
   };
   /** Who the log last says stood as guardian (its last manifest or gap), and whether the log has said it at all. */
   let guardianSeen: GuardianDeclared | undefined;
@@ -344,6 +371,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let agentId: string | undefined;
   const backupState: BackupState = newBackupState();
   let shipping: ShipDeps | null = null;
+  /** Where the parts written for a guardian in its term stand: beside the backup, from its taking up on. */
+  const termBackup: BackupState = newBackupState();
+  let termShipping: ShipDeps | null = null;
   /** The recovery announced and not yet carried out or withdrawn (v0.4.0 §9, "Notice and hold"). */
   let pending: { digest: string; signers: string[]; urgent: boolean; heldUntil?: number } | null = null;
   /** The next cycle makes a restore point of the state as it stands: a recovery was announced. */
@@ -356,23 +386,32 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let lastState: string | undefined;
   const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
-  /** The holders of a key to the backup: the guardian, and up to two delegates the agent named to recover. */
-  const backupHolders = (): Holder[] => {
+  /**
+   * The holders of a key to the backup: the guardian, and up to two delegates
+   * the agent named to recover. A guardian in its term is not among them
+   * (`term`: the holders of the parts written from its taking up on, where it is).
+   */
+  const backupHolders = (term = false): Holder[] => {
     const now = clockNow();
     const out: Holder[] = [];
     const g = standingGuardian();
-    if (g?.boxPublicKey !== undefined) out.push({ name: g.name, boxPublicKey: g.boxPublicKey });
+    if (g?.boxPublicKey !== undefined && (term || !inTerm())) out.push({ name: g.name, boxPublicKey: g.boxPublicKey });
     for (const [name, d] of delegates) {
       if (d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until)) out.push({ name, boxPublicKey: d.boxPublicKey });
     }
     return out.slice(0, 1 + MAX_RECOVER_DELEGATES);
   };
-  /** Whose signature an order of recovery may be given under: name → the public half of their identity. */
-  const recoveryRights = (): Map<string, string> => {
+  /**
+   * Whose signature an order of recovery may be given under: name → the public
+   * half of their identity. `point`: the place in the log of the restore point
+   * the order names — a guardian in its term signs only for one made since it
+   * took the position up.
+   */
+  const recoveryRights = (point = Infinity): Map<string, string> => {
     const now = clockNow();
     const out = new Map<string, string>();
     const g = standingGuardian();
-    if (g !== undefined) out.set(g.name, g.publicKey);
+    if (g !== undefined && (!inTerm() || point > newcomer!.seq)) out.set(g.name, g.publicKey);
     for (const [name, d] of delegates) {
       if (d.may.includes("recover") && (d.until === undefined || now < d.until)) out.set(name, d.publicKey);
     }
@@ -384,7 +423,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       requisitioned.writeRights({
         upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending,
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
-        refusal, refused, epochOwed,
+        refusal, refused, epochOwed, newcomer, termBackup,
       });
     }
   };
@@ -416,6 +455,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     } else if (r.kind === "manifest" || r.kind === "gap") {
       guardianSeen = r.guardian;
       guardianKnown = true;
+      // A term is of the one who stands: another declared, or none, and it is over.
+      if (newcomer !== null && (r.guardian === undefined || !samePerson(newcomer, r.guardian))) newcomer = null;
+      // The term is counted while the loop runs: a gap is not of it.
+      if (newcomer !== null && newcomer.met !== null && r.kind === "gap") newcomer.away += Math.max(0, r.startedAt - Math.max(r.lastAt, newcomer.met));
+    } else if (r.kind === "taking-up") {
+      newcomer = { seq, name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}), ...(r.epoch !== undefined ? { epoch: r.epoch } : {}), t: r.t, met: null, away: 0 };
+      if (r.epoch !== undefined && r.epoch > epochOwed) epochOwed = r.epoch;
+    } else if (r.kind === "settled") {
+      if (newcomer !== null && newcomer.seq === r.takingUp) newcomer = null;
     } else if (r.kind === "refusal") {
       refusal = { seq, name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}), effective: r.effective, warned: "no" };
     } else if (r.kind === "refusal-withdrawn") {
@@ -429,6 +477,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       refused.push({ publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}), seq, t: r.t });
       if (refusal !== null && refusal.seq === r.refusal) refusal = null;
       if (r.epoch !== undefined && r.epoch > epochOwed) epochOwed = r.epoch;
+      if (newcomer !== null && (newcomer.publicKey === r.publicKey || (newcomer.identity !== undefined && newcomer.identity === r.identity))) newcomer = null;
     }
   };
   /** Whether, the guardian refused, no one would hold a key to the backup: no delegate the agent named to recover. */
@@ -461,6 +510,75 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     if (!requisitioned) return;
     const key = deps.host.store.key!;
     while (requisitioned.cipher.epoch() < epochOwed) advanceStoreKey(requisitioned.layout, key(), requisitioned.cipher);
+  };
+  /**
+   * The copy of the store's key kept for the guardian who stands, and for no
+   * other: of every epoch — or, in its term, from the epoch of its taking up on.
+   */
+  const keepCopy = (): void => {
+    if (!requisitioned) return;
+    const g = standingGuardian();
+    keepGuardianCopy(requisitioned.layout, deps.host.store.key!(), g !== undefined && inTerm() && newcomer!.epoch !== undefined ? { ...g, from: newcomer!.epoch } : g);
+  };
+  /** The place in the log of the commit of a restore point; -1 where the log holds none. */
+  const pointPlace = (restorePoint: string): number => {
+    if (!events) return -1;
+    for (const { seq, record: r } of events.iterBack(events.size(), events.size())) if (r.kind === "commit" && r.restorePoint === restorePoint) return seq;
+    return -1;
+  };
+  /**
+   * Another person takes the guardian's position up over a log that holds a
+   * past (Plone, 2026-11-15). It is taken by default, from this record on: the
+   * store's key moves to a new epoch, and the copy kept for it holds the keys
+   * from there. The past is opened to it when its term has passed (`termPasses`).
+   */
+  const takeUp = (g: GuardianDeclared): void => {
+    if (!events) return;
+    // The key moves first, so that the record of the taking up is the first thing
+    // sealed in the new epoch: the newcomer's copy opens it, and nothing before it.
+    settleEpoch();
+    const epoch = requisitioned ? advanceStoreKey(requisitioned.layout, deps.host.store.key!(), requisitioned.cipher) : undefined;
+    const record = recordTakingUp({
+      name: g.name, publicKey: g.publicKey, ...(g.identity !== undefined ? { identity: g.identity.digest } : {}),
+      ...(epoch !== undefined ? { epoch } : {}), term: NEWCOMER_TERM_MS, ...(identity !== undefined ? { agentKey: identity.publicKey } : {}), t: clockNow(),
+    });
+    events.append(record);
+    readInto(events.size() - 1, record);
+    syncStore();
+  };
+  /** The agent is told of the term, until a cycle has met it: the term is counted from that cycle. */
+  const sayTerm = (): void => {
+    if (newcomer === null || newcomer.met !== null || termSaid || !inTerm()) return;
+    termSaid = true;
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: { entity: "guardian:term", value: { name: newcomer.name, term: NEWCOMER_TERM_MS, past: "closed to it until the term has passed", grounds: standingGuardian()?.grounds ?? [] } },
+      t: clockNow(),
+    });
+  };
+  /**
+   * The newcomer's term has passed, of the loop running since a cycle met the
+   * word of it, and the agent has not refused it: the position's privileges are
+   * its whole. Not while a refusal waits — it may yet take effect — and not
+   * while a recovery stands, when no right over the store is given.
+   */
+  const termPasses = (): void => {
+    if (newcomer === null || newcomer.met === null || !events || !inTerm()) return;
+    if (refusal !== null || pending !== null || seal?.isSealed() === true) return;
+    const t = clockNow();
+    const ran = t - newcomer.met - newcomer.away;
+    if (ran < NEWCOMER_TERM_MS) return;
+    const was = newcomer;
+    const record = recordSettled({ name: was.name, publicKey: was.publicKey, ...(was.identity !== undefined ? { identity: was.identity } : {}), takingUp: was.seq, met: was.met!, ran, t });
+    events.append(record);
+    readInto(events.size() - 1, record);
+    syncStore();
+    // Its copy of the store's key, of every epoch now; and the backup, whole, for the holders with it among them.
+    keepCopy();
+    ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:settled", value: { name: was.name } }, t });
+    deps.onGuardianNotice?.({ kind: "settled", name: was.name, effective: t });
+    shipBackup();
+    keepRights();
   };
   /**
    * A refusal whose term has passed takes effect: the four privileges together.
@@ -498,7 +616,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     syncStore();
     settleEpoch();
     // Its copy of the store's key is taken away (none is given to a guardian refused).
-    if (requisitioned) keepGuardianCopy(requisitioned.layout, deps.host.store.key!(), standingGuardian());
+    keepCopy();
     ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:refused", value: { name: was.name, ...(epoch !== undefined ? { epoch } : {}) } }, t });
     deps.onGuardianNotice?.({ kind: "refused", name: was.name, effective: t });
     // The backup: shipped whole again to those who still hold a key — or held in trust.
@@ -568,6 +686,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const shipBackup = (point?: Parameters<typeof ship>[1]): void => {
     if (shipping === null) return;
     ship(shipping, point);
+    // Beside it, for a guardian in its term: the log and the restore points from its taking up on.
+    if (termShipping !== null && inTerm() && standingGuardian()?.boxPublicKey !== undefined) ship(termShipping, point);
     keepRights();
   };
 
@@ -743,7 +863,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         events.append(record);
         readInto(events.size() - 1, record);
         // Its privileges again: the copy of the store's key, of every epoch, the time it was refused included.
-        if (requisitioned) keepGuardianCopy(requisitioned.layout, deps.host.store.key!(), standingGuardian());
+        keepCopy();
         ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:reaccepted", value: { name: g.name } }, t: clockNow() });
         deps.onGuardianNotice?.({ kind: "reaccepted", name: g.name, effective: clockNow() });
         shipBackup();
@@ -834,12 +954,23 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     // alone by it hears so first. A delegate's term may lapse during the refusal's.
     warnIfAlone();
     refusalTakesEffect();
+    sayTerm();
+    termPasses();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     if (sensed === null && ownSignals.length === 0) return false;
     const warning = refusal?.warned === "pushed";
+    const meeting = termSaid;
     const input = { ...(sensed ?? { changes: [] }), signals: [...(sensed?.signals ?? []), ...ownSignals.splice(0)] };
     const result = cycle.run(input);
     if (warning && refusal !== null) refusal.warned = "delivered";
+    // The term of a guardian newly in the position is counted from the cycle that met the word of it.
+    if (meeting) {
+      termSaid = false;
+      if (newcomer !== null && newcomer.met === null) {
+        newcomer.met = clockNow();
+        keepRights();
+      }
+    }
     carryOut(result.own);
     // A recovery was announced: "the cycle it enters records it and makes a restore point of the state as it stands".
     if (commitNext) {
@@ -963,6 +1094,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (kept!.refusal !== undefined && kept!.refusal !== null) refusal = kept!.refusal as typeof refusal;
           for (const r of (kept!.refused ?? []) as { publicKey: string; identity?: string }[]) refused.push(r);
           if (typeof kept!.epochOwed === "number") epochOwed = kept!.epochOwed;
+          if (kept!.newcomer !== undefined && kept!.newcomer !== null) newcomer = kept!.newcomer as typeof newcomer;
+          if (kept!.termBackup !== undefined) Object.assign(termBackup, kept!.termBackup as BackupState);
           if ("guardianSeen" in kept!) {
             guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
             guardianKnown = true;
@@ -976,6 +1109,19 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const last = events.back(events.size(), 1)[0]!;
         const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian);
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
+        // Another person in the position — taken up where it was empty, or in
+        // place of the one before — and not the same person under another key.
+        const now = deps.host.guardian;
+        const was = guardianSeen;
+        const cameNew = guardianKnown && now !== undefined && (was === undefined
+          || (!(was.identity?.digest !== undefined && was.identity.digest === now.identity?.digest)
+            && (was.publicKey !== now.publicKey || was.identity?.digest !== now.identity?.digest)));
+        // One newly in the position, over a log that holds a past (Plone, 2026-11-15):
+        // it is taken from here on, and the past is closed to it for its term. Its
+        // taking up is recorded before the gap that names it, and before anything
+        // of this start gives it a privilege: a start cut short between the two
+        // finds it new again at the next.
+        if (cameNew && standingGuardian() !== undefined) takeUp(standingGuardian()!);
         events.append(gap);
         readInto(events.size() - 1, gap);
       }
@@ -987,7 +1133,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       settleEpoch();
       warnIfAlone();
       refusalTakesEffect();
-      if (store !== null) keepGuardianCopy(store.layout, deps.host.store.key!(), standingGuardian());
+      sayTerm();
+      termPasses();
+      keepCopy();
       if (deps.host.guardian !== undefined && standingGuardian() === undefined) {
         ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "guardian:declared-refused", value: { name: deps.host.guardian.name } }, t: clock() });
       }
@@ -1020,6 +1168,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           state: backupState,
           // "The implementation MUST bring this to the agent as a signal into the loop, and record it."
           onVacancy: () => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "backup:no-key", value: { since: clock() } }, t: clock() }),
+        };
+        termShipping = {
+          ...shipping,
+          holders: () => ({ holders: backupHolders(true), together }),
+          state: termBackup,
+          onVacancy: () => undefined,
+          from: () => newcomer?.seq ?? 0,
+          stream: "t",
         };
       }
 
@@ -1057,7 +1213,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (withdrawn) refuseRecovery("the order was withdrawn");
         if (notice === undefined && o.urgent !== true) refuseRecovery("a recovery is announced before it is carried out, unless it is marked urgent");
         if (heldUntil !== undefined && clock() < heldUntil) refuseRecovery(`the agent holds it until ${heldUntil}`);
-        const signers = notice !== undefined ? [...notice.signers] : signersOf(recovery.order, recoveryRights());
+        // A guardian in its term signs only for a restore point made since it took the position up.
+        const signers = notice !== undefined ? [...notice.signers] : signersOf(recovery.order, recoveryRights(pointPlace(o.restorePoint)));
         if (signers.length < together) {
           refuseRecovery(`it is given under ${signers.length} signature(s) the log shows a right for; ${together} must open together`);
         }
@@ -1201,7 +1358,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (pending !== null) throw new Error("a recovery is announced already; it is carried out or withdrawn before another is");
       const o = signed.order;
       if (o.agent !== agentId) throw new Error("the order is of another agent");
-      const signers = signersOf(signed, recoveryRights());
+      const signers = signersOf(signed, recoveryRights(pointPlace(o.restorePoint)));
       if (signers.length < together) {
         throw new Error(`the order is given under ${signers.length} signature(s) the log shows a right for; ${together} must open together`);
       }
@@ -1254,6 +1411,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (!answers) {
           throw new StoreClosedError(`the guardian is known by who it is, not by its key alone: what was shown does not answer to its anchored identity (${anchor.method})`);
         }
+        // In its term it alters nothing: what it would alter is the past's.
+        if (ask.may === "alter" && inTerm()) {
+          throw new StoreClosedError("the guardian is newly in the position: it alters nothing until its term has passed and the agent has not refused it");
+        }
         return grant(ask.reader, ask.may, ask.way, ask.until, anchor.method).readKey;
       } else if (ask.way === "delegation") {
         const named = delegates.get(ask.reader);
@@ -1272,19 +1433,48 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const log = events;
       const held = data;
       const open = <T>(read: () => T): T => (rightOf("read", readKey), read());
+      // A guardian in its term reads from its taking up on (Plone, 2026-11-15):
+      // weighed at each reading, so that the past opens when the term has passed.
+      const from = (): number => (valid.read?.way === "guardianship" && inTerm() ? newcomer!.seq : 0);
+      // What entered `[data]` since: a datum that entered before stays closed, though it was revised since.
+      let since: { from: number; size: number; ids: Set<string> } | null = null;
+      const entered = (f: number): Set<string> => {
+        const size = log.size();
+        if (since === null || since.from !== f || since.size !== size) {
+          const ids = new Set<string>();
+          for (const { record: r } of log.back(size, size - f)) {
+            if (r.kind === "activity" && (r.activityKind === "entry" || r.activityKind === "cycle-seal")) ids.add(r.datumId);
+          }
+          since = { from: f, size, ids };
+        }
+        return since.ids;
+      };
       return {
         reader: right.reader,
         until: right.until,
+        get from() {
+          return open(from);
+        },
         events: {
           size: () => open(() => log.size()),
-          all: () => open(() => log.all()),
-          forward: () => open(() => log.forward()),
-          back: (before, scan) => open(() => log.back(before, scan)),
+          all: () => open(() => (from() === 0 ? log.all() : log.all().slice(from()))),
+          forward: () => open(() => {
+            const f = from();
+            if (f === 0) return log.forward();
+            return { *[Symbol.iterator]() {
+              let seq = 0;
+              for (const r of log.forward()) if (seq++ >= f) yield r;
+            } };
+          }),
+          back: (before, scan) => open(() => {
+            const f = from();
+            return f === 0 ? log.back(before, scan) : log.back(before, Math.min(scan, Math.max(0, before - f))).filter((x) => x.seq >= f);
+          }),
         },
         data: {
-          size: () => open(() => held.size()),
-          get: (id) => open(() => held.get(id)),
-          entries: () => open(() => held.entries()),
+          size: () => open(() => (from() === 0 ? held.size() : held.entries().filter(([id]) => entered(from()).has(id)).length)),
+          get: (id) => open(() => (from() === 0 || entered(from()).has(id) ? held.get(id) : undefined)),
+          entries: () => open(() => (from() === 0 ? held.entries() : held.entries().filter(([id]) => entered(from()).has(id)))),
         },
       };
     },

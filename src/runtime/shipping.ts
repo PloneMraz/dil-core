@@ -11,6 +11,13 @@
  * whole log is shipped again for the new set, since the host cannot open the
  * parts it made for the old one; and the key held in trust, if there was one,
  * is kept no longer.
+ *
+ * A guardian in its term (Plone, 2026-11-15) is not among the holders of the
+ * backup: the past is not yet its to open. Beside the backup a second stream is
+ * written for it, with the other holders, from the record of its taking up on
+ * (`from`, `stream: "t"`): the restore points made since are the ones it may
+ * order a recovery to. That stream is never held in trust; with no holder it is
+ * not written.
  */
 
 import { randomBytes } from "node:crypto";
@@ -48,6 +55,10 @@ export interface ShipDeps {
   readonly state: BackupState;
   /** Tell the agent that no one holds a key to its backup. */
   readonly onVacancy: () => void;
+  /** The place in the log this stream begins at; 0, the whole log, when absent. */
+  readonly from?: () => number;
+  /** "t": the stream written for a guardian in its term. */
+  readonly stream?: "e" | "t";
 }
 
 /** A restore point as it is shipped: its address, its two texts, and its place in the log. */
@@ -62,12 +73,16 @@ export interface ShippedPoint {
 export function ship(deps: ShipDeps, point?: ShippedPoint): void {
   const { state } = deps;
   const { holders, together } = deps.holders();
-  const key = canonical({ holders: holders.map((h) => [h.name, h.boxPublicKey]), together } as unknown as Json);
+  const base = deps.from?.() ?? 0;
+  const stream = deps.stream ?? "e";
+  // The term's stream is for those who hold a key: none, and it is not written.
+  if (stream === "t" && holders.length === 0) return;
+  const key = canonical({ holders: holders.map((h) => [h.name, h.boxPublicKey]), together, ...(base > 0 ? { from: base } : {}) } as unknown as Json);
   if (key !== state.holdersKey) {
     // Another set of holders: another epoch, and the whole log again for it.
     if (state.holdersKey !== "") state.epoch += 1;
     state.holdersKey = key;
-    state.shipped = 0;
+    state.shipped = base;
     if (holders.length > 0) {
       // "The host hands over what it held and keeps none of it."
       delete state.trust;
@@ -87,7 +102,7 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
     ...(holders.length === 0 ? { trustKey: Buffer.from(state.trust!, "base64") } : {}),
   };
   const add = (header: Parameters<typeof partName>[1] & { agent: string }, text: string): void => {
-    const name = partName(state.epoch, header);
+    const name = partName(state.epoch, header, stream);
     // A part that reached the place before the daemon could note it is there already.
     if (deps.place.has(name)) return;
     deps.place.add(name, Buffer.from(JSON.stringify(makePart(header, text, to, deps.identity)), "utf8"));
@@ -110,6 +125,6 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
   state.shipped = from;
   if (point !== undefined) {
     add({ agent, kind: "point", place: point.place, point: point.hash }, JSON.stringify({ marker: point.marker, state: point.state }));
-    state.head = point.hash;
+    if (stream === "e") state.head = point.hash;
   }
 }

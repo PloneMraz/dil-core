@@ -184,6 +184,7 @@ export { rebuildData, RebuildError } from "./rebuild.js";
 
 export {
   createStoreCipher,
+  EpochNotHeldError,
   isSealed,
   newDataKey,
   StoreClosedError,

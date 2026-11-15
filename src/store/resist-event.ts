@@ -768,6 +768,44 @@ export interface RefusedRecord {
 }
 
 /**
+ * Another person took the guardian's position up over a log that already holds
+ * a past (v0.4.0 §9; Plone, 2026-11-15). It is taken by default, and from this
+ * record on; what the log held before this record is not opened to it until a
+ * declared `term` of the loop running has passed and the agent has not refused
+ * it (`settled`). The store's data key moves to a new `epoch` here, and the copy
+ * kept for the newcomer holds the keys from that epoch on. `agentKey`: the
+ * public half of the agent's identity key, so that the parts of the backup
+ * written for the newcomer, which begin at this record, can be held to it.
+ */
+export interface TakingUpRecord {
+  readonly kind: "taking-up";
+  readonly name: string;
+  readonly publicKey: string;
+  readonly identity?: string;
+  readonly epoch?: number;
+  readonly term: number;
+  readonly agentKey?: string;
+  readonly t: number;
+}
+
+/**
+ * The newcomer's term passed (Plone, 2026-11-15): the agent met the word of its
+ * taking up at `met`, the loop ran `ran` ms since, and it was not refused. The
+ * position's privileges are its whole, the past included.
+ */
+export interface SettledRecord {
+  readonly kind: "settled";
+  readonly name: string;
+  readonly publicKey: string;
+  readonly identity?: string;
+  /** The place in the chain of its taking up. */
+  readonly takingUp: number;
+  readonly met: number;
+  readonly ran: number;
+  readonly t: number;
+}
+
+/**
  * The agent withdrew a refusal of its guardian before it took effect (Plone,
  * 2026-11-13): no privilege had left the guardian, and none does. The guardian
  * is told.
@@ -818,7 +856,9 @@ export type LogRecord =
   | RefusalRecord
   | RefusedRecord
   | RefusalWithdrawnRecord
-  | ReacceptanceRecord;
+  | ReacceptanceRecord
+  | TakingUpRecord
+  | SettledRecord;
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -890,6 +930,22 @@ export function recordRefused(r: Omit<RefusedRecord, "kind">): RefusedRecord {
   return {
     kind: "refused", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
     refusal: r.refusal, ...(r.epoch !== undefined ? { epoch: r.epoch } : {}), ends: [...r.ends], t: r.t,
+  };
+}
+
+/** Build a `taking-up` line: another person took the guardian's position up over a log that holds a past. */
+export function recordTakingUp(r: Omit<TakingUpRecord, "kind">): TakingUpRecord {
+  return {
+    kind: "taking-up", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
+    ...(r.epoch !== undefined ? { epoch: r.epoch } : {}), term: r.term, ...(r.agentKey !== undefined ? { agentKey: r.agentKey } : {}), t: r.t,
+  };
+}
+
+/** Build a `settled` line: the newcomer's term passed and the agent did not refuse it. */
+export function recordSettled(r: Omit<SettledRecord, "kind">): SettledRecord {
+  return {
+    kind: "settled", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),
+    takingUp: r.takingUp, met: r.met, ran: r.ran, t: r.t,
   };
 }
 

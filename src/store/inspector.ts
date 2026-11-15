@@ -82,6 +82,12 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     if (r.kind === "refused") {
       return `  #${i}  [refused] ${r.name} is guardian no more: its privileges withdrawn${r.epoch !== undefined ? `, the store's key at epoch ${r.epoch}` : ""} ${clock(r.t)}`;
     }
+    if (r.kind === "taking-up") {
+      return `  #${i}  [taking-up] ${r.name} takes the guardian's position up: the past is closed to it for ${r.term} ms of the loop running${r.epoch !== undefined ? `, the store's key at epoch ${r.epoch}` : ""} ${clock(r.t)}`;
+    }
+    if (r.kind === "settled") {
+      return `  #${i}  [settled] ${r.name} stands as guardian (#${r.takingUp}): its term passed, the loop having run ${r.ran} ms, and the agent did not refuse it ${clock(r.t)}`;
+    }
     if (r.kind === "refusal-withdrawn") {
       return `  #${i}  [refusal-withdrawn] the agent withdrew its refusal of ${r.name} (#${r.refusal}) before it took effect (c${r.cycle}) ${clock(r.t)}`;
     }

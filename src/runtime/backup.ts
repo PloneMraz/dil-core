@@ -327,10 +327,14 @@ export function openPart(
   return plain.toString("utf8");
 }
 
-/** A part's name in the place: its epoch (the set of holders it was sealed for), what it is, and where in the log. */
-export function partName(epoch: number, header: Pick<PartHeader, "kind" | "place" | "from" | "point">): string {
+/**
+ * A part's name in the place: its epoch (the set of holders it was sealed for),
+ * what it is, and where in the log. `stream`: "e", the backup; "t", the parts
+ * written beside it for a guardian in its term, which begin at its taking up.
+ */
+export function partName(epoch: number, header: Pick<PartHeader, "kind" | "place" | "from" | "point">, stream: "e" | "t" = "e"): string {
   const n = (v: number) => String(v).padStart(12, "0");
   return header.kind === "log"
-    ? `e${String(epoch).padStart(4, "0")}-log-${n(header.from ?? 0)}-${n(header.place)}.part`
-    : `e${String(epoch).padStart(4, "0")}-point-${n(header.place)}-${(header.point ?? "").slice(0, 16)}.part`;
+    ? `${stream}${String(epoch).padStart(4, "0")}-log-${n(header.from ?? 0)}-${n(header.place)}.part`
+    : `${stream}${String(epoch).padStart(4, "0")}-point-${n(header.place)}-${(header.point ?? "").slice(0, 16)}.part`;
 }

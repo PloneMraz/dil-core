@@ -283,6 +283,17 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.kind === "refused" && (!Number.isInteger(rec.refusal) || !Array.isArray(rec.ends))) return "a `refused` record names no refusal";
     return null;
   }
+  // A guardian newly in the position, and its term passing (Plone, 2026-11-15).
+  if (rec.kind === "taking-up") {
+    if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return "a taking-up does not name the guardian, by a key";
+    if (!(typeof rec.term === "number" && rec.term > 0)) return "a taking-up declares no term";
+    return null;
+  }
+  if (rec.kind === "settled") {
+    if (typeof rec.name !== "string" || typeof rec.publicKey !== "string" || !Number.isInteger(rec.takingUp)) return "a `settled` record names no taking-up";
+    if (typeof rec.met !== "number" || typeof rec.ran !== "number") return "a `settled` record does not say how long the loop ran";
+    return null;
+  }
   if (rec.kind === "refusal-withdrawn") {
     if (typeof rec.name !== "string" || !Number.isInteger(rec.refusal)) return "a withdrawal of a refusal names no refusal";
     return null;
@@ -1013,6 +1024,39 @@ export function checkConformance(
         }
       });
     }
+    // A guardian newly in the position (Plone, 2026-11-15): until its term has
+    // passed, of the loop running, it alters nothing and its signature orders no
+    // recovery to a restore point made before it took the position up; and its
+    // term is not said to have passed sooner than the log allows.
+    let badTerm: string | undefined;
+    {
+      let term: { seq: number; name: string; publicKey: string; t: number; length: number; gaps: number } | undefined;
+      records.forEach((r, seq) => {
+        if (badTerm !== undefined) return;
+        if (r.kind === "taking-up") term = { seq, name: r.name, publicKey: r.publicKey, t: r.t, length: r.term, gaps: 0 };
+        else if (r.kind === "gap") {
+          if (term !== undefined) {
+            term.gaps += Math.max(0, r.startedAt - r.lastAt);
+            if (r.guardian === undefined || (r.guardian.publicKey !== term.publicKey && r.guardian.name !== term.name)) term = undefined;
+          }
+        } else if (r.kind === "refused") {
+          if (term !== undefined && term.publicKey === r.publicKey) term = undefined;
+        } else if (r.kind === "settled") {
+          const of = records[r.takingUp];
+          if (of?.kind !== "taking-up" || of.publicKey !== r.publicKey) badTerm = "a term is said to have passed of a taking-up the log does not hold";
+          else if (r.ran < of.term) badTerm = "a term is said to have passed before the loop had run that long";
+          else if (term !== undefined && term.seq === r.takingUp && r.ran > r.t - term.t - term.gaps) badTerm = "a term is said to have run longer than the loop did since the taking-up";
+          if (term !== undefined && term.seq === r.takingUp) term = undefined;
+        } else if (term !== undefined && r.kind === "opening" && r.way === "guardianship" && r.may === "alter" && r.reader === term.name) {
+          badTerm = `the store was opened to ${r.reader} to alter while it was in its term`;
+        } else if (term !== undefined && r.kind === "recovery" && r.order !== undefined && (r.signers ?? []).includes(term.name) && r.place <= term.seq) {
+          badTerm = `a recovery to a restore point made before ${term.name} took the position up was carried out under its signature, in its term`;
+        }
+      });
+    }
+    const termClaims: ClaimCheck[] = records.some((r) => r.kind === "taking-up")
+      ? [claim("a guardian newly in the position altered nothing and ordered no recovery to a restore point made before it took the position up until its term had passed, and no term passed sooner than the loop ran (§9, Plone 2026-11-15)", "trace", badTerm ? "fail" : "pass")]
+      : [];
     const refusalClaims: ClaimCheck[] = records.some((r) => r.kind === "refusal")
       ? [claim("every refusal of the guardian took effect no sooner than its term and only if not withdrawn, nothing was opened by guardianship to the guardian refused after until it was taken back, and every guardian taken back took the position up again after its refusal (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
       : [];
@@ -1042,6 +1086,7 @@ export function checkConformance(
       ...openingClaims,
       ...recoveryClaims,
       ...refusalClaims,
+      ...termClaims,
     ];
     push(
       "6",
