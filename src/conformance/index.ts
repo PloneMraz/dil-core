@@ -14,6 +14,7 @@ export {
 } from "./checker.js";
 
 export { renderConformance } from "./render.js";
+export { measureGuardianWindow, type GuardianWindowReport, type WindowStretch } from "./window.js";
 
 export {
   CONFORMANCE_DIVERSITY_WINDOW,

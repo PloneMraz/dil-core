@@ -58,5 +58,21 @@ export function renderConformance(report: ConformanceReport): string {
       : `  Law — judged under the law the log declares: protocol ${l.protocol}, schema ${l.schemaVersion}` +
         (l.beforeContent ? " (written before v0.4.0: what v0.4.0 asks of a record is not asked of it)" : "");
 
-  return [header, law, evidence, ...lines].join("\n");
+  // The guardian's window (§11): described, not judged.
+  const w = report.guardianWindow;
+  const hours = (ms: number): string => `${(ms / 3_600_000).toFixed(1)} h`;
+  const window =
+    w.stretches.length === 0
+      ? ["  Guardian's window (§11; described, not judged) — the log shows none: no guardian stood whose signature alone ordered a recovery"]
+      : [
+          `  Guardian's window (§11; described, not judged) — ${w.stretches.length} stretch(es) in which a guardian's signature alone ordered a recovery` +
+            (w.open ? "; the log ends with it open" : ""),
+          ...w.stretches.map(
+            (x) =>
+              `         records ${x.from}–${x.to ?? "end"} under ${x.guardian}: ${x.cycles} cycle(s), ${hours(x.ms)}; ` +
+              `${x.gaps} gap(s), ${hours(x.gapMs)} the loop did not run; ${x.requests} request(s), ${x.uncarried} carried to no one`,
+          ),
+        ];
+
+  return [header, law, evidence, ...lines, ...window].join("\n");
 }

@@ -93,7 +93,8 @@ const told = (events: EventLog): string[] =>
   events.all()
     .filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
     .map((r) => (r.datum.payload as { entity?: string }).entity ?? "")
-    .filter((e) => e.startsWith("guardian:"));
+    // The word of the guardian's window is told at every start that finds it open: window.test.ts reads it.
+    .filter((e) => e.startsWith("guardian:") && e !== "guardian:window");
 
 test("a guardian is declared with its grounds, an anchored identity, and its own signature taking the position up — or the loop does not start", () => {
   const keeper = newIdentity();

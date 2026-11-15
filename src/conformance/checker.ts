@@ -22,6 +22,7 @@
  * claims. A per-criterion result is a valid conformance statement (§13).
  */
 
+import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import type { EventLog } from "../store/event-log.js";
 import type {
   EventRecord,
@@ -107,6 +108,12 @@ export interface ConformanceReport {
     /** True when the log was written before v0.4.0 (schema 6): its clauses on content are not asked of it. */
     readonly beforeContent: boolean;
   };
+  /**
+   * The guardian's window (§11), as the log shows it: the stretches in which a
+   * guardian stood and its signature alone ordered a recovery. Described, not
+   * judged — no verdict above rests on it.
+   */
+  readonly guardianWindow: GuardianWindowReport;
 }
 
 /**
@@ -1163,5 +1170,6 @@ export function checkConformance(
     results,
     summary,
     law: { protocol: manifest?.protocol ?? null, schemaVersion: manifest?.schemaVersion ?? null, beforeContent: !carriesContent },
+    guardianWindow: measureGuardianWindow(records),
   };
 }

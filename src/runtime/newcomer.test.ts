@@ -134,7 +134,7 @@ test("the first guardian, the same guardian again, and the same person under ano
     w.step(c, 2);
     c.close();
     assert.equal(w.log().filter((r) => r.kind === "taking-up").length, 0);
-    assert.deepEqual(w.told().filter((e) => e.startsWith("guardian:")), ["guardian:rekeyed"]);
+    assert.deepEqual(w.told().filter((e) => e.startsWith("guardian:") && e !== "guardian:window"), ["guardian:rekeyed"]);
     // Its copy of the store's key holds every epoch: it reads the whole log.
     const cipher = guardianStoreCipher(layoutFor(w.root), rekeyed.boxPrivateKey);
     assert.equal(readLogRecords(layoutFor(w.root).eventLog, cipher).length, w.log().length);

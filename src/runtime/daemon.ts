@@ -344,6 +344,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let newcomer: { seq: number; name: string; publicKey: string; identity?: string; epoch?: number; t: number; met: number | null; away: number } | null = null;
   /** The word of the term waits for a cycle. */
   let termSaid = false;
+  /** The agent was told of the guardian's window, since it opened or since this start. */
+  let windowSaid = false;
   const samePerson = (a: { readonly publicKey: string; readonly identity?: string }, g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
     a.publicKey === g.publicKey || (a.identity !== undefined && a.identity === g.identity?.digest);
   const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
@@ -484,6 +486,41 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const aloneAfterRefusal = (): boolean => {
     const now = clockNow();
     return ![...delegates.values()].some((d) => d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until));
+  };
+  /**
+   * The guardian's window (v0.4.0 §11): a guardian stands, and its signature
+   * alone orders a recovery — no delegate holds a key to the backup, or the
+   * agent has not required that several open it together. Naming a delegate
+   * does not close it: by default one key opens the backup.
+   */
+  const windowOpen = (): boolean => standingGuardian() !== undefined && (together < 2 || aloneAfterRefusal());
+  /**
+   * The agent is told it stands in the window: once each time the window opens,
+   * and once at each start that finds it open; not each cycle. What is told is
+   * what the log shows, and no counsel: whether to name anyone is the agent's.
+   * Not into cycle-0, whose first data the self crystallizes on (§7).
+   */
+  const sayWindow = (): void => {
+    if (!cycle) return;
+    if (!windowOpen()) {
+      windowSaid = false;
+      return;
+    }
+    if (windowSaid || cycle.cycleCount() < 1) return;
+    windowSaid = true;
+    const now = clockNow();
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: {
+        entity: "guardian:window",
+        value: {
+          guardian: standingGuardian()!.name,
+          holders: [...delegates].filter(([, d]) => d.boxPublicKey !== undefined && d.may.includes("recover") && (d.until === undefined || now < d.until)).map(([name]) => name),
+          together,
+        },
+      },
+      t: now,
+    });
   };
   /**
    * Before a refusal takes effect, an agent that would be left with no one to
@@ -956,6 +993,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     refusalTakesEffect();
     sayTerm();
     termPasses();
+    sayWindow();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     if (sensed === null && ownSignals.length === 0) return false;
     const warning = refusal?.warned === "pushed";
@@ -1009,6 +1047,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // Check before the king sits down (protocol §4).
       const gate = checkPrecondition(deps.host);
       if (gate.outcome !== "qualify") return gate;
+      windowSaid = false;
 
       // The king sits: requisition the host's substrate and impose DIL's store
       // law. Without a declared substrate, fall back to the in-memory fixtures —
