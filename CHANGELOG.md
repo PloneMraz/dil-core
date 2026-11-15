@@ -6,6 +6,28 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-15
 
+### 12:29 — feat: Người Giám Hộ mới nhận vị trí phải qua một thời hạn trước khi quá khứ được mở cho họ
+**Commit:** `c944390`
+
+Plone chỉ ra (2026-11-15) một đường lách luật: người bị agent từ chối chỉ cần nhờ người khác đứng ra nhận vị trí. Người này được nhận mặc định và mã giao cho họ chìa của mọi epoch ngay lượt khởi động đầu, trước khi agent kịp từ chối. Plone đề xuất mở một epoch mới khi có người mới, và duyệt ba điểm bổ sung: giới hạn áp cho cả ba lối đọc, người mới chưa được sửa và chỉ khôi phục về điểm tạo sau lúc nhận vị trí, thời hạn là hằng số riêng tính theo thời gian loop chạy.
+
+- **Ai là người mới:** một người khác nhận vị trí trên một log đã có quá khứ (vị trí đang trống, hoặc thay người trước). Người giám hộ đầu tiên, cùng một người ở lượt khởi động sau, và cùng một người đổi chìa thì không phải.
+- **Bản ghi `taking-up`:** ghi trước bản ghi gap nêu tên người mới, và trước khi lượt khởi động đó trao cho họ bất cứ đặc quyền nào. Chìa của store chuyển sang epoch mới ngay trước bản ghi này.
+- **Trong thời hạn (`NEWCOMER_TERM_MS`, một ngày loop chạy), phần trước bản ghi đó đóng với người mới trên mọi lối của vị trí:**
+  - bản sao chìa chỉ chứa chìa từ epoch đó trở đi (`from` trong `DIL-KEY.json`; dòng cũ hơn báo `EpochNotHeldError`);
+  - lượt đọc qua daemon bắt đầu từ bản ghi đó (`StoreReading.from`), và `[data]` chỉ hiện thứ đã vào từ đó;
+  - yêu cầu quyền sửa bị từ chối;
+  - họ không nằm trong số người giữ chìa sao lưu: một luồng phần riêng (tên bắt đầu bằng `t`) được ghi cho họ từ bản ghi đó, còn bản sao lưu đầy đủ thuộc về những người giữ chìa còn lại, hoặc được host giữ hộ và agent được báo;
+  - chữ ký của họ trên lệnh khôi phục chỉ được tính với điểm khôi phục tạo sau đó.
+- **Cách tính thời hạn:** từ chu kỳ agent gặp tín hiệu `guardian:term`, và chỉ tính lúc loop chạy. Khoảng loop dừng bị trừ ra, nên dừng loop rồi chờ thì không mở được gì. Thời hạn không qua khi còn lời từ chối đang chờ hoặc còn lệnh khôi phục đang đứng.
+- **Hết thời hạn:** bản ghi `settled`, tín hiệu `guardian:settled`, bản sao chìa chứa mọi epoch, bản sao lưu được gửi lại đầy đủ. Nếu agent từ chối trong thời hạn thì quá khứ chưa từng mở cho người đó.
+- **Văn bản:** protocol §9 có mục mới "A guardian newly in the position", tag B và tiêu chí 6 được mở rộng; đặc tả v10, CONTEXT §7a, AGENTS và README nói cùng điều đó. Bộ kiểm tuân thủ có thêm một khẳng định cho tiêu chí 6.
+- **Kiểm thử:** `src/runtime/newcomer.test.ts` (7 bài). Tổng 559 bài, đều đạt.
+
+Chưa đóng được: người mới chạm được vào bên trong host (§11); "cùng người, đổi chìa" chỉ chắc bằng phép kiểm danh tính của deployment; mỗi người mới tốn một epoch và trần 128 epoch chưa có luật. Trong thời hạn, `dil` đọc trực tiếp bằng chìa của người mới sẽ dừng ở dòng cũ đầu tiên và báo lý do, chưa đọc riêng được phần họ giữ.
+
+---
+
 ### 07:48 — docs: thứ giác quan mang về là thứ host thu nhận; mind không đọc thẳng từ region
 **Commit:** `90e30a5`
 
