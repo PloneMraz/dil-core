@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-15
 
+### 07:48 — docs: thứ giác quan mang về là thứ host thu nhận; mind không đọc thẳng từ region
+**Commit:** `90e30a5`
+
+Plone làm rõ (2026-11-15): "host khai với mind" nghĩa là agent đọc dữ liệu từ host, không đọc trực tiếp từ môi trường.
+
+- **Protocol §4 "Declaring and taking in are two things":** thứ region trả về là thứ host thu nhận, không phải thứ host khai. Mind đọc thứ host đã thu nhận, và chỉ sau khi nó đã vào qua tagging-gate, được gắn tag và ghi lại. KHÔNG ĐƯỢC có đường nào từ region tới mind vòng qua giác quan của host và cổng đó.
+- **Đặc tả v10 và CONTEXT.md §5:** nói cùng điều đó. CONTEXT chỉ ra đường đi trong mã: `source.next()` trong daemon, `admitArrival` ở T1, rồi quy tắc ở T5, vốn không được trao `source`.
+
+Giữ nguyên, theo quyết định của Plone: câu trả lời của model đến mind qua transport riêng của mind và được ghi bằng bản ghi `exchange`, không qua tagging-gate. Việc này sẽ được xem xét sau.
+
+---
+
 ### 07:39 — docs: khai và thu nhận là hai việc khác nhau; lời khai của Người Giám Hộ là thứ host thu nhận
 **Commit:** `9ad73ad`
 
