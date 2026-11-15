@@ -6,6 +6,26 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-15
 
+### 19:41 — feat: hành động và kỳ vọng sinh cùng nhau; kỳ vọng chờ, và im lặng cũng là va chạm
+**Commit:** `6e8c3c8`
+
+Plone chỉ ra (2026-11-15) rằng một lời xin bị lờ đi không để lại gì trong loop, rồi nêu nguyên lý: mind ra lệnh một hành động thì đồng thời dự đoán kết quả của nó, dữ liệu host thu được cũng làm nảy sinh kỳ vọng, và im lặng là mismatch trừ khi im lặng là điều được dự đoán. Protocol §5 đã có sẵn câu "acting carries its expectation in the act"; §6 và mã chưa theo kịp. Plone duyệt bản nháp và cho làm.
+
+- **Protocol:** §6.1 (kiểu `Expectation` có `of`, `predicted: InfoUnit | any | none`, `until`), §6.3 (hợp đồng T5, T7), §6.4 (hai đoạn mới *Action and expectation are born together* và *An expectation waits, and silence collides*; điều 4 của hợp đồng emission), §6.5 (*Effector stopped*; phản ứng của substrate khi mind dừng là của host, không phải emission, và không đọc `[data]` hay `[event]`), §9 *Addressed to its own keeper*, §11, §12 tag B, dòng Changes. Đặc tả v10, CONTEXT §5a và §7a, AGENTS, README nói cùng điều đó.
+- **Luật của T5 có thêm `expect`** (tham số cuối): dựng một kỳ vọng để chờ, về bất kỳ thực thể nào, với `predicted` là một unit, `"any"` hoặc `"none"`, tầm chờ `wait`, và `with` là hành động được ra lệnh cùng lúc.
+- **Driver giữ các kỳ vọng đang mở** (`cycle.standing()`, nằm trong snapshot): mỗi thực thể một cái, cái sau sửa cái trước. T5 so phản hồi với kỳ vọng đang chờ nó; T7 ghi vắng mặt khi hết tầm chờ mà không có gì về.
+- **Bản ghi `cast`:** mỗi kỳ vọng được dựng để chờ ghi nó nói về gì, sinh từ emission nào, tầm chờ bao lâu. Bản ghi `expectation` hoặc `resistance-reading` kết thúc nó nêu vị trí của bản ghi `cast`.
+- **Kỳ vọng tối thiểu:** hành động đi ra mà mind không nêu kỳ vọng thì mang đúng một điều, "có gì đó quay về", trong `EXPECTATION_WAIT_CYCLES` (1 chu kỳ). Truy vấn store được trả lời ngay trong chu kỳ, và "không giữ gì" cũng là một câu trả lời.
+- **Tầm chờ chỉ tính khi loop chạy và giác quan mở:** theo chu kỳ, hoặc theo thời gian giữa hai chu kỳ của cùng một lượt chạy. Mind dừng thì không dựng và không chờ; hành động bị giữ lại thì không dựng kỳ vọng.
+- **Người giữ trả lời mọi hành động gửi tới nó:** `done:<kind>:<of>`, `refused:<kind>:<of>` kèm lý do, hoặc `carried:request:<what>`. Hành động sai dạng giờ bị từ chối có lời, không bị bỏ qua.
+- **Lời xin chờ lời báo đã cấp:** kỳ vọng về `provision:<what>` chờ `REQUEST_WAIT_MS` (một ngày loop chạy). `daemon.provided({ what, by, word? })` nhận lời báo, kèm vị trí của lời xin trong log. Hết hạn mà không có lời báo thì thành scar vắng mặt, nguồn là Người Giám Hộ đang đứng hoặc "the guardian's position". `step()` chạy một chu kỳ cho việc đó dù không có gì được cảm nhận.
+- **Bộ kiểm:** một vắng mặt nêu `cast` phải trỏ tới bản ghi `cast` có trong log và không sớm hơn tầm chờ. Phần mô tả khoảng yếu có thêm `unanswered`.
+- **Kiểm thử:** `src/loop/expectation.test.ts` (9 bài), `src/runtime/request.test.ts` (5 bài). Tổng 578 bài, đều đạt.
+
+Giới hạn: kiểu `Expectation` trong mã (kỳ vọng theo thực thể, so ngay trong chu kỳ) chưa mang `of` và `until` như §6.1 ghi; các trường đó nằm ở `StandingExpectation`. Lời báo đã cấp được ghi như đã nói, không được kiểm. Lõi không xây khả năng phản ứng nào cho substrate. dil-arc3 chưa được sửa theo.
+
+---
+
 ### 17:21 — feat: khoảng yếu của Người Giám Hộ được gọi tên, báo cho agent và mô tả trong báo cáo tuân thủ
 **Commit:** `7c50419`
 
