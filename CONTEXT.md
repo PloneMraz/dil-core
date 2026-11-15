@@ -109,11 +109,12 @@ Since v0.4.0 the declaration covers more. Each of the following is still a decla
 - **The store's key** (`host.store.key`): the key that decrypts the store does not leave the host. A host that declares a substrate but no key is refused.
 - **Every outward channel**, meaning every way content can leave the host, including the endpoint of a model outside the host. The gate checks this as condition `OUT`, and DIL sends nothing by a channel the host did not declare.
 - **Channels that return of themselves.** For each channel, the host says whether it returns only in answer to an emission or returns of itself. This decides which silences still count as absences while the effector is stopped.
-- **The guardian**, if anyone stands in that position.
 - **The backup place** (`host.store.backup`).
 - **The archive place**, optionally (`store.archivePlace`).
 
-What the agent lacks (an archive place, storage, a guardian), it asks for by an emission to its own keeper (`{kind: "request"}`). The host carries the request to whoever provides for it (`onRequest`), and what is provided comes back as the declaration at a later start. DIL never provides it itself.
+One field of the declaration is not the host's own: **the guardian** (`host.guardian`). The host declares what it is; what reaches it from outside the agent, it takes in. The guardian's declaration is the guardian's signed word about itself. The host takes it in and carries it, and DIL checks the signature and the anchored identity instead of trusting it because it arrived. Keep the two apart in code: never let something taken in from outside pass as the substrate describing itself.
+
+What the agent lacks (an archive place, storage, a guardian), it asks for by an emission to its own keeper (`{kind: "request"}`). The host carries the request to whoever provides for it (`onRequest`), and what is provided comes to the host from outside. A place or storage, once given, is the host's own, and the host declares it at a later start; a guardian says so itself, and the host takes that in. DIL never provides any of it itself.
 
 There is no negotiated interface the host must implement to "fit" DIL. DIL is sovereign: it takes the declared faculties and runs them under its mechanism.
 

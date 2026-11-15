@@ -115,7 +115,7 @@ const key = fileKey("./host-keys/store.key");
 // position up on its own machine (`dil-keeper keys`, then `dil-keeper accept`):
 // what it provides, who it is — anchored by the digest of its evidence, a
 // document or a face, which never enters the store — signed with its identity.
-// The host carries what it signed. Made here so that the example runs on its own.
+// The host takes in what it signed: the guardian's word, not the host's own. Made here so that the example runs on its own.
 const keeper = newIdentity();
 const evidence = "the keeper's identity document"; // what the deployment checks it against
 const guardian = declareGuardian(

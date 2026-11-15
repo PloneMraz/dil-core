@@ -218,6 +218,11 @@ export interface HostDeclaration {
    */
   readonly outward: readonly OutwardChannel[];
   /**
+   * NOT the host's own declaration (protocol §4, "Declaring and taking in are two
+   * things"): this field is word the host takes in from outside the agent, the
+   * guardian's signed word about itself. It is checked (`guardianDefect`), never
+   * trusted because it arrived.
+   *
    * The guardian (protocol v0.4.0 §9): "A position, not a party every agent has:
    * whoever is responsible for providing the resources the agent runs on. The
    * privilege to open the store belongs to the position; where no one stands in
