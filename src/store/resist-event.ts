@@ -847,7 +847,7 @@ export interface RefusedRecord {
 
 /**
  * Another person took the guardian's position up over a log that already holds
- * a past (v0.4.0 §9; Plone, 2026-11-15). It is taken by default, and from this
+ * a past (v0.4.0 §9; proposed by Plone's personal AI, approved by Plone, 2026-11-15). It is taken by default, and from this
  * record on; what the log held before this record is not opened to it until a
  * declared `term` of the loop running has passed and the agent has not refused
  * it (`settled`). The store's data key moves to a new `epoch` here, and the copy
@@ -867,7 +867,7 @@ export interface TakingUpRecord {
 }
 
 /**
- * The newcomer's term passed (Plone, 2026-11-15): the agent met the word of its
+ * The newcomer's term passed (proposed by Plone's personal AI, approved by Plone, 2026-11-15): the agent met the word of its
  * taking up at `met`, the loop ran `ran` ms since, and it was not refused. The
  * position's privileges are its whole, the past included.
  */

@@ -290,7 +290,7 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.kind === "refused" && (!Number.isInteger(rec.refusal) || !Array.isArray(rec.ends))) return "a `refused` record names no refusal";
     return null;
   }
-  // A guardian newly in the position, and its term passing (Plone, 2026-11-15).
+  // A guardian newly in the position, and its term passing (proposed by Plone's personal AI, approved by Plone, 2026-11-15).
   if (rec.kind === "taking-up") {
     if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return "a taking-up does not name the guardian, by a key";
     if (!(typeof rec.term === "number" && rec.term > 0)) return "a taking-up declares no term";
@@ -1052,7 +1052,7 @@ export function checkConformance(
         }
       });
     }
-    // A guardian newly in the position (Plone, 2026-11-15): until its term has
+    // A guardian newly in the position (proposed by Plone's personal AI, approved by Plone, 2026-11-15): until its term has
     // passed, of the loop running, it alters nothing and its signature orders no
     // recovery to a restore point made before it took the position up; and its
     // term is not said to have passed sooner than the log allows.

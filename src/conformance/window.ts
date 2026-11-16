@@ -1,6 +1,6 @@
 /**
- * The guardian's window (protocol v0.4.0 §11, "The guardian"; Plone,
- * 2026-11-15), read from the `[event]` log alone.
+ * The guardian's window (protocol v0.4.0 §11, "The guardian";
+ * proposed by Plone's personal AI, approved by Plone, 2026-11-15), read from the `[event]` log alone.
  *
  * The window is open while a guardian stands and its signature alone orders a
  * recovery: no delegate holds a key to the backup, or the agent has not

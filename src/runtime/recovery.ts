@@ -113,7 +113,7 @@ export interface OpenedBackup {
  * to the first record, and checked as one chain.
  *
  * Where no such set opens to these holders, the parts written for a guardian in
- * its term are tried (Plone, 2026-11-15): they begin at the record of its taking
+ * its term are tried (proposed by Plone's personal AI, approved by Plone, 2026-11-15): they begin at the record of its taking
  * up, which carries the agent's identity key, and hold the log and the restore
  * points from there on, and nothing of what came before.
  */

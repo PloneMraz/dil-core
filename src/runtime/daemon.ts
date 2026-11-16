@@ -186,7 +186,7 @@ export interface StoreReading {
   readonly until: number;
   /**
    * The place in the chain this reading begins at: 0, the whole store — but for
-   * a guardian in its term (Plone, 2026-11-15), the record of its taking up.
+   * a guardian in its term (proposed by Plone's personal AI, approved by Plone, 2026-11-15), the record of its taking up.
    * What the log held before it is not read, `all()` and `forward()` begin
    * there, and `[data]` shows what entered since.
    */
@@ -340,7 +340,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** The epoch of the store's data key a refusal that took effect, or a taking up, owes it, if the key has not moved there yet. */
   let epochOwed = 0;
   /**
-   * The guardian in its term (Plone, 2026-11-15): another person who took the
+   * The guardian in its term (proposed by Plone's personal AI, approved by Plone, 2026-11-15): another person who took the
    * position up over a log that holds a past. The place of its taking up, the
    * epoch the store's key moved to there, when a cycle met the word of it
    * (`met`; null until one has), and how long the loop has not run since (`away`).
@@ -573,7 +573,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   };
   /**
    * Another person takes the guardian's position up over a log that holds a
-   * past (Plone, 2026-11-15). It is taken by default, from this record on: the
+   * past (proposed by Plone's personal AI, approved by Plone, 2026-11-15). It is taken by default, from this record on: the
    * store's key moves to a new epoch, and the copy kept for it holds the keys
    * from there. The past is opened to it when its term has passed (`termPasses`).
    */
@@ -1196,7 +1196,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const cameNew = guardianKnown && now !== undefined && (was === undefined
           || (!(was.identity?.digest !== undefined && was.identity.digest === now.identity?.digest)
             && (was.publicKey !== now.publicKey || was.identity?.digest !== now.identity?.digest)));
-        // One newly in the position, over a log that holds a past (Plone, 2026-11-15):
+        // One newly in the position, over a log that holds a past (proposed by Plone's personal AI, approved by Plone, 2026-11-15):
         // it is taken from here on, and the past is closed to it for its term. Its
         // taking up is recorded before the gap that names it, and before anything
         // of this start gives it a privilege: a start cut short between the two
@@ -1526,7 +1526,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const log = events;
       const held = data;
       const open = <T>(read: () => T): T => (rightOf("read", readKey), read());
-      // A guardian in its term reads from its taking up on (Plone, 2026-11-15):
+      // A guardian in its term reads from its taking up on (proposed by Plone's personal AI, approved by Plone, 2026-11-15):
       // weighed at each reading, so that the past opens when the term has passed.
       const from = (): number => (valid.read?.way === "guardianship" && inTerm() ? newcomer!.seq : 0);
       // What entered `[data]` since: a datum that entered before stays closed, though it was revised since.

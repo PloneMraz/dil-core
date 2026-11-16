@@ -12,7 +12,7 @@
  * parts it made for the old one; and the key held in trust, if there was one,
  * is kept no longer.
  *
- * A guardian in its term (Plone, 2026-11-15) is not among the holders of the
+ * A guardian in its term (proposed by Plone's personal AI, approved by Plone, 2026-11-15) is not among the holders of the
  * backup: the past is not yet its to open. Beside the backup a second stream is
  * written for it, with the other holders, from the record of its taking up on
  * (`from`, `stream: "t"`): the restore points made since are the ones it may

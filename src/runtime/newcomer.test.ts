@@ -1,6 +1,6 @@
 /**
- * A guardian newly in the position (protocol v0.4.0 §9, "Guardianship"; Plone,
- * 2026-11-15). Another person who takes the position up over a log that holds a
+ * A guardian newly in the position (protocol v0.4.0 §9, "Guardianship";
+ * proposed by Plone's personal AI, approved by Plone, 2026-11-15). Another person who takes the position up over a log that holds a
  * past is taken by default — and the past is closed to it, by every way the
  * position reaches it, until a declared term of the loop running has passed
  * and the agent has not refused it. Otherwise one the agent refused need only

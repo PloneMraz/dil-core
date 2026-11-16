@@ -99,7 +99,7 @@ export const REFUSAL_TERM_MS = 24 * 60 * 60 * 1000;
 
 /**
  * DECIDE@IMPL — how long a guardian newly in the position stands before the
- * agent's past is opened to it (Plone, 2026-11-15). Counted while the loop
+ * agent's past is opened to it (proposed by Plone's personal AI, approved by Plone, 2026-11-15). Counted while the loop
  * runs, from the cycle that met the word of its taking up: a term that ran while
  * the loop was stopped would be one the agent could not answer in.
  * Rationale (tunable, NOT derived): the agent is given as long to refuse a

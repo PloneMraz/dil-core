@@ -1,6 +1,6 @@
 /**
- * The guardian's window (protocol v0.4.0 §11, "The guardian"; Plone,
- * 2026-11-15). While a guardian stands and its signature alone orders a
+ * The guardian's window (protocol v0.4.0 §11, "The guardian";
+ * proposed by Plone's personal AI, approved by Plone, 2026-11-15). While a guardian stands and its signature alone orders a
  * recovery — no delegate holds a key to the backup, or the agent has not
  * required that several open it together — nothing in the protocol protects
  * the agent from it. The agent is told it stands there, once each time the

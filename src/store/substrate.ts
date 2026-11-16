@@ -310,7 +310,7 @@ export function keepGuardianCopy(
   const { guardian: _was, ...rest } = kept;
   // The copy holds every epoch's key: a guardian reads the whole store, the past
   // included. One newly in the position (`from`) holds the keys from its taking
-  // up on, and none of those before, until its term has passed (Plone, 2026-11-15).
+  // up on, and none of those before, until its term has passed (proposed by Plone's personal AI, approved by Plone, 2026-11-15).
   const next: KeptKey =
     want === undefined
       ? rest
