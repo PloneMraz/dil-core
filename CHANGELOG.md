@@ -6,6 +6,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 08:00 — docs: model là cơ chế của mind dù đặt ở đâu; model thuê có các giới hạn được gọi tên, và agent được báo
+**Commit:** `0ea4cf5`
+
+Plone làm rõ (2026-11-16): LLM không phải là một mind mà là một cơ chế thuật toán cỡ lớn. Thứ suy nghĩ là mind, dưới mọi luật của dil-core. Key API trỏ tới một LLM, không trỏ tới một agent, nên khác biệt giữa LLM local và LLM thuê chỉ là ai giữ cơ chế đó. LLM chỉ thấy thứ mind đưa vào prompt, không đọc được store. Vì là tài nguyên được cấp từ ngoài, LLM thuê thuộc trách nhiệm của Người Giám Hộ, trừ khi agent tự cung tự cấp được. Plone yêu cầu thêm một khuyến nghị SHOULD cho LLM local và ghi rõ các giới hạn của LLM thuê.
+
+- **Protocol §9 *What leaves the store*:** đoạn mới "The model is a mechanism of the mind, wherever it runs". Deployment SHOULD chạy model trong host khi điều kiện cho phép; agent đang nghĩ qua model thuê SHOULD xin một model trong host. Implementation MUST báo cho agent, ở mỗi lượt khởi động, rằng nó đang nghĩ qua một model nằm ngoài host.
+- **Protocol §9 *Guardianship*:** một cơ chế thuê ngoài host là một phần căn cứ của vị trí và SHOULD được nêu trong `grounds`; người chọn bên giữ nó chịu trách nhiệm về lựa chọn đó.
+- **Protocol §11, mục mới *A rented model*,** liệt kê bảy điều deployment và agent chấp nhận khi thuê: prompt bị bên giữ model đọc và có thể bị giữ lại; chủ tài khoản (thường là Người Giám Hộ) đọc được prompt trong lúc loop chạy, không qua lần mở nào và không có bản ghi, kể cả sau khi bị từ chối nếu agent còn dùng key đó; lời đáp có thể bị sửa và model có thể bị thay dưới cùng một tên; dịch vụ có thể bị cắt; bên giữ biết agent tồn tại và nghĩ lúc nào; bên giữ theo điều khoản của họ chứ không theo protocol; và việc kiểm lại yếu đi vì không chạy lại được trên cơ chế cũ.
+- **Đặc tả v10 §9, CONTEXT §5a, README (mục *Deployment-open*), chú thích đầu `endpoint.ts`** nói cùng điều đó.
+- **Mã:** tín hiệu `mind:rented-model`, gửi một lần ở mỗi lượt khởi động khi host khai kênh ra loại `model`, không gửi vào cycle-0. Nội dung là các kênh đã khai và tên Người Giám Hộ đang đứng, hoặc `null` khi vị trí trống. Không kèm lời khuyên.
+- **Kiểm thử:** thêm một bài trong `outward.test.ts`. Tổng 585 bài, đều đạt.
+
+Giới hạn: việc chủ tài khoản xem lại được yêu cầu là khả năng tuỳ nhà cung cấp, chưa được kiểm với nhà cung cấp cụ thể nào. Mã không kiểm `grounds` có nêu model thuê hay không.
+
+---
+
 ### 07:32 — docs: ghi đúng nguồn của hai đề xuất về Người Giám Hộ
 **Commit:** `12d3367`
 
