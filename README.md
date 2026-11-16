@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All six build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **586 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **586 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -79,6 +79,7 @@ Built inside-out, the causal order fixed in the protocol (Invariants → Loop �
 | 4 | **The loop T1–T8** | [`src/loop`](src/loop) | a datum traverses T1→T8 leaving a floor-tag at each layer; cycle-0 single-threaded, cycle-1+ multi-stream (consumption via the meaning-channel) |
 | 5 | **Continuous run** | [`src/runtime`](src/runtime) | the loop runs as a long-lived daemon with state accruing across cycles |
 | 6 | **Conformance checker** | [`src/conformance`](src/conformance) | a real per-criterion pass/fail table (§13) on the running system |
+| 7 | **The closed store and its keepers** (v0.4.0) | [`src/store`](src/store), [`src/runtime`](src/runtime), `dil-keeper` | without the key the store's files show nothing; a read with a missing, expired or mismatched right is refused; a recovery order without grounds or signatures is refused |
 
 The eight layers (protocol §6.3): **T1** Activity-Environment Confirmation · **T2** Agency Differentiation (where the self crystallizes) · **T3** Channel Ingestion · **T4** Context Binding · **T5** Temporal Expectation (where resistance becomes information) · **T6** Other-Model Synthesis · **T7** Absence Registration · **T8** Multi-Entity Abstraction (closes the loop).
 
