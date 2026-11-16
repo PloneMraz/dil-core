@@ -6,6 +6,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 08:21 — feat: người giữ vị trí cũng thuộc region; cửa của người giữ là của host, đánh dấu lời từ ngoài và ghi cả lần bị từ chối
+**Commit:** `4d6df46`
+
+AI cá nhân của Plone phát hiện (2026-11-16) hai câu của protocol va nhau: §4 cấm mọi đường từ region tới mind mà vòng qua giác quan của host và tagging-gate, còn §9 cho tín hiệu mở store đi qua "a channel of the daemon's own, which does not pass through the host's senses". Đối chiếu với mã cho thấy lỗ hổng rộng hơn: 17 chỗ daemon đẩy tín hiệu vào loop dùng chung một nguồn, dù một phần mang văn bản do người ngoài viết (lý do của lệnh khôi phục, lời báo đã cấp, căn cứ của Người Giám Hộ). Plone duyệt hướng sửa và làm rõ: giác quan có thể tắt, nhưng việc bên ngoài can thiệp thẳng vào thân vẫn để lại dấu vết như một vết mổ, dù được phép hay không; các vị trí đó thuộc region, không phải ngoại lệ.
+
+- **Protocol §3:** thêm định nghĩa *Region*. Ai tác động lên agent từ ngoài đều thuộc region, dù giữ vị trí nào (Người Giám Hộ, người Uỷ Quyền, người đọc, người cấp). Vị trí cho quyền, không đưa người giữ nó ra khỏi region.
+- **Protocol §4:** host có hai lối vào, cả hai đều của host: giác quan, và cửa của người giữ. Cửa không dừng theo giác quan. Thứ đến ở cửa MUST để lại dấu vết dù được cho vào hay bị từ chối. Câu cấm được viết lại: không đường nào từ region tới mind vòng qua thứ host thu nhận (bằng giác quan hoặc ở cửa) và tagging-gate.
+- **Protocol §9:** bỏ "a channel of the daemon's own". Lời xin đến ở cửa của host và được kiểm trước khi làm gì; tín hiệu là lời của người giữ về việc nó đã làm. Trong mọi tín hiệu của người giữ, thứ do người ngoài viết MUST được tách riêng, kèm ai nói và đã kiểm điều gì.
+- **Đặc tả v10:** định nghĩa Region và đoạn về tín hiệu mở store được viết lại theo đó.
+- **Mã, đánh dấu lời từ ngoài:** `outsideWord` (`loop/decisions.ts`). Các tín hiệu `opening:…`, `recovery:…`, `provision:…`, `alteration:…`, `guardian:taken-up`, `guardian:changed`, `guardian:term` giờ đặt phần do người ngoài viết dưới `value.outside = { by, checked, said? }`. Lời báo đã cấp mang `checked: "none"`.
+- **Mã, dấu vết của lần bị từ chối:** `askOpening`, `reading`, `alter`, `announceRecovery`, `withdrawRecovery` khi bị từ chối giờ để lại tín hiệu `door:turned-away:<loại>` kèm số lần. Mỗi loại gộp thành một tín hiệu trong một chu kỳ; tên tự xưng bị cắt còn 64 ký tự và đánh dấu chưa kiểm.
+- **Mã, cửa là của host:** kênh `dil` được ghi trong danh sách kênh của manifest và của mỗi bản ghi gap, với `door: true`.
+- **CONTEXT §7a, AGENTS, README** nói cùng điều đó; các chú thích còn viết "the daemon's own channel" được sửa.
+- **Kiểm thử:** thêm một bài trong `opening.test.ts`; sửa `hold.test.ts`, `request.test.ts`, `daemon-durable.test.ts` theo hình dạng mới. Tổng 586 bài, đều đạt.
+
+Giới hạn: lệnh khôi phục bị từ chối ở lượt khởi động, khi loop chưa chạy, không để lại dấu vết kiểu này. Lý do từ chối (`why`) là lời của cơ chế nhưng có thể nhắc lại tên do người ngoài tự xưng. Kẻ gõ cửa liên tục vẫn làm loop quay thêm tối đa một chu kỳ mỗi lần `step`.
+
+---
+
 ### 08:00 — docs: model là cơ chế của mind dù đặt ở đâu; model thuê có các giới hạn được gọi tên, và agent được báo
 **Commit:** `0ea4cf5`
 
