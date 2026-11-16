@@ -130,8 +130,12 @@ test("a recovery announced enters the loop as a signal, with its grounds, and th
     assert.equal(notice.order.order.reason, signed.order.reason);
     const met = records.find((r): r is EntryActivity =>
       r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: string }).entity).startsWith("recovery:"))!;
-    const said = (met.datum.payload as { value: { restorePoint: string; reason: string; rests: number[] } }).value;
+    // What the order says was written outside the agent: it is set apart as what was said and by whom (§4).
+    const word = (met.datum.payload as { value: { outside: { by: string; checked: string; said: { restorePoint: string; reason: string; rests: number[] } } } }).value.outside;
+    const said = word.said;
     assert.deepEqual([said.restorePoint, said.reason, said.rests], [clean, signed.order.reason, [5, 9]], "the agent is told which point, why, and on what records");
+    assert.equal(word.by, "the keeper");
+    assert.match(word.checked, /signature/);
     const commits = records.filter((r): r is CommitRecord => r.kind === "commit");
     assert.equal(commits.length, commitsBefore + 1, "a restore point of the state as it stands");
     assert.ok(commits.at(-1)!.place > records.indexOf(notice));

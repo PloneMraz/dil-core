@@ -116,7 +116,7 @@ export interface CycleDeps {
    * Which of the mind and the effector run, asked as each cycle begins (v0.4.0
    * §6.5). The loop runs whichever is stopped; absent, both run. Sensing is the
    * host's: with it stopped no signal of the region reaches the driver, and a
-   * cycle that runs all the same (on a signal of the daemon's own) says so in
+   * cycle that runs all the same (on a signal at the keeper's door) says so in
    * its seal.
    */
   readonly parts?: () => { readonly sensing?: boolean; readonly mind: boolean; readonly effector: boolean };

@@ -554,6 +554,13 @@ export interface ManifestRecord {
 export interface ChannelDeclared {
   readonly id: string;
   readonly returnsOfItself: boolean;
+  /**
+   * True on the keeper's door (v0.4.0 §4): the host's way in that is not one of
+   * its senses, at which those of the region who hold a position reach the
+   * agent, and by which the keeper tells the loop what it did. It does not stop
+   * with the senses. Absent on a sense.
+   */
+  readonly door?: true;
 }
 
 /**

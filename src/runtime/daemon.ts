@@ -47,7 +47,7 @@ import { StoreClosedError } from "../store/cipher.js";
 import type { ReadableEventLog } from "../store/event-log.js";
 import type { TaggedDatum, OpenTags } from "../store/tags.js";
 import type { Signal } from "../loop/types.js";
-import { OWN_CHANNEL } from "../loop/decisions.js";
+import { OWN_CHANNEL, outsideWord } from "../loop/decisions.js";
 import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
 import { askIsSignedBy, keyDigest, newReadKey, type May, type SignedAsk, type Way, evidenceDigest } from "./rights.js";
 import { createHash } from "node:crypto";
@@ -322,7 +322,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let totalScars = 0;
   let scarsSinceCommit = 0;
   // ── The store's openings (v0.4.0 §9) ──
-  /** Signals of the daemon's own, waiting for the next cycle: an opening, an alteration. */
+  /** Signals at the keeper's door, waiting for the next cycle: the keeper's word of what it did, and what one of the region wrote, set apart in it. */
   const ownSignals: Signal[] = [];
   /** The one key valid for each of the two rights, with the right it goes with; null when none is. */
   const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
@@ -533,6 +533,26 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     });
   };
   /**
+   * What was tried at the keeper's door and turned away, since the last cycle
+   * (v0.4.0 §4, "it leaves its mark whether or not it was let in"; Plone,
+   * 2026-11-16): an asking the keeper refused, a key that opens nothing, an
+   * order that did not stand. Told once for each kind with how many times, so
+   * that one who knocks without end turns one cycle and not as many as it
+   * knocks. Who tried is what it claimed, unchecked, and cut short: it is word
+   * from outside, and not the keeper's.
+   */
+  const turned = new Map<string, { times: number; by: string; why: string }>();
+  const turnedAway = (what: string, by: string, why: string): void => {
+    if (!running) return;
+    turned.set(what, { times: (turned.get(what)?.times ?? 0) + 1, by: String(by).slice(0, 64), why: why.slice(0, 200) });
+  };
+  const sayTurnedAway = (): void => {
+    for (const [what, t] of turned) {
+      ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `door:turned-away:${what}`, value: { times: t.times, why: t.why, ...outsideWord(t.by, "none") } }, t: clockNow() });
+    }
+    turned.clear();
+  };
+  /**
    * The agent is told that it thinks through a model kept outside its host
    * (v0.4.0 §9 "The model is a mechanism of the mind, wherever it runs"): once
    * at each start that finds one declared, not into cycle-0, not each cycle.
@@ -620,7 +640,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     termSaid = true;
     ownSignals.push({
       source_id: OWN_CHANNEL,
-      raw_payload: { entity: "guardian:term", value: { name: newcomer.name, term: NEWCOMER_TERM_MS, past: "closed to it until the term has passed", grounds: standingGuardian()?.grounds ?? [] } },
+      raw_payload: { entity: "guardian:term", value: { name: newcomer.name, term: NEWCOMER_TERM_MS, past: "closed to it until the term has passed", ...outsideWord(newcomer.name, "its signature; its identity anchored", { grounds: standingGuardian()?.grounds ?? [] }) } },
       t: clockNow(),
     });
   };
@@ -701,12 +721,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     if (was === undefined && now === undefined) return;
     const t = clockNow();
     const tell = (entity: string, value: Record<string, unknown>): void => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity, value }, t });
-    if (was === undefined) tell("guardian:taken-up", { name: now!.name, grounds: now!.grounds ?? [] });
+    // Who it is and what it provides is its own word, signed: set apart as what was said and by whom (§4).
+    const itsWord = (g: GuardianDeclared) => outsideWord(g.name, "its signature; its identity anchored", { grounds: g.grounds ?? [] });
+    if (was === undefined) tell("guardian:taken-up", { name: now!.name, ...itsWord(now!) });
     else if (now === undefined) tell("guardian:empty", { was: was.name });
     else if (was.identity?.digest !== undefined && was.identity.digest === now.identity?.digest) {
       if (was.publicKey !== now.publicKey) tell("guardian:rekeyed", { name: now.name, samePerson: true });
     } else if (was.publicKey !== now.publicKey || was.identity?.digest !== now.identity?.digest) {
-      tell("guardian:changed", { was: was.name, now: now.name, samePerson: false, grounds: now.grounds ?? [] });
+      tell("guardian:changed", { was: was.name, now: now.name, samePerson: false, ...itsWord(now) });
     }
   };
   /**
@@ -774,9 +796,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     const ends = before !== null && before.until > from ? before.digest : undefined;
     events.append(recordOpening({ may, reader, way, ...(identityMethod !== undefined ? { identity: identityMethod } : {}), from, until, key: digest, ...(ends !== undefined ? { ends } : {}), t: from }));
     valid[may] = { digest, reader, way, from, until };
-    // "An opening is a signal into the loop": by a channel of the daemon's own,
-    // admitted through the gate as any arrival is, in the next cycle.
-    ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `opening:${reader}`, value: { may, way, from, until } }, t: from });
+    // "An opening is a signal into the loop": the keeper's word that it opened,
+    // admitted through the gate as any arrival is, in the next cycle. Where the
+    // opening was asked for from outside, who asked is set apart as such.
+    const asked = way === "consent" ? {} : outsideWord(reader, way === "guardianship" ? "its signature; its identity shown" : "its signature");
+    ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `opening:${reader}`, value: { may, way, from, until, ...asked } }, t: from });
     syncStore();
     return { reader, may, way, from, until, readKey };
   }
@@ -1055,6 +1079,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     termPasses();
     sayWindow();
     sayRented();
+    sayTurnedAway();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     // Silence turns no cycle of itself. Where an expectation has waited its whole
     // wait for a return that did not come, a cycle runs for the absence to be met (§6.4).
@@ -1105,7 +1130,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     return true;
   }
 
-  return {
+  const daemon: Daemon = {
     start(): GateResult {
       // Checked before the loop starts (protocol §4).
       const gate = checkPrecondition(deps.host);
@@ -1148,7 +1173,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const reactions = (deps.host.reactions ?? []).map((r) => ({ id: r.id, to: r.to, ...(r.via !== undefined ? { via: r.via } : {}) }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
-      const channels = deps.host.channels.map((c) => ({ id: c.id, returnsOfItself: c.returnsOfItself === true }));
+      // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.
+      const channels = [
+        ...deps.host.channels.map((c) => ({ id: c.id, returnsOfItself: c.returnsOfItself === true })),
+        { id: OWN_CHANNEL, returnsOfItself: true, door: true as const },
+      ];
       // A recovery into another host brings the log with it (v0.4.0 §9): the
       // store here is new and empty, and the log is taken line by line as the
       // backup held it — each the chain's next link, each under its own hash.
@@ -1455,7 +1484,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const asking = cycle.standing().find((s) => "entity" in s.of && s.of.entity === `provision:${word.what}`)?.emission;
       ownSignals.push({
         source_id: OWN_CHANNEL,
-        raw_payload: { entity: `provision:${word.what}`, value: { by: word.by, ...(word.word !== undefined ? { word: word.word } : {}), ...(asking !== undefined ? { asking } : {}) } },
+        raw_payload: { entity: `provision:${word.what}`, value: { ...(asking !== undefined ? { asking } : {}), ...outsideWord(word.by, "none", word.word !== undefined ? { word: word.word } : {}) } },
         t: clockNow(),
       });
     },
@@ -1487,7 +1516,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // "The order enters the loop as a signal, naming the restore point, the reason, and the records of the log it rests on."
       ownSignals.push({
         source_id: OWN_CHANNEL,
-        raw_payload: { entity: `recovery:${digest.slice(0, 12)}`, value: { order: digest, restorePoint: o.restorePoint, reason: o.reason, rests: o.rests, by: signers } },
+        raw_payload: { entity: `recovery:${digest.slice(0, 12)}`, value: { order: digest, by: signers, ...outsideWord(signers.join(", "), "the signatures the log shows a right for", { restorePoint: o.restorePoint, reason: o.reason, rests: o.rests }) } },
         t: clockNow(),
       });
       commitNext = true;
@@ -1606,7 +1635,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const altered: TaggedDatum = { ...held, payload: content.payload, open: content.open ?? held.open };
       data.put(datumId, altered);
       events.append(recordRevision(datumId, cycle.cycleCount(), held.fixed.floorTag, clockNow(), held, altered, right.reader));
-      ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `alteration:${datumId}`, value: { by: right.reader, datum: datumId } }, t: clockNow() });
+      ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `alteration:${datumId}`, value: { datum: datumId, ...outsideWord(right.reader, "the right the log shows") } }, t: clockNow() });
       syncStore();
     },
     commit: () => (running && (commits || shipping !== null) ? writeMarker() : null),
@@ -1621,5 +1650,24 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         hostStore.close();
       }
     },
+  };
+  // What is tried at the keeper's door and turned away leaves its mark as what
+  // was let in does (§4): the one who tried still hears why, and the agent is told.
+  const atDoor = <A extends unknown[], R>(what: string, act: (...args: A) => R, by: (...args: A) => string) =>
+    (...args: A): R => {
+      try {
+        return act(...args);
+      } catch (err) {
+        if (err instanceof Error) turnedAway(what, by(...args), err.message);
+        throw err;
+      }
+    };
+  return {
+    ...daemon,
+    askOpening: atDoor("opening", daemon.askOpening, (ask) => ask.reader),
+    reading: atDoor("reading", daemon.reading, () => "one who holds no valid key"),
+    alter: atDoor("alteration", daemon.alter, () => "one who holds no valid key"),
+    announceRecovery: atDoor("recovery", daemon.announceRecovery, () => "one whose order did not stand"),
+    withdrawRecovery: atDoor("withdrawal", daemon.withdrawRecovery, () => "one whose signature did not stand"),
   };
 }

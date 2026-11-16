@@ -153,7 +153,8 @@ test("what the agent asks for waits for word from whoever provides; the word nam
     w.step(d, 3, 12 * HOUR);
     d.close();
     const word = w.told().find((t) => t.entity === "provision:a-delegate")!;
-    assert.deepEqual(word.value, { by: "the keeper", word: "the physician will stand: here is her key", asking: cast.emission });
+    // Who said so, and what they said, is word from outside: set apart, and marked as not checked.
+    assert.deepEqual(word.value, { asking: cast.emission, outside: { by: "the keeper", checked: "none", said: { word: "the physician will stand: here is her key" } } });
     assert.equal(w.unanswered().length, 0);
     assert.equal(w.report().guardianWindow.stretches[0]!.unanswered, 0);
   } finally {

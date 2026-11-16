@@ -84,16 +84,45 @@ export const SUFFICIENT_RECURRENCE = 3;
  */
 
 /**
- * The channel of the daemon's own (protocol v0.4.0 §9): "An opening is a signal
- * into the loop. It arrives through a channel of the daemon's own, which does
- * not pass through the host's senses and does not stop with them." What arrives
- * on it is admitted through the tagging-gate as any arrival is. What arrived on
- * it is not owed again: an opening that does not come a second time is no
- * absence. What the agent addressed to its keeper is another matter: the keeper
- * answers each such action on this channel, and its silence then is an absence
- * (§6.4, §9 "Addressed to its own keeper").
+ * The keeper's door (protocol v0.4.0 §4, §9; Plone, 2026-11-16). A host has two
+ * ways in, and both are the host's. Its senses bring what the region returns.
+ * The door is where those of the region who hold a position reach the agent's
+ * body otherwise than by its senses — one who asks to open the store, orders a
+ * recovery, declares itself guardian, says that something was provided — and
+ * where the keeper tells the loop what it did. It is no channel "of the
+ * daemon's own" beside the host: the daemon is the mechanism, and the door is
+ * the host's, recorded among its channels at each start.
+ *
+ * It does not stop with the senses: what is done to the body leaves its mark
+ * with the senses off, as a cut does, whether or not it was let in. What
+ * arrives on it is admitted through the tagging-gate as any arrival is, and
+ * what was written outside the agent is set apart in it (`outsideWord`). What
+ * arrived on it is not owed again: an opening that does not come a second time
+ * is no absence. What the agent addressed to its keeper is another matter: the
+ * keeper answers each such action on this channel, and its silence then is an
+ * absence (§6.4, §9 "Addressed to its own keeper").
  */
 export const OWN_CHANNEL = "dil";
+
+/**
+ * What one outside the agent wrote, inside a signal of the keeper's (protocol
+ * v0.4.0 §4, §9; Plone, 2026-11-16). A signal on the keeper's channel is the
+ * keeper's word about what it did; but an asking, an order, a declaration, a
+ * word that something was provided were written outside, by one of the region.
+ * Those fields are set apart under `outside`, "as what was said and by whom":
+ * `by`, who said it; `checked`, what of it was checked (a signature, an anchored
+ * identity, a right the log shows), or `none`; `said`, what they wrote, where
+ * there is more than the name. It is not the keeper's word, and it is not true
+ * because it arrived.
+ */
+export interface OutsideWord {
+  readonly by: string;
+  readonly checked: string;
+  readonly said?: Readonly<Record<string, unknown>>;
+}
+export function outsideWord(by: string, checked: string, said?: Readonly<Record<string, unknown>>): { readonly outside: OutsideWord } {
+  return { outside: { by, checked, ...(said !== undefined ? { said } : {}) } };
+}
 
 /**
  * The kinds of action the agent addresses to its own keeper, not to the region

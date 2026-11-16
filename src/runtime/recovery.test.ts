@@ -274,7 +274,7 @@ test("while no one holds a key the backup is still written, in trust; the agent 
 
     step(4); // at cycle 4 the agent names the physician to recover
     d.close();
-    // It had been told that no one held a key: a signal on the daemon's own channel, entered and recorded.
+    // It had been told that no one held a key: a signal at the keeper's door, entered and recorded.
     const told = logOf(root).find((r): r is EntryActivity =>
       r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === "backup:no-key");
     assert.ok(told !== undefined);

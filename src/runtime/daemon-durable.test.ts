@@ -172,7 +172,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
     runFrom(50_000, 2); // the power came back much later
     const second = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
     const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
-    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }] }]);
+    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }, { id: "dil", returnsOfItself: true, door: true }] }]);
     assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");
     assert.equal(verifyJsonlSink(layoutFor(root).eventLog, fixtureCipher(root)).ok, true);
   } finally {

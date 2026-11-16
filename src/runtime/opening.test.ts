@@ -142,7 +142,7 @@ test("an opening is a signal into the loop: the agent meets it in its next cycle
   const payload = met[0]!.datum.payload as { entity: string; value: { way: string; may: string } };
   assert.equal(payload.entity, "opening:the keeper");
   assert.deepEqual([payload.value.way, payload.value.may], ["guardianship", "read"]);
-  assert.equal(met[0]!.datum.open.source, "dil", "by the daemon's own channel, through the gate as any arrival is");
+  assert.equal(met[0]!.datum.open.source, "dil", "at the keeper's door, through the gate as any arrival is");
   const seal = events.all().filter((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal").at(-1)!;
   assert.deepEqual(seal.activity.stopped, ["sensing"]);
   assert.equal(daemon.step(), false, "and it does not come again: its silence is no absence");
@@ -331,4 +331,33 @@ test("a delegation the agent made is still there after the host went down and ca
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("what is tried at the keeper's door and turned away leaves its mark too: told once for each kind, with how many times, as word from outside (§4)", () => {
+  const keeper = newIdentity();
+  const stranger = newIdentity();
+  const { daemon, events, step, ask } = make({ host: hostWith({ guardian: fixtureGuardian("the keeper", keeper) }) });
+  step(2);
+  for (let i = 0; i < 3; i++) assert.throws(() => daemon.askOpening(ask(stranger, "the keeper", "guardianship"), FIXTURE_SHOWN), StoreClosedError);
+  assert.throws(() => daemon.reading("no such key"), StoreClosedError);
+  const before = daemon.cyclesRun();
+  step(1);
+  const told = events.all()
+    .filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
+    .map((r) => r.datum.payload as { entity?: string; value?: { times?: number; why?: string; outside?: { by: string; checked: string } } })
+    .filter((p) => String(p.entity).startsWith("door:turned-away:"));
+  assert.deepEqual(told.map((p) => [p.entity, p.value!.times]), [["door:turned-away:opening", 3], ["door:turned-away:reading", 1]]);
+  assert.deepEqual(told[0]!.value!.outside, { by: "the keeper", checked: "none" }, "who it claimed to be, and that nothing of it was checked");
+  assert.match(told[0]!.value!.why!, /not signed with the guardian's key/);
+  assert.equal(daemon.cyclesRun() - before, 1, "three knocks and one more turned one cycle");
+  // What was let in is marked too: who asked is word from outside, checked by its signature.
+  const key = daemon.askOpening(ask(keeper, "the keeper", "guardianship"), FIXTURE_SHOWN);
+  assert.ok(key.length > 0);
+  step(1);
+  const opened = events.all()
+    .filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
+    .map((r) => r.datum.payload as { entity?: string; value?: { outside?: { by: string; checked: string } } })
+    .find((p) => p.entity === "opening:the keeper")!;
+  assert.equal(opened.value!.outside!.by, "the keeper");
+  assert.match(opened.value!.outside!.checked, /signature/);
 });
