@@ -8,10 +8,11 @@
  *
  * A MECHANISM, WHEREVER IT RUNS (protocol v0.4.0 §9, §11 "A rented model").
  * The model is a mechanism of the mind: not the mind, and not another agent.
- * A key points to the same mechanism in someone else's keeping. Renting has
- * limits nothing here closes: what is sent is read by whoever keeps the model
- * (and by the account's holder, where the keeper shows requests), what comes
- * back passes through their hands, and they may end it. The model sees only
+ * A key points to the same mechanism in someone else's keeping: the service
+ * that rents it is of the region, the model is not. The service holds the far
+ * end of the mind's link to it, a vulnerability nothing here closes: what is
+ * sent is read by the service (and by the account's holder, where the service
+ * shows requests), what comes back passes through its hands, and it may end it. The model sees only
  * what the mind sends. A deployment SHOULD run the model in the host.
  *
  * THE KEY. `apiKeyEnv` names the environment variable that holds it, never the
