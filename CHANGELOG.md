@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 15:49 — docs: CONTEXT, AGENTS và README theo kịp: host thu nhận phản hồi, đủ danh sách DECIDE@IMPL, một chỗ ghi nguồn, bước build thứ bảy
+**Commit:** `29e00dd`
+
+AI cá nhân của Plone chỉ ra (2026-11-16) bốn chỗ các tài liệu hướng dẫn chưa theo kịp protocol và đặc tả.
+
+- **CONTEXT §5a còn câu "host trả lời":** "the bare capacity to emit a first action and to return" thành "… and to take in what returns; the return itself comes from a source in the region", khớp đặc tả §2 và §3 đã sửa hôm nay.
+- **Danh sách DECIDE@IMPL:** CONTEXT §8 thêm thời hạn từ chối Người Giám Hộ, thời hạn của Người Giám Hộ mới, thời gian chờ của kỳ vọng và thời gian chờ lời báo đã cấp. Mục *Do NOT invent the deferred constants* trong AGENTS thêm các mục của v0.4.0: content address, cipher, dạng lưu trữ archive, nhịp commit và restore point, giới hạn mỗi lần đọc `[event]`, và các thời hạn của tag B; kèm câu trỏ tới `decisions.ts`, manifest, CONTEXT §8 và protocol §12.
+- **Ghi nguồn trong AGENTS:** mục *A guardian newly in the position* đổi từ "(Plone, 2026-11-15; built)" thành "(proposed by Plone's personal AI, approved by Plone, 2026-11-15; built)". Đây là chỗ bị sót ở commit `12d3367`.
+- **Lộ trình build:** AGENTS thêm bước 7, *The closed store and its keepers*, khớp CONTEXT §9, cùng câu "After stage 7 …". README thêm dòng 7 vào bảng *Build stages* và đổi "All six build stages" thành "All seven".
+
+Chỉ đổi văn bản.
+
+---
+
 ### 14:55 — docs: lệnh bị từ chối lúc khởi động được báo khi nào, dù lượt đó dừng hay chạy tiếp
 **Commit:** `e134e47`
 
