@@ -4,6 +4,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-16
+
+### 07:23 — feat: phản ứng của substrate được khai, được ghi, và mang tag HOST_REACTED
+**Commit:** `7dd7f00`
+
+Protocol §6.5 đòi ba điều cho thứ substrate tự làm khi bị tác động (được khai, rời đi qua kênh đã khai, được ghi), và mã chưa có điều nào. Plone duyệt (2026-11-16) việc xây, cùng một loại thứ ba ở T2 cho "thân tự làm, mind không ra lệnh".
+
+- **Khai:** `host.reactions` (`{ id, to, via? }`): tên của khả năng, tác động nào gây ra nó, và kênh ra nó đi qua nếu có. Cổng điều kiện (`OUT`) từ chối khi `via` không phải kênh ra đã khai, khi thiếu tên, hoặc khi hai khả năng trùng tên. Danh sách được ghi vào manifest và vào mỗi bản ghi gap.
+- **Báo:** host đưa phản ứng của thân kèm đầu vào của chu kỳ (`HostCycleInput.reactions`: `{ faculty, action }`).
+- **Ghi:** bản ghi `reaction` mới, gồm tên khả năng, việc đã làm, kênh đã khai cho nó, và `declared`. Nó không phải emission và không sinh kỳ vọng nào. Mind dừng thì vẫn ghi.
+- **T2:** `AgencyTag` có thêm `HOST_REACTED`. Thay đổi khớp với lệnh của mind là `SELF_WRITTEN`; khớp với việc thân tự làm là `HOST_REACTED`; còn lại là `ENV_PUSHED`. Phản ứng được giữ trong cùng cửa sổ so khớp như emission.
+- **Bộ kiểm:** tiêu chí 6 trượt khi một phản ứng mang tên khả năng chưa khai, hoặc đi qua kênh khác với kênh đã khai.
+- **Văn bản:** protocol §4, §6.1, §6.3, §6.5, §8.1 (C1), dòng Changes; đặc tả v10 §6.3, §7 (bảng T2), C1; CONTEXT §5a; AGENTS; README (bỏ đoạn "unbuilt" ở mục *Deferred*).
+- **Kiểm thử:** `src/runtime/reaction.test.ts` (6 bài). Tổng 584 bài, đều đạt.
+
+Giới hạn: việc phản ứng không đọc `[data]` hay `[event]` là lời của host; mã chỉ bảo đảm ở chỗ nó không trao cho phản ứng lối đọc nào. Host không báo thì log không có gì, nên một phản ứng không được báo vẫn làm vùng đổi mà T2 xếp là `ENV_PUSHED`.
+
+---
+
 ## [Unreleased] — 2026-11-15
 
 ### 22:32 — refactor: dil-core là giao thức chuẩn của một agent, gồm cả host; bỏ hình ảnh ông vua và chữ requisition
