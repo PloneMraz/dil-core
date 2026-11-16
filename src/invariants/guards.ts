@@ -106,8 +106,8 @@ export function assertAccrual(write: TemporalWrite): void {
 }
 
 /**
- * INV-6 — Agency-gate. Every change MUST be classified self-written or
- * environment-pushed before interpretation. Halts if a change reaches
+ * INV-6 — Agency-gate. Every change MUST be classified before interpretation:
+ * self-written, environment-pushed, or a reaction of the host (HOST_REACTED). Halts if a change reaches
  * interpretation still UNDECIDED.
  */
 export function assertAgencyClassified(change: Change): void {

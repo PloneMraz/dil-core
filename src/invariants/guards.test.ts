@@ -111,6 +111,7 @@ test("INV-6 halts interpreting an UNDECIDED change", () => {
 test("INV-6 passes a classified change", () => {
   assert.doesNotThrow(() => assertAgencyClassified({ agency: "SELF_WRITTEN" }));
   assert.doesNotThrow(() => assertAgencyClassified({ agency: "ENV_PUSHED" }));
+  assert.doesNotThrow(() => assertAgencyClassified({ agency: "HOST_REACTED" }));
 });
 
 // INV-7 — GLOB-MOD blend + N+1 delay.
