@@ -65,7 +65,7 @@ Giới hạn: kiểu `Expectation` trong mã (kỳ vọng theo thực thể, so 
 ### 17:21 — feat: khoảng yếu của Người Giám Hộ được gọi tên, báo cho agent và mô tả trong báo cáo tuân thủ
 **Commit:** `7c50419`
 
-Plone đưa ra đề xuất ba phần về khoảng yếu của Người Giám Hộ (2026-11-15) và duyệt các chỉnh sửa sau khi đối chiếu với protocol và mã.
+AI cá nhân của Plone đưa ra đề xuất ba phần về khoảng yếu của Người Giám Hộ (2026-11-15). Plone duyệt các chỉnh sửa sau khi đề xuất được đối chiếu với protocol và mã.
 
 - **Định nghĩa đã sửa:** khoảng yếu mở khi có Người Giám Hộ và chữ ký của riêng họ đủ để ra lệnh khôi phục, tức là chưa có người Uỷ Quyền giữ chìa sao lưu, hoặc agent chưa khai từ hai chìa trở lên. Chỉ định người Uỷ Quyền chưa đóng nó, vì mặc định một chìa là đủ mở bản sao lưu.
 - **Protocol §11, mục *The guardian*:** thêm đoạn *The guardian's window* (giới hạn của thiết kế, không phải lỗi của bản triển khai; thứ protocol giữ là bản ghi) và đoạn *The head kept outside* (deployment SHOULD gửi digest của bản ghi đầu và đầu chuỗi ở mỗi commit ra một nơi Người Giám Hộ không sửa hay xoá được). Dòng Changes được cập nhật.
@@ -81,7 +81,7 @@ Giới hạn: số liệu đọc log theo thứ tự đã ghi, nên quyền đư
 ### 12:29 — feat: Người Giám Hộ mới nhận vị trí phải qua một thời hạn trước khi quá khứ được mở cho họ
 **Commit:** `c944390`
 
-Plone chỉ ra (2026-11-15) một đường lách luật: người bị agent từ chối chỉ cần nhờ người khác đứng ra nhận vị trí. Người này được nhận mặc định và mã giao cho họ chìa của mọi epoch ngay lượt khởi động đầu, trước khi agent kịp từ chối. Plone đề xuất mở một epoch mới khi có người mới, và duyệt ba điểm bổ sung: giới hạn áp cho cả ba lối đọc, người mới chưa được sửa và chỉ khôi phục về điểm tạo sau lúc nhận vị trí, thời hạn là hằng số riêng tính theo thời gian loop chạy.
+AI cá nhân của Plone chỉ ra (2026-11-15) một đường lách luật: người bị agent từ chối chỉ cần nhờ người khác đứng ra nhận vị trí. Người này được nhận mặc định và mã giao cho họ chìa của mọi epoch ngay lượt khởi động đầu, trước khi agent kịp từ chối. AI cá nhân của Plone đề xuất mở một epoch mới khi có người mới. Plone duyệt đề xuất đó cùng ba điểm bổ sung: giới hạn áp cho cả ba lối đọc, người mới chưa được sửa và chỉ khôi phục về điểm tạo sau lúc nhận vị trí, thời hạn là hằng số riêng tính theo thời gian loop chạy.
 
 - **Ai là người mới:** một người khác nhận vị trí trên một log đã có quá khứ (vị trí đang trống, hoặc thay người trước). Người giám hộ đầu tiên, cùng một người ở lượt khởi động sau, và cùng một người đổi chìa thì không phải.
 - **Bản ghi `taking-up`:** ghi trước bản ghi gap nêu tên người mới, và trước khi lượt khởi động đó trao cho họ bất cứ đặc quyền nào. Chìa của store chuyển sang epoch mới ngay trước bản ghi này.
