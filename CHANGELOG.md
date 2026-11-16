@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 14:33 — docs: phản xạ xuất phát từ mind, phản ứng xuất phát từ cơ thể; khác ở nguồn, không ở sở hữu
+**Commit:** `48d76c3`
+
+Plone sửa (2026-11-16) câu phân biệt ở protocol §5 vừa thêm ở commit `d546196`: không phải "của" mà là "xuất phát từ", tức nói về nguồn chứ không phải sở hữu. Phản xạ có nguồn từ mind, do có kinh nghiệm; phản ứng có nguồn từ cơ thể, không đòi kinh nghiệm.
+
+- **Protocol §5:** câu mới nói phản xạ và phản ứng khác nhau ở nguồn, không ở chuyện thuộc về ai, vì cả hai đều là của agent. Phản xạ xuất phát từ mind và không có nếu không có kinh nghiệm; phản ứng xuất phát từ cơ thể, không cần và không đọc kinh nghiệm.
+- **Cùng lối sửa ở các chỗ khác dùng sở hữu cách "the body's":** protocol §6.1 (chú thích `HOST_REACTED`), §6.5, dòng Changes; đặc tả §6.3 và §8.7; CONTEXT §5a; chú thích trong `t2.ts`, `host/declaration.ts`, `invariants/types.ts`. Thứ substrate tự làm giờ được gọi là "a reaction, coming from the body".
+- Đặc tả §8.7 ghi rõ: rụt tay khi chạm lửa là một phản ứng xuất phát từ cơ thể, sinh lý học gọi là phản xạ tủy sống; còn phản xạ theo nghĩa của mục này xuất phát từ mind và từ một scar.
+
+Chỉ đổi văn bản và chú thích; 586 bài kiểm thử vẫn đạt.
+
+---
+
 ### 13:43 — docs: region trung tính và câu cấm ở §4 nói về thứ từ ngoài agent; E2, chữ body, phản xạ, kiểu dữ liệu, tag B, parent, mục lục được sửa cho khớp
 **Commit:** `d546196`
 
