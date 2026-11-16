@@ -64,6 +64,12 @@ export interface T2Input {
    * to the query, and the agency-gate could not classify it (INV-6).
    */
   readonly lateral?: readonly unknown[];
+  /**
+   * What the substrate did of itself, as the host reports it this cycle
+   * (v0.4.0 §6.5): a change that matches one is the body's own doing — neither
+   * the mind's command nor the region's push.
+   */
+  readonly reactions?: readonly unknown[];
 }
 
 export interface T2Output {
@@ -107,17 +113,20 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
 
   // Accruing state (INV-5): accumulated, never reloaded.
   const recentEmissions: unknown[] = [];
+  const recentReactions: unknown[] = [];
   let cyclesRun = 0;
 
   return {
     index: 2,
     consumes: [1],
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
-    snapshot: () => ({ recentEmissions: [...recentEmissions], cyclesRun }),
+    snapshot: () => ({ recentEmissions: [...recentEmissions], recentReactions: [...recentReactions], cyclesRun }),
     restore(state: unknown): void {
-      const s = state as { recentEmissions: unknown[]; cyclesRun: number };
+      const s = state as { recentEmissions: unknown[]; recentReactions?: unknown[]; cyclesRun: number };
       recentEmissions.length = 0;
       recentEmissions.push(...s.recentEmissions);
+      recentReactions.length = 0;
+      recentReactions.push(...(s.recentReactions ?? []));
       cyclesRun = s.cyclesRun;
     },
     process(input, field, _emit, contribute): T2Output {
@@ -134,6 +143,10 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
       while (recentEmissions.length > window * 2) recentEmissions.shift();
       const reach = shiftedCount(window, rising(axis(field, TRUST)));
       const matchable = recentEmissions.slice(-reach);
+      // What the body did of itself is kept the same way, and read as far back.
+      for (const a of input.reactions ?? []) recentReactions.push(a);
+      while (recentReactions.length > window * 2) recentReactions.shift();
+      const reacted = recentReactions.slice(-reach);
       cyclesRun += 1;
 
       const stable = cyclesRun >= stability;
@@ -143,9 +156,13 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
           // The self/environment line is not yet trusted.
           agency = "UNDECIDED";
         } else {
+          // The mind's command first; then the body's own doing; what neither
+          // accounts for, the region pushed.
           agency = matchable.some((a) => matches(a, change.value))
             ? "SELF_WRITTEN"
-            : "ENV_PUSHED";
+            : reacted.some((a) => matches(a, change.value))
+              ? "HOST_REACTED"
+              : "ENV_PUSHED";
         }
         return { change, agency };
       });

@@ -12,7 +12,7 @@
  * governs behavior is captured verbatim from its declaration.
  */
 
-import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared } from "../store/resist-event.js";
+import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared } from "../store/resist-event.js";
 import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
@@ -49,6 +49,7 @@ export function collectManifest(
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
   identity?: string,
+  reactions?: readonly ReactionDeclared[],
 ): ManifestRecord {
   return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
@@ -67,5 +68,5 @@ export function collectManifest(
     commit: { COMMIT_EVERY },
     opening: { OPENING_MAX_TERM_MS, ASK_FRESH_MS },
     recovery: { HOLD_TERM_MS },
-  }, t, outward, channels, guardian, identity);
+  }, t, outward, channels, guardian, identity, reactions);
 }

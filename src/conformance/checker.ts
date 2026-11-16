@@ -916,11 +916,21 @@ export function checkConformance(
     // Asked of a log whose first record carries a declaration.
     let declared: ReadonlySet<string> | undefined;
     let undeclared: { cycle: number; via: string | undefined } | undefined;
+    let faculties = new Map<string, string | undefined>();
     if (manifest?.outward !== undefined) {
       for (const r of records) {
-        if ((r.kind === "manifest" || r.kind === "gap") && r.outward !== undefined) declared = new Set(r.outward.map((c) => c.id));
+        if ((r.kind === "manifest" || r.kind === "gap") && r.outward !== undefined) {
+          declared = new Set(r.outward.map((c) => c.id));
+          faculties = new Map((r.reactions ?? []).map((f) => [f.id, f.via]));
+        }
         if (undeclared !== undefined || declared === undefined) continue;
         if (r.kind !== "activity") continue;
+        // What the substrate did of itself (§6.5): by a faculty the host had
+        // declared, and by the channel declared for it.
+        if (r.activityKind === "reaction") {
+          if (!faculties.has(r.faculty) || faculties.get(r.faculty) !== r.via || (r.via !== undefined && !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
+          continue;
+        }
         // What was sent a model outside the host left it too, by a declared channel.
         if (r.activityKind === "exchange") {
           if (isOutsideHost(r.to) && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
@@ -936,7 +946,7 @@ export function checkConformance(
     }
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
-        ? [claim("every emission that left the agent, and everything sent a model outside the host, names an outward channel the host had declared (§9, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
+        ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
         : [];
     // v0.4.0 §9, "The store is closed": each opening is for a term, and "at most
     // one read key is valid at any time; issuing another ends the one before it,

@@ -1119,6 +1119,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // What the host declares can leave it (v0.4.0 §4): recorded at each start,
       // so the log says under which declaration each stretch of it was written.
       const outward = deps.host.outward.map((c) => ({ id: c.id, kind: c.kind, to: c.to }));
+      // And what its substrate does of itself (v0.4.0 §6.5): declared like its channels, and recorded with them.
+      const reactions = (deps.host.reactions ?? []).map((r) => ({ id: r.id, to: r.to, ...(r.via !== undefined ? { via: r.via } : {}) }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       const channels = deps.host.channels.map((c) => ({ id: c.id, returnsOfItself: c.returnsOfItself === true }));
@@ -1139,7 +1141,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
       if (fresh) {
-        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey);
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions);
         events.append(manifest);
         readInto(0, manifest);
       } else {
@@ -1185,7 +1187,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian);
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions);
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         // Another person in the position — taken up where it was empty, or in
         // place of the one before — and not the same person under another key.
@@ -1392,6 +1394,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // Who owes the word that what the agent asked for was provided: the
         // guardian who stands, or the position where no one does.
         provider: () => standingGuardian()?.name ?? "the guardian's position",
+        reactions: new Map(reactions.map((r) => [r.id, r.via !== undefined ? { via: r.via } : {}])),
       });
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files

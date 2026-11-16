@@ -35,6 +35,7 @@ import {
   recordProvenance,
   recordEmission,
   recordCast,
+  recordReaction,
   recordEntry,
   recordExchange,
   recordCrystallization,
@@ -131,6 +132,13 @@ export interface CycleDeps {
    * Absent on a fixture with no keeper.
    */
   readonly provider?: () => string | undefined;
+  /**
+   * What the substrate does of itself, as the host declared it (v0.4.0 §6.5):
+   * each faculty by its name, with the outward channel it leaves by, where it
+   * leaves the host at all. A reaction the host reports under a name it did not
+   * declare is recorded as not declared.
+   */
+  readonly reactions?: ReadonlyMap<string, { readonly via?: string }>;
   /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
   readonly requestWait?: number;
   /**
@@ -221,6 +229,13 @@ export interface HostCycleInput {
    * original behaviour exactly.
    */
   readonly present?: ReadonlySet<string>;
+  /**
+   * What the substrate did of itself since the last cycle (v0.4.0 §6.5): the
+   * host was acted upon and reacted, as a body does, the mind commanding
+   * nothing. `faculty` names the reaction the host declared. Each is recorded,
+   * and a change it brought about is tagged HOST_REACTED at T2.
+   */
+  readonly reactions?: readonly { readonly faculty: string; readonly action: unknown }[];
 }
 
 /** The flow mode a cycle ran in (protocol §6, §13.3). */
@@ -460,7 +475,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     logExit(1);
     const t2 = runLayer(
       layers.t2,
-      { env: t1.output, emitted: lastEmission, changes: host.changes, lateral: lastLateral },
+      { env: t1.output, emitted: lastEmission, changes: host.changes, lateral: lastLateral, ...(host.reactions ? { reactions: host.reactions.map((r) => r.action) } : {}) },
       field,
       datum,
     );
@@ -536,7 +551,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t1.datum;
     logExit(1);
     channel.publish(1, t1.output);
-    const t2 = runLayer(layers.t2, gatherT2(channel, host, lastEmission, lastLateral), field, datum);
+    const t2 = runLayer(layers.t2, { ...gatherT2(channel, host, lastEmission, lastLateral), ...(host.reactions ? { reactions: host.reactions.map((r) => r.action) } : {}) }, field, datum);
     datum = t2.datum;
     logExit(2);
     channel.publish(2, t2.output);
@@ -714,6 +729,15 @@ export function createCycle(deps: CycleDeps): Cycle {
       runningRecalled = returned
         .map((s) => (s.raw_payload as StoreReturn).entity)
         .filter((id) => data.has(id));
+
+      // ── What the substrate did of itself (§6.5) ──
+      // No emission, and no expectation born with it: the mind commanded
+      // nothing. It is the agent's own all the same, and recorded as it is
+      // reported: the faculty the host declared, and the channel declared for it.
+      for (const r of regionInput.reactions ?? []) {
+        const known = deps.reactions?.get(r.faculty);
+        events.append(recordReaction(datumId(), cycle, r.faculty, r.action, now(), known !== undefined, known?.via));
+      }
 
       // nascent → running, for each datum the rule wrote anew last cycle: it
       // runs now, keeping the mark of the cycle that wrote it (v0.3.3 §9). A

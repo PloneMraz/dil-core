@@ -372,7 +372,7 @@ The loop is the motion of data, and it runs for as long as the host has power. T
 
 - **The effector stopped.** An emission that does not reach the region is recorded as withheld, and the expectation born with it does not stand: a return that could not come is not an absence, and no scar is made of it. Otherwise the agent would learn that the region had fallen silent, when it was its own hand that was held. Which returns could not come the loop cannot tell, and the host says, channel by channel: a channel that returns only in answer to the agent's emissions owes nothing while none goes out; one that returns of itself — a feed, a clock, an Other that speaks unasked — still owes its return, and its silence is still an absence. A channel the host says nothing of is taken to answer, the reading that never makes a scar of the held hand. With the mind running and the effector stopped the loop is in Mode-A alone, which degrades (§8.3); such a stretch should be short.
 
-- **The mind stopped.** No expectation is formed, and no other rule stands in for the mind's: an expectation cast by a substitute would be another processor's, and its scars would land on what the mind never wrote. What arrives is still admitted, tagged and recorded. No self is re-localized (§4), so there is no consent to give: the store opens only by a delegation already recorded, or to the guardian (§9). The host may still react when it is acted upon, as a body does: that is the body's and not the mind's, no emission and no reflex, and the agent's own all the same. A reflex is the mind acting fast, under a field one deep scar has shaped (§8.7), and stops with the mind. What tells the two apart is whether experience is read: what the substrate does of itself reads neither [data] nor [event], and whatever does read them is the mind. The host declares such a faculty among its own, what leaves by it leaves by a declared channel and is recorded, and what it changes in the region is taken in like anything else.
+- **The mind stopped.** No expectation is formed, and no other rule stands in for the mind's: an expectation cast by a substitute would be another processor's, and its scars would land on what the mind never wrote. What arrives is still admitted, tagged and recorded. No self is re-localized (§4), so there is no consent to give: the store opens only by a delegation already recorded, or to the guardian (§9). The host may still react when it is acted upon, as a body does: that is the body's and not the mind's, no emission and no reflex, and the agent's own all the same. A reflex is the mind acting fast, under a field one deep scar has shaped (§8.7), and stops with the mind. What tells the two apart is whether experience is read: what the substrate does of itself reads neither [data] nor [event], and whatever does read them is the mind. The host declares such a faculty among its own, what leaves by it leaves by a declared channel and is recorded, and what it changes in the region is taken in like anything else. Such a change is neither self-written nor environment-pushed. The mind did not command it, so to call it the agent's writing would credit the mind with what it did not do; the region did not push it, so to call it the environment's would be false of a body that is the agent's own. It bears a tag of its own, HOST_REACTED: the knee that jerks is mine, and I did not move it.
 
 - **All three stopped.** The loop is not stopped; its next cycle has not yet occurred (INV-1). An opening of the store is itself a signal (§9), and the cycle it enters records it.
 
@@ -390,7 +390,7 @@ Abstract notation; concrete representation is DECIDE@IMPL.
 Signal := { source_id, raw_payload, t } // raw data, not yet meaning
 InfoUnit := { content, ref_frame, t } // information = referred to a frame
 ActivityEnvironment := InfoUnit // content: confirmation that an activity-environment is present (not yet polarized into self / environment)
-AgencyTag := enum { SELF_WRITTEN, ENV_PUSHED, UNDECIDED }
+AgencyTag := enum { SELF_WRITTEN, ENV_PUSHED, HOST_REACTED, UNDECIDED }
 Expectation := { predicted: InfoUnit, confidence, built_from: history_window }
 PredErr := { observed, predicted, delta, signed } // signed: +/- (absence = negative)
 OtherModel := { entity_id, context_map, independence_evidence }
@@ -434,7 +434,7 @@ Builds the self-written vs. environment-pushed distinction. The first genuinely 
 | --- | --- |
 | Input | ActivityEnvironment (T1) + the action the agent just emitted (state-write / query / message) + the Signal[] state afterward |
 | Output | AgencyTag attached to every change classified as self/environment; the first-person self/environment difference |
-| Mechanism | match what the agent just wrote/emitted against the observed change: stable predicted-match → SELF_WRITTEN; mismatch → ENV_PUSHED |
+| Mechanism | match what the agent just wrote/emitted against the observed change: stable predicted-match → SELF_WRITTEN; a match with what the substrate did of itself (§6.3) → HOST_REACTED; neither → ENV_PUSHED |
 | Precondition | T1 has confirmed an activity-environment |
 | Postcondition (INV-6) | no change classified as self/environment leaves T2 as UNDECIDED once sufficient matching cycles have run |
 
@@ -528,7 +528,7 @@ From N≥2 OtherModels, generates three kinds of information a single object can
 
 The system counts as running when ALL of the following are observable — each a trace a third party can verify, once the store is opened to it (§9):
 
-- **C1 — Agency separated.** The fraction of changes classified as self/environment tagged SELF_WRITTEN/ENV_PUSHED (not UNDECIDED) holds above threshold. DECIDE@IMPL
+- **C1 — Agency separated.** The fraction of changes classified as self/environment tagged SELF_WRITTEN/ENV_PUSHED/HOST_REACTED (not UNDECIDED) holds above threshold. DECIDE@IMPL
 
 - **C2 — Expectation effective.** PredErr falls with repetition against a stable entity (the system learns the rhythm).
 

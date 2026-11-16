@@ -117,6 +117,8 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
         return `  #${i}  [emission] ${r.datumId} @T${r.issuingLayer} ${r.register} ${preview(r.action)} (c${r.cycleMark}) ${clock(r.t)}`;
       case "revision":
         return `  #${i}  [revision] ${r.datumId} @T${r.issuingLayer}${r.changes !== undefined ? ` ${r.changes.length} part(s) changed` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
+      case "reaction":
+        return `  #${i}  [reaction] ${r.datumId} the substrate, by ${r.faculty}${r.declared ? "" : " (not declared)"}${r.via !== undefined ? ` via ${r.via}` : ""}: ${preview(r.action)} (c${r.cycleMark}) ${clock(r.t)}`;
       case "cast":
         return `  #${i}  [cast] ${r.datumId} expects ${typeof r.predicted === "string" ? r.predicted : preview(r.predicted)} of ${r.of} within ${r.wait.cycles !== undefined ? `${r.wait.cycles} cycle(s)` : `${r.wait.ms} ms`}${r.emission !== undefined ? `, born with #${r.emission}` : ""}${r.revises !== undefined ? `, revising #${r.revises}` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
       case "exchange":

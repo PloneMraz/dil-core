@@ -92,6 +92,19 @@ export interface PreexistingMemory {
 }
 
 /**
+ * Something the substrate does of itself when it is acted upon (protocol v0.4.0
+ * §6.5): no emission, no expectation, the body's and not the mind's.
+ */
+export interface ReactionFaculty {
+  /** The name the log knows it by: a reaction the host reports says which. */
+  readonly id: string;
+  /** What acts on the host to bring it about, as the host names it. */
+  readonly to: string;
+  /** The outward channel it leaves by, one the host declares; absent where it does not leave the host. */
+  readonly via?: string;
+}
+
+/**
  * A way by which content can leave the host (protocol v0.4.0 §4, §9 "What leaves
  * the store"): "the host MUST declare every outward channel it has, every way
  * by which content can leave it, the endpoint of a model the mind runs on among
@@ -219,6 +232,15 @@ export interface HostDeclaration {
    * host that can emit declares the channel to the region its emissions take.
    */
   readonly outward: readonly OutwardChannel[];
+  /**
+   * What the substrate does of itself (v0.4.0 §6.5): a host acted upon may
+   * react as a body does, without the mind commanding it. "The host MUST
+   * declare such a faculty among its own, what leaves by it MUST leave by a
+   * channel the host declared and MUST be recorded." Absent: the host has none.
+   * A reaction reads neither `[data]` nor `[event]`: whatever reads what the
+   * agent has learned is the mind.
+   */
+  readonly reactions?: readonly ReactionFaculty[];
   /**
    * NOT the host's own declaration (protocol §4, "Declaring and taking in are two
    * things"): this field is word the host takes in from outside the agent, the

@@ -225,6 +225,13 @@ function checkOut(host: HostDeclaration): ConditionResult {
   if (host.emitter.canEmitFirstAction && !out.some((c) => c.kind === "region")) {
     return fail("the host can emit and declares no channel to the region for its emissions to take");
   }
+  // What the substrate does of itself leaves by a declared channel too (§6.5).
+  const reactions = host.reactions ?? [];
+  const names = reactions.map((r) => r?.id);
+  if (names.some((id) => typeof id !== "string" || id.length === 0)) return fail("a reaction of the substrate has no name");
+  if (new Set(names).size !== names.length) return fail("two reactions of the substrate bear one name");
+  const stray = reactions.find((r) => r.via !== undefined && !ids.includes(r.via));
+  if (stray) return fail(`the substrate's reaction ${stray.id} leaves by ${stray.via}, a channel the host does not declare`);
   return {
     id: "OUT",
     passed: true,

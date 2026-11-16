@@ -472,7 +472,31 @@ export interface CastActivity {
   readonly t: number;
 }
 
+/**
+ * What the substrate did of itself (v0.4.0 §6.5): the host was acted upon and
+ * reacted, as a body does, the mind commanding nothing. It is no emission and
+ * carries no expectation; it is the agent's own all the same, and "what leaves
+ * by it MUST leave by a channel the host declared and MUST be recorded".
+ * `faculty`: the reaction the host declared, by its name. `action`: what the
+ * substrate did, as the host reports it. `via`: the outward channel the host
+ * declared for that faculty; absent where it leaves by none — or where the
+ * host declared no such faculty, which the record then shows.
+ */
+export interface ReactionActivity {
+  readonly kind: "activity";
+  readonly activityKind: "reaction";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly faculty: string;
+  readonly action: unknown;
+  readonly via?: string;
+  /** True where the host had declared the faculty; absent where it had not. */
+  readonly declared?: true;
+  readonly t: number;
+}
+
 export type ActivityRecord =
+  | ReactionActivity
   | CastActivity
   | CycleSealActivity
   | LayerExitActivity
@@ -516,6 +540,8 @@ export interface ManifestRecord {
   readonly channels?: readonly ChannelDeclared[];
   /** Who stands as guardian at this start; absent when no one does (v0.4.0 §9). */
   readonly guardian?: GuardianDeclared;
+  /** What the substrate does of itself, as the host declares it at this start (v0.4.0 §6.5); absent where it declares none, and on a log written before. */
+  readonly reactions?: readonly ReactionDeclared[];
   /**
    * The public half of the agent's identity key (v0.4.0 §9): "at cycle-0 the
    * host makes an identity key … whose public half that record carries, so that
@@ -528,6 +554,17 @@ export interface ManifestRecord {
 export interface ChannelDeclared {
   readonly id: string;
   readonly returnsOfItself: boolean;
+}
+
+/**
+ * What the substrate does of itself, as the host declared it (v0.4.0 §6.5): the
+ * faculty's name, what acts on the host to bring it about, and the outward
+ * channel it leaves by, where it leaves the host at all.
+ */
+export interface ReactionDeclared {
+  readonly id: string;
+  readonly to: string;
+  readonly via?: string;
 }
 
 /** An outward channel as the host declared it: its name, what it leads to, and where. */
@@ -763,6 +800,8 @@ export interface GapRecord {
   readonly channels?: readonly ChannelDeclared[];
   /** Who stands as guardian from this start; absent when no one does. */
   readonly guardian?: GuardianDeclared;
+  /** What the substrate does of itself, as the host declares it at this start (v0.4.0 §6.5); absent where it declares none, and on a log written before. */
+  readonly reactions?: readonly ReactionDeclared[];
 }
 
 /**
@@ -1164,6 +1203,7 @@ export function recordManifest(
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
   identity?: string,
+  reactions?: readonly ReactionDeclared[],
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
@@ -1171,6 +1211,7 @@ export function recordManifest(
     ...(channels !== undefined ? { channels } : {}),
     ...(guardian !== undefined ? { guardian } : {}),
     ...(identity !== undefined ? { identity } : {}),
+    ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
   };
 }
 
@@ -1180,6 +1221,24 @@ export function recordCommit(restorePoint: string, place: number, cycle: number,
 }
 
 /** Build an `exchange` line: what was sent a model and what came back, word for word. */
+/** Build the record of what the substrate did of itself (v0.4.0 §6.5). */
+export function recordReaction(
+  datumId: string,
+  cycleMark: number,
+  faculty: string,
+  action: unknown,
+  t: number,
+  declared: boolean,
+  via?: string,
+): ReactionActivity {
+  return {
+    kind: "activity", activityKind: "reaction", datumId, cycleMark, faculty, action,
+    ...(via !== undefined ? { via } : {}),
+    ...(declared ? { declared: true as const } : {}),
+    t,
+  };
+}
+
 /** Build the record of an expectation cast to wait for its return (v0.4.0 §6.4). */
 export function recordCast(
   datumId: string,
@@ -1228,12 +1287,14 @@ export function recordGap(
   outward?: readonly OutwardDeclared[],
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
+  reactions?: readonly ReactionDeclared[],
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
     ...(outward !== undefined ? { outward } : {}),
     ...(channels !== undefined ? { channels } : {}),
     ...(guardian !== undefined ? { guardian } : {}),
+    ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
   };
 }
 
