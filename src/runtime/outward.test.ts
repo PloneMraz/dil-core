@@ -17,7 +17,7 @@ import {
 import { persistence, type PredictRule } from "../loop/layers/t5.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
-import { recordEmission, type EmissionActivity, type GapRecord, type ManifestRecord } from "../store/resist-event.js";
+import { recordEmission, type EmissionActivity, type EntryActivity, type GapRecord, type ManifestRecord } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
 import { chat, isOutsideHost, type ModelEndpoint } from "../mind/endpoint.js";
 import type { HostDeclaration } from "../host/declaration.js";
@@ -147,4 +147,21 @@ test("something sent a model outside the host by a channel the host had not decl
   run(inside, [REGION], 2);
   inside.append(recordExchange("cycle-1", 1, 5, { to: "http://127.0.0.1:8080/v1", sent, returned: { ok: true, text: "{}" } }, 1));
   assert.notEqual(store6(inside).verdict, "fail", "a model inside the host: nothing left it");
+});
+
+test("an agent that thinks through a model kept outside its host is told so at each start, and not otherwise (§9, §11 A rented model)", () => {
+  const told = (events: EventLog) =>
+    events.all()
+      .filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
+      .map((r) => r.datum.payload as { entity?: string; value?: unknown })
+      .filter((p) => p.entity === "mind:rented-model");
+  const rented = createEventLog();
+  run(rented, [REGION, MODEL], 4);
+  assert.deepEqual(told(rented), [{ entity: "mind:rented-model", value: { channels: [{ id: MODEL.id, to: MODEL.to }], provider: null } }], "once, with what the host declares; no one stands as guardian, and it says so");
+  run(rented, [REGION, MODEL], 4);
+  assert.equal(told(rented).length, 2, "and again at the next start");
+  // A model in the host is no outward channel: nothing is told.
+  const own = createEventLog();
+  run(own, [REGION], 4);
+  assert.equal(told(own).length, 0);
 });

@@ -6,6 +6,14 @@
  * vLLM and most hosted providers serve; a provider with an API of its own needs
  * a transport of its own (a way of sending, not a new model).
  *
+ * A MECHANISM, WHEREVER IT RUNS (protocol v0.4.0 §9, §11 "A rented model").
+ * The model is a mechanism of the mind: not the mind, and not another agent.
+ * A key points to the same mechanism in someone else's keeping. Renting has
+ * limits nothing here closes: what is sent is read by whoever keeps the model
+ * (and by the account's holder, where the keeper shows requests), what comes
+ * back passes through their hands, and they may end it. The model sees only
+ * what the mind sends. A deployment SHOULD run the model in the host.
+ *
  * THE KEY. `apiKeyEnv` names the environment variable that holds it, never the
  * key itself. It is read when a request is sent and goes into the request's
  * `Authorization: Bearer` header and nowhere else: not the store, not `[event]`,

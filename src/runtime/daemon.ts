@@ -354,6 +354,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let termSaid = false;
   /** The agent was told of the guardian's window, since it opened or since this start. */
   let windowSaid = false;
+  /** The agent was told, since this start, that it thinks through a model kept outside its host. */
+  let rentedSaid = false;
   const samePerson = (a: { readonly publicKey: string; readonly identity?: string }, g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
     a.publicKey === g.publicKey || (a.identity !== undefined && a.identity === g.identity?.digest);
   const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
@@ -528,6 +530,27 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         },
       },
       t: now,
+    });
+  };
+  /**
+   * The agent is told that it thinks through a model kept outside its host
+   * (v0.4.0 §9 "The model is a mechanism of the mind, wherever it runs"): once
+   * at each start that finds one declared, not into cycle-0, not each cycle.
+   * What is told is what the host declares and who provides, and no counsel:
+   * whether to ask for a model of its own is the agent's.
+   */
+  const sayRented = (): void => {
+    if (!cycle || rentedSaid || cycle.cycleCount() < 1) return;
+    rentedSaid = true;
+    const rented = deps.host.outward.filter((c) => c.kind === "model");
+    if (rented.length === 0) return;
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: {
+        entity: "mind:rented-model",
+        value: { channels: rented.map((c) => ({ id: c.id, to: c.to })), provider: standingGuardian()?.name ?? null },
+      },
+      t: clockNow(),
     });
   };
   /**
@@ -1031,6 +1054,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     sayTerm();
     termPasses();
     sayWindow();
+    sayRented();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     // Silence turns no cycle of itself. Where an expectation has waited its whole
     // wait for a return that did not come, a cycle runs for the absence to be met (§6.4).
@@ -1087,6 +1111,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const gate = checkPrecondition(deps.host);
       if (gate.outcome !== "qualify") return gate;
       windowSaid = false;
+      rentedSaid = false;
 
       // The host's store is opened: the protocol's store law, laid on the
       // substrate the host declares. Without a declared substrate, fall back to the in-memory fixtures —
