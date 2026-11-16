@@ -11,7 +11,7 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 Plone yêu cầu (2026-11-16): hai việc "thời hạn của Người Giám Hộ mới" và "khoảng yếu của Người Giám Hộ" là đề xuất của AI cá nhân của Plone, Plone là người duyệt. CHANGELOG đã được sửa ở commit `6863f3b`; commit này sửa các chỗ còn lại để văn bản và mã không nói khác nhau.
 
-- **Đã sửa 20 chỗ** từ "(Plone, 2026-11-15)" thành "(proposed by Plone's personal AI, approved by Plone, 2026-11-15)": 2 mục ở CONTEXT §7a, 1 câu ở README, và 17 chú thích trong `daemon.ts`, `checker.ts`, `resist-event.ts`, `recovery.ts`, `shipping.ts`, `substrate.ts`, `runtime/decisions.ts`, `conformance/window.ts`, `newcomer.test.ts`, `window.test.ts`.
+- **Đã sửa 19 chỗ** từ "(Plone, 2026-11-15)" thành "(proposed by Plone's personal AI, approved by Plone, 2026-11-15)": 2 mục ở CONTEXT §7a, 1 câu ở README, và 16 chú thích trong `daemon.ts`, `checker.ts`, `resist-event.ts`, `recovery.ts`, `shipping.ts`, `substrate.ts`, `runtime/decisions.ts`, `conformance/window.ts`, `newcomer.test.ts`, `window.test.ts`.
 - **Giữ nguyên** các chỗ ghi "(Plone, 2026-11-15)" cho những việc do chính Plone nêu: hành động và kỳ vọng sinh cùng nhau, người giữ trả lời mọi hành động, host là một phần của agent.
 
 Chỉ đổi chú thích và văn bản; 584 bài kiểm thử vẫn đạt.
