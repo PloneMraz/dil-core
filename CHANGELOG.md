@@ -6,6 +6,26 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 13:43 — docs: region trung tính và câu cấm ở §4 nói về thứ từ ngoài agent; E2, chữ body, phản xạ, kiểu dữ liệu, tag B, parent, mục lục được sửa cho khớp
+**Commit:** `d546196`
+
+AI cá nhân của Plone chỉ ra (2026-11-16) mười chỗ trong protocol và đặc tả, xếp từ nặng tới nhẹ. Cả mười đều được kiểm lại trên văn bản trước khi sửa.
+
+- **Region trung tính trong/ngoài (1):** đặc tả cho region gồm cả dữ liệu agent đang giữ ở Mode-A, nên việc T5 đọc thẳng `[data]` thành một đường từ region tới mind không qua cửa hay tagging-gate, trái với câu MUST NOT ở §4. Sửa: protocol §3 *Region* thêm vế trung tính; dữ liệu đang giữ đã qua tagging-gate trước khi được giữ, nên đọc nó từ bộ nhớ không phải vòng qua cổng. Câu ở §4 đổi thành "No path MAY lead to the mind from outside the agent around …". Đặc tả và CONTEXT nói cùng điều đó.
+- **E2 (2):** đặc tả §3 đổi "The host MUST be able to return a response" thành "A source in the region MUST be able …", khớp protocol; định nghĩa Host ở §2 sửa theo.
+- **Chữ "body" (3):** đặc tả §4 không còn gọi khối trạng thái là "body". Giờ nó ghi "what carries the agent's self is the block of state …", kèm câu nói body là host. CONTEXT §5a sửa câu trích.
+- **Ví dụ rụt tay (4):** đặc tả §8.7 thay ví dụ "the hand leaving the flame" bằng "the hand that stops short of a stove it was once burned on". Kèm một câu nói rụt tay khi chạm lửa là phản xạ tủy sống, thuộc về thân, mang tag `HOST_REACTED`. Protocol §5 thêm câu phân biệt: reflex là của mind vì nó đọc thứ agent đã học; thứ substrate tự làm thì không đọc gì đã học.
+- **Kiểu dữ liệu (5):** đặc tả §7.1 cập nhật `Expectation` (`of`, `any/none`, `held_by`, `until`) và thêm `Directive`; bảng T5 và T7 thêm phần kỳ vọng đang chờ và vế "trừ khi im lặng là điều được dự đoán".
+- **Tag B (6):** đặc tả §10 liệt kê đủ các ngưỡng và thời hạn như protocol §12.
+- **Parent (7):** protocol §1 đổi "DIL-en-v7" thành "DIL-en-v10"; §5 đổi "DIL-en-v6 §8.7" thành "DIL-en-v10 §8.7".
+- **Đoạn lặp (8):** bỏ đoạn cuối của đặc tả §6.2, vốn lặp nguyên đoạn về RL ở §6.1.
+- **Mục lục (9):** số trang trong mục lục là của bản PDF cũ, và `scripts/md2pdf.mjs` tự dựng lại mục lục khi in. Mục lục được dựng lại từ các tiêu đề, không kèm số trang, và có mục 6.3.
+- **Companion specification (10):** thêm câu về `HOST_REACTED`. Bản RSIL trong `Plone's documents/markdowns/RSIL.md` chỉ có ba tag (`SELF_CAUSED`, `ENV_PUSHED`, `UNDECIDED`).
+
+Chỉ đổi văn bản; 586 bài kiểm thử vẫn đạt.
+
+---
+
 ### 13:28 — docs: vị trí Người Giám Hộ trước hết là một trách nhiệm; tài nguyên cấp cho agent là tài sản của họ, và tài sản không phải là quyền
 **Commit:** `90549a6`
 
