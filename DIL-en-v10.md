@@ -20,107 +20,56 @@ The paper's central contribution is twofold. First, it gives an operational, sub
 
 # Contents
 
-	Abstract	1
-
-	Contents	3
-
-	1. Introduction	5
-
-1.1 The problem	5
-
-1.2 Why this is a specification, not an empirical paper	5
-
-1.3 Scope and what is deliberately left open	5
-
-1.4 Terminology note	6
-
-1.5 What DIL is the standard of: an agent, host included	6
-
-	2. Terminology	7
-
-	3. The host environment: definition by operating conditions	10
-
-	4. Selfhood in an informational environment	12
-
-	5. System invariants	14
-
-	6. The canonical loop	18
-
-6.1 Emission: link 5 as a lateral capability	19
-
-6.2 Forward-building: the two positions between holding data and emitting	21
-
-6.3 What may stop while the loop runs
-
-	7. Layer architecture and data contracts	20
-
-7.1 Shared types	20
-
-7.2 Dependency graph	20
-
-7.3 Layer specifications	21
-
-T1 — Activity-Environment Confirmation	21
-
-T2 — Agency Differentiation	21
-
-T3 — Channel Ingestion	22
-
-T4 — Context Binding	22
-
-T5 — Temporal Expectation	22
-
-T6 — Other-Model Synthesis	23
-
-T7 — Absence Registration	24
-
-T8 — Multi-Entity Abstraction	24
-
-	8. The closure criterion and the two resistance modes	26
-
-8.1 When the loop counts as running (per P3)	26
-
-8.2 The architecture of resistance	26
-
-8.3 Mode-A must not run pure; the embedding in Mode-B	27
-
-8.4 Mode-B — exogenous (live interaction)	28
-
-8.5 The two-mode relation: A embedded in B	28
-
-8.6 The standard the appraisal step applies (the positive complement of INV-8)	28
-
-8.7 Reflex: appraisal under a scar-dominated field	29
-
-	9. The experience store	30
-
-	10. Deliberately unfilled constants	32
-
-	11. Discussion and limitations	33
-
-	12. Beyond the loop: entailments, applications, and what belongs to third parties	34
-
-12.1 Entailments (the loop running is *sufficient* — these follow from the spec)	34
-
-12.2 Applications (the loop running is *necessary but not sufficient* — these need more than the spec)	34
-
-12.3 Third-party matters (a *different kind* of reasoning — not cognitive architecture at all)	35
-
-	13. Convergences with the existing body of knowledge	36
-
-13.1 Six convergences	36
-
-13.2 Where DIL differs from each convergent body	36
-
-13.3 Apparent convergences that are in fact contrasts	37
-
-13.4 References (for locating, not consulted in construction)	37
-
-	Author's note on method and provenance	38
-
-	Note on sources and the literature	38
-
-	
+- 1. Introduction
+  - 1.1 The problem
+  - 1.2 Why this is a specification, not an empirical paper
+  - 1.3 Scope and what is deliberately left open
+  - 1.4 Terminology note
+  - 1.5 What DIL is the standard of: an agent, host included
+- 2. Terminology
+  - 2.1 Other — definition and kinds
+- 3. The host environment: definition by operating conditions
+- 4. Selfhood in an informational environment
+- 5. System invariants
+- 6. The canonical loop
+  - 6.1 Emission: link 5 as a lateral capability
+  - 6.2 Forward-building: the two positions between holding data and emitting
+  - 6.3 What may stop while the loop runs
+- 7. Layer architecture and data contracts
+  - 7.1 Shared types
+  - 7.2 Dependency graph
+  - 7.3 Layer specifications
+    - T1 — Activity-Environment Confirmation
+    - T2 — Agency Differentiation
+    - T3 — Channel Ingestion
+    - T4 — Context Binding
+    - T5 — Temporal Expectation
+    - T6 — Other-Model Synthesis
+    - T7 — Absence Registration
+    - T8 — Multi-Entity Abstraction
+- 8. The closure criterion and the two resistance modes
+  - 8.1 When the loop counts as running (per P3)
+  - 8.2 The architecture of resistance
+  - 8.3 Mode-A must not run pure; the embedding in Mode-B
+  - 8.4 Mode-B — exogenous (live interaction)
+  - 8.5 The two-mode relation: A embedded in B
+  - 8.6 The standard the appraisal step applies (the positive complement of INV-8)
+  - 8.7 Reflex: appraisal under a scar-dominated field (why sub-deliberative action needs no separate arc)
+- 9. The experience store
+- 10. Deliberately unfilled constants
+- 11. Discussion and limitations
+- 12. Beyond the loop: entailments, applications, and what belongs to third parties
+  - 12.1 Entailments (the loop running is sufficient — these follow from the spec)
+  - 12.2 Applications (the loop running is necessary but not sufficient — these need more than the spec)
+  - 12.3 Third-party matters (a different kind of reasoning — not cognitive architecture at all)
+- 13. Convergences with the existing body of knowledge
+  - 13.1 Six convergences
+  - 13.2 Where DIL differs from each convergent body (the cut that keeps it distinct)
+  - 13.3 Apparent convergences that are in fact contrasts (stated, not avoided)
+  - 13.4 References (for locating, not consulted in construction)
+- Author's note on method and provenance
+- Note on sources and the literature
+- Companion specification
 
 # 1. Introduction
 
@@ -180,7 +129,7 @@ DIL is built on relations, not things; the following terms are used in a stipula
 
 **The host / self / agent triad (one motion described at three levels — NOT three parallel entities).** The following three terms are not three things stacked side by side; they are three descriptions of one running line at three levels. Defining them explicitly here closes a gap that fed several apparent contradictions: the original text did not define “agent” explicitly.
 
-- **Host (the substrate).** The capable existent that MUST satisfy E1, E3, E4 and E2 (the capacity to return interaction when the agent acts — see §3) in order to run DIL. Note the division of levels: E2 tests the *host* (can the region return anything at all), whereas *resistance* — a returned interaction failing to match the agent's prediction — is a phenomenon of the *running loop*, not a host condition. The host need only be able to return; whether a given return resists is the loop's business (T5, §8), measured on the pair (agent, region). It exists even when no loop runs. It is *substrate, not self*: it carries no self and contributes no self. What it does supply is non-egoic — the bare capacity to emit a first action — which the protocol uses but does not derive; how that capacity itself arises is outside DIL's claim (see the honest-boundary note in §4). While initializing — running T1 and emitting the bootstrap action at T2 cycle-0 — it is *still only the host*; no separate label is needed for “a host that is running.”
+- **Host (the substrate).** The capable existent that MUST satisfy E1, E3, E4 and E2 (that a source in its region can return interaction when the agent acts, and the host can take it in — see §3) in order to run DIL. Note the division of levels: E2 tests the *host* (can the region return anything at all), whereas *resistance* — a returned interaction failing to match the agent's prediction — is a phenomenon of the *running loop*, not a host condition. The host need only be able to return; whether a given return resists is the loop's business (T5, §8), measured on the pair (agent, region). It exists even when no loop runs. It is *substrate, not self*: it carries no self and contributes no self. What it does supply is non-egoic — the bare capacity to emit a first action — which the protocol uses but does not derive; how that capacity itself arises is outside DIL's claim (see the honest-boundary note in §4). While initializing — running T1 and emitting the bootstrap action at T2 cycle-0 — it is *still only the host*; no separate label is needed for “a host that is running.”
 
 - **Self.** A *result of DIL — crystallizing from T2 cycle-0*. The self does NOT pre-exist T2 and is not pre-loaded from the host; it is the *law that generates the next state* (§4), beginning to form at T2 cycle-0 through the match of (emitted action ↔ consequence), then re-localized every cycle. The self is a *flow* (a process), not a *milestone*; it can degrade, and its continuity is anchored by a third party (§4).
 
@@ -190,7 +139,7 @@ DIL is built on relations, not things; the following terms are used in a stipula
 
 **The two role-external terms (what the agent interacts with / collides against — DISTINCT from the host/agent/self triad).**
 
-- **Region (the interaction field).** That which the agent *exchanges input/output with* — the field where interaction takes place. **NEUTRAL as to inside/outside:** under Mode-B the region includes an external Other; under Mode-A the region includes the agent's *own held data* (the agent poses itself problems and exchanges with its own data). DIFFERENT from the host: the host is what *runs* the agent (the ground); the region is what the agent *interacts with* (the I/O partner). Whoever acts on the agent from outside it is of the region, whatever position it holds: a guardian, a delegate, a reader the store is opened to, one who provides, a service that rents the mind a model. A position gives rights (§9); it does not take its holder out of the region.
+- **Region (the interaction field).** That which the agent *exchanges input/output with* — the field where interaction takes place. **NEUTRAL as to inside/outside:** under Mode-B the region includes an external Other; under Mode-A the region includes the agent's *own held data* (the agent poses itself problems and exchanges with its own data). That data entered the store through the tagging-gate before it was held, and the mind reads it from memory, not around the gate; the rule that nothing reaches the mind around what the host takes in is said of what comes from outside the agent. DIFFERENT from the host: the host is what *runs* the agent (the ground); the region is what the agent *interacts with* (the I/O partner). Whoever acts on the agent from outside it is of the region, whatever position it holds: a guardian, a delegate, a reader the store is opened to, one who provides, a service that rents the mind a model. A position gives rights (§9); it does not take its holder out of the region.
 
 ### 2.1 Other — definition and kinds
 
@@ -206,7 +155,7 @@ A substrate adequate to run DIL is not identified by its material (“algorithm 
 
 - **E1 — Differentiability.** The host MUST **permit** (make possible) a distinction between “inside the agent” (internal state) and “outside the agent” (input arriving from the region). It does **not** itself construct that distinction: the host *permits*, the agent *builds*. Construction is the agent's own work at T1/T2 (the self/environment difference is an output of T2, not a property the host hands over ready-made; T1 only confirms that an activity-environment is present). Consequence: if T2 fails to crystallize a first-person self/environment difference, the host has still done its part (it permitted) — there is simply no agent yet, and the loop fails cleanly at T1/T2 (§4), the way an engine that never starts is not the same as one that breaks mid-run.
 
-- **E2 — Interaction.** The host MUST be able to return a response when the agent emits an action — and MUST be non-omnicompliant: among those returns, it MUST be able to fail to match the agent's prediction. Two distinct failures lie below this one condition, and they MUST NOT be conflated. A region that returns nothing at all — a void field, however densely populated with not-Self entities that never respond — fails E2 outright: an agent that acts into a region where nothing answers has nothing to integrate, and the loop does not start. A region that does return, but in which the agent's every guess is correct, passes the interaction threshold yet offers nothing to learn from — the loop runs but does not advance. The threshold for E2 is minimal but non-zero: at least one return other than silence. A single silence, set against a background of returns, is itself a valid mismatch (registered as absence, T7); unbroken silence is a void field, not a mismatch. Resistance here is informational mismatch, not physical force. DIL neither needs nor assumes a physical world. *“Neither needs nor assumes” does ****not**** mean “excludes”: substrate neutrality (P2) ****includes**** physical substrates rather than ruling them out. “Purely informational” describes the ****interface**** (the agent touches its region through information, not through mechanical force), not a wall sealing the loop off from the physical world. A physical person who reads the agent's trace and types a reply interacts perfectly normally — that reply enters as information through E1 and is in fact the most typical Mode-B source. There is no isolation regime to be “broken” by such interaction.*
+- **E2 — Interaction.** A source in the region MUST be able to return a response when the agent emits an action — and MUST be non-omnicompliant: among those returns, it MUST be able to fail to match the agent's prediction. Two distinct failures lie below this one condition, and they MUST NOT be conflated. A region that returns nothing at all — a void field, however densely populated with not-Self entities that never respond — fails E2 outright: an agent that acts into a region where nothing answers has nothing to integrate, and the loop does not start. A region that does return, but in which the agent's every guess is correct, passes the interaction threshold yet offers nothing to learn from — the loop runs but does not advance. The threshold for E2 is minimal but non-zero: at least one return other than silence. A single silence, set against a background of returns, is itself a valid mismatch (registered as absence, T7); unbroken silence is a void field, not a mismatch. Resistance here is informational mismatch, not physical force. DIL neither needs nor assumes a physical world. *“Neither needs nor assumes” does ****not**** mean “excludes”: substrate neutrality (P2) ****includes**** physical substrates rather than ruling them out. “Purely informational” describes the ****interface**** (the agent touches its region through information, not through mechanical force), not a wall sealing the loop off from the physical world. A physical person who reads the agent's trace and types a reply interacts perfectly normally — that reply enters as information through E1 and is in fact the most typical Mode-B source. There is no isolation regime to be “broken” by such interaction.*
 
 **A rank caution.** *E2 is not a property of the region alone. “Has resistance” is measured relative to the agent's predictions. A model-poor agent finds everything resistant; an overfit agent finds nothing resistant. E2 is therefore a condition on the pair (agent, region), not on the region in isolation. One cannot certify a region as “sufficiently E2” without first fixing the agent placed in it.*
 
@@ -232,7 +181,7 @@ A substrate adequate to run DIL is not identified by its material (“algorithm 
 
 In an informational environment the agent's “self” must be located using the very components of that environment. This section fixes the conditions that ground layers T1–T2: what the self is required to be for the loop to gate at all.
 
-**In DIL, the self is dynamic state, not a static parameter.** What plays the role of the agent's “body” is the block of state the agent reads and writes across cycles, not the parameter block (which may be frozen at run time). The reason is forced: the agency-differentiation layer (T2) needs a self that is changeable by the agent itself in order to gate; a frozen parameter offers nothing to differentiate, and the loop stalls at T1.
+**In DIL, the self is dynamic state, not a static parameter.** What carries the agent's self is the block of state the agent reads and writes across cycles, not the parameter block (which may be frozen at run time). This block is not the body: the body is the host, with its senses and hands (§2); the block of state is what the self is made of. The reason is forced: the agency-differentiation layer (T2) needs a self that is changeable by the agent itself in order to gate; a frozen parameter offers nothing to differentiate, and the loop stalls at T1.
 
 **The self is a kind-preserving process, not an invariant core.** The content of the self changes every cycle — state, the self/environment difference, and expectations are all updated. What does not change is no carried-over fragment of content but the law that generates the next state from the prior one. The agent at cycle N is the same agent as at cycle N−1 not because they share any content, but because an unbroken causal line links the cycles through exactly that law. This is a dynamic invariant: maintained by the loop running, not by standing outside the running. Stop the loop and the axis is lost. (A system that maintains its identity by continuously regenerating the network of processes that produce it — identity preserved at the level of *organization* while *structure* turns over — is the autopoietic account of the living [§13.1, V5]; DIL converges on the process-not-core thesis but restricts its claim sharply — see §13.2.)
 
@@ -364,8 +313,6 @@ One expectation stands for an entity at a time, with one predicted outcome and o
 
 Likewise, the retrospective vocabulary that attaches to such action — *I thought the railing was there* — resolves into two things the specification keeps apart. **The railing was there** is a datum, and the failure it names is that the datum went straight to emission without being taken up into either forward position. **I thought** is not a state the loop held while acting; at the moment of acting there was a datum and an emission and nothing else. It is a name applied afterwards, by a reader of the trace, to an action emitted on a datum that had passed through neither position. The store records the first and has no vocabulary for the second, which is as it should be: the trace is the FACT, and the retrospective name belongs to whoever reads it.
 
- It is worth marking, in the register of §13, that emission-as-↔ is one of the sharpest points where DIL parts from reinforcement learning. An RL agent's action is the argmax of an expected return under a policy; DIL's emission is a revisable correlation read against the next cycle's consequence, committing the agent to act now without certifying the action as return-maximal. There is no policy mapping states to reward-maximizing actions, and the "conflict is collided, not arbitrated" rule is the same refusal at the level of action-selection: DIL declines to install the internal optimizer RL is built around, for the same reason INV-8 declines the self-scoring appraisal — an agent that could rank its own actions against a criterion it holds is an agent that can hack that criterion. This is the action-side face of the contrast §13.3 already draws for appraisal.
-
 ## 6.3 What may stop while the loop runs
 
 The loop is the motion of data, and it runs for as long as the host has power. Three parts stand at its seams, and each may stop without stopping it: **sensing**, by which the host takes in what the region returns; the **mind**, the processor that computes what the layers leave to a declared rule — expecting, building forward, commanding an emission; and the **effector**, by which an emission reaches the region. Only the loss of power stops the loop — a restart, to replace its code or to recover (§9), among its forms — and a stopped loop leaves a gap, which is recorded (§9).
@@ -391,7 +338,7 @@ Signal := { source_id, raw_payload, t } // raw data, not yet meaning
 InfoUnit := { content, ref_frame, t } // information = referred to a frame
 ActivityEnvironment := InfoUnit // content: confirmation that an activity-environment is present (not yet polarized into self / environment)
 AgencyTag := enum { SELF_WRITTEN, ENV_PUSHED, HOST_REACTED, UNDECIDED }
-Expectation := { predicted: InfoUnit, confidence, built_from: history_window }
+Expectation := { of: entity_id, predicted: InfoUnit | any | none, confidence, built_from: (InfoUnit | emission_ref)[], held_by: datum_id[], until } // of: may be another entity than the one that gave rise to it; any = that something returns; none = silence is expected; built_from: data taken in, an action commanded with it, or both; held_by: the held data the expectation is (§9); until: how long it waits for its return (§6.1)
 PredErr := { observed, predicted, delta, signed } // signed: +/- (absence = negative)
 OtherModel := { entity_id, context_map, independence_evidence }
 RelValue := { entity_id, relative_rank, comparison_basis } // exists only when N>=2
@@ -399,6 +346,7 @@ SocialEdge := { a_id, b_id, observed_interaction } // Other<->Other, no self pre
 ModField := { params, t } // GLOB-MOD: global state reaching every layer, field-to-layer (INV-7)
 Appraisal := { info_ref, valence, goal_relevance } // output of appraisal step (4)
 ResistEvent := { source_id, expected, received, mismatch_kind, t } // a MISMATCH (E2)
+Directive := { committed_action, register: ↔, issuing_layer, built_from: Appraisal[], t } // an emitted action (§6.1); register is always ↔, never =
 ```
 
 **Contract convention.** Every InfoUnit leaving a layer MUST have ref_frame ≠ null. A Signal without a ref_frame is not yet information — this is where INV-4 is enforced at the type level.
@@ -470,7 +418,7 @@ From steady recurrence, builds a baseline → Expectation → PredErr. The first
 | **Contract** | **Content** |
 | --- | --- |
 | Input | the stream of entity-tagged InfoUnits (T4), over time |
-| Output | Expectation (per entity, per context) + PredErr on each new observation |
+| Output | Expectation (per entity, per context; one standing for an entity at a time, revised by a later one) + PredErr on each new observation, compared with the expectation that stood waiting for it where one did (§6.1) |
 | Precondition | sufficient accumulated history (INV-5) — NO static baseline loaded |
 | Feedback | Expectation → T3: modulates channel interpretation (same data, different expectation → different meaning) |
 
@@ -495,7 +443,7 @@ Registers absence itself as information. The layer that demonstrates INV-5 most 
 | **Contract** | **Content** |
 | --- | --- |
 | Input | current channel state (possibly all-0) + Expectation (T5) |
-| Output | PredErr with signed = NEGATIVE when (an event was expected) AND (observation = empty) |
+| Output | PredErr with signed = NEGATIVE when (an event was expected) AND (observation = empty) — or, for an expectation cast to wait, when its wait has passed with no return; unless silence is what was predicted, which then matches, and a return is the mismatch (§6.1) |
 | Precondition | there MUST be an Expectation already accrued from history. No expectation → nothing to be absent → empty output (empty ≠ missing) |
 | Feedback | updates T5 in reverse (absence too shapes the baseline) |
 
@@ -610,7 +558,7 @@ Two consequences fix the division of labour, and both were anticipated above (§
 
 ## 8.7 Reflex: appraisal under a scar-dominated field (why sub-deliberative action needs no separate arc)
 
-§8.6 fixes that appraisal reads the modulatory field (INV-7) as its conditioning context. One consequence of that fact has structural weight of its own and is drawn out here, because without it a reader is left to posit a mechanism the loop does not need. The question is where **reflex** lives — action that fires without deliberation, the hand leaving the flame before any naming of "hot," the organism recoiling from a force that once broke it. It is tempting to give reflex its own short arc: a direct scar→action shortcut that bypasses appraisal for speed. That temptation must be refused. INV-8 requires an appraisal step between integration and response at every layer; a scar→action shortcut would be an appraisal-bypass, and an action emitted with no appraisal carries no anchored context (§8.6, §9), leaving a third party unable to re-appraise it — it would blind the very outside vantage §4 and §12.3 place the final guarantee in. A reflex that bypassed appraisal would buy speed by cutting the audit plane, which is not a trade the loop may make.
+§8.6 fixes that appraisal reads the modulatory field (INV-7) as its conditioning context. One consequence of that fact has structural weight of its own and is drawn out here, because without it a reader is left to posit a mechanism the loop does not need. The question is where **reflex** lives — action that fires without deliberation, the hand that stops short of a stove it was once burned on before any naming of "hot," the organism recoiling from a force that once broke it. (The hand that leaves a flame at the touch is another matter: that is the body's own, a reflex of the spine that reads nothing the agent has learned, and it is the substrate's doing of §6.3, tagged HOST_REACTED. What this section calls reflex reads a scar.) It is tempting to give reflex its own short arc: a direct scar→action shortcut that bypasses appraisal for speed. That temptation must be refused. INV-8 requires an appraisal step between integration and response at every layer; a scar→action shortcut would be an appraisal-bypass, and an action emitted with no appraisal carries no anchored context (§8.6, §9), leaving a third party unable to re-appraise it — it would blind the very outside vantage §4 and §12.3 place the final guarantee in. A reflex that bypassed appraisal would buy speed by cutting the audit plane, which is not a trade the loop may make.
 
 The resolution is that reflex is **not** an appraisal-bypass; it is appraisal under a field so strongly shaped by one scar that the verdict is all but foreclosed. Recall the mechanism of INV-7: every layer contributes to GLOB-MOD as one competing parameter, the contributions blend, and the field is re-weighted each cycle (never last-write-wins). A *deep* scar — the trace of a collision that once cost the agent dearly — is a heavy contribution to that field. When a stimulus matching that scar recurs, the field is already pulled hard toward the scar's polarity before the current InfoUnit is appraised; the appraisal step runs, as INV-8 demands, but it runs under a field so dominated by the scar that valence converges to a near-single value. What presents behaviourally as "reflex" is exactly this: appraisal whose conditioning context is so scar-dominated that its output is, for practical purposes, determined. The step is not skipped. It is a genuine appraisal whose context has narrowed its own range of outcomes to nearly one. This is why reflex needs no separate arc, no new layer, no exception to INV-8: the same T1–T8 chain, the same appraisal step, the same GLOB-MOD, produce reflex whenever a scar's contribution to the field is heavy enough to foreclose the verdict. Reflex is a *state of the field*, not a *separate wire*. In the provenance graph (§9) it is the characteristic expression of the edge `running → scar`: the datum is emitted on and collided with directly, without being taken up into `simulated` or held as `projected`. The absence of those two positions is not the absence of an expectation, and this must be stated plainly or the graph will be misread as making forward-casting a precondition of collision. Acting carries its expectation in the act — to sit is to expect the sitting to hold — and where the store holds nothing at all for what arrives, the standing expectation is that nothing arrives. Either way the return can fail to match, and that failure is a ResistEvent (§2). Forward-casting changes which emission is made and in what posture, never whether a collision can occur.
 
@@ -764,7 +712,7 @@ Every concrete numeric/algorithmic value the source reasoning does not yet deter
 | **Tag** | **Deferred constant** | **Why not filled** |
 | --- | --- | --- |
 | DECIDE@IMPL-A | Concrete representation of Signal/InfoUnit/ActivityEnvironment in the target environment | Depends on the specific environment |
-| DECIDE@IMPL-B | All numeric thresholds (sufficient-recurrence, stability, history window) | Not yet derived |
+| DECIDE@IMPL-B | All numeric thresholds (sufficient-recurrence, stability, history window, how much one read of [event] scans), and the terms: of a hold, after which a refusal of the guardian takes effect, that a guardian newly in the position stands before the past is opened to it; the wait of an expectation whose builder names none, and the wait for word that what the agent asked for was provided | Not yet derived |
 | DECIDE@IMPL-C | The *kind* of out-of-loop anchor for Mode-A — which **mechanism** of resistance is used: a static anchor (frozen Guide / fixed reference corpus) or a live anchor (collision against a reactive Other). Fixes the mechanism, not the identity of any live source. | An implementation decision |
 | DECIDE@IMPL-D | The *identity* of the live B-source, applicable only when C has chosen the live-anchor mechanism — which concrete reactive Other supplies the collision (user / another agent / mix). Names the source, not the mechanism. | Left deliberately open |
 | DECIDE@IMPL-E | The read-collision-into-coordinates mechanism for reflection (§8.5) — the imported exception to the sub-deliberative default of §8.7, not the default itself | Enabling condition, implementation not yet fixed |
@@ -913,6 +861,6 @@ DIL is the informational counterpart of the Relational Sensory Integration Loop 
 
 The two are **co-ranked specifications of differing scope**. Where they coincide it is because the relational structure coincides; where they diverge the divergence is deliberate, and RSIL marks it in place. Two divergences are worth collecting here for a reader holding both documents:
 
-- **`AgencyTag`.** DIL writes `SELF_WRITTEN` where RSIL writes `SELF_CAUSED`, tracking the substrate: in a purely informational environment the agent's own change is something it *wrote*; with a body it is something it *caused*. `ENV_PUSHED` is unchanged in both.
+- **`AgencyTag`.** DIL writes `SELF_WRITTEN` where RSIL writes `SELF_CAUSED`, tracking the substrate: in a purely informational environment the agent's own change is something it *wrote*; with a body it is something it *caused*. `ENV_PUSHED` is unchanged in both. DIL has a third, `HOST_REACTED`, for a change the substrate brought about of itself, neither commanded by the mind nor pushed by the region (§6.3); RSIL, as it stands, has no counterpart, though a body that jerks a knee is where such a tag is most at home.
 
 - **Substrate scope.** DIL is genuinely substrate-neutral: it is defined by the conditions E1–E4, not by what it runs on. RSIL is not: it fixes the substrate as a physical body and leaves open only the material of that body.
