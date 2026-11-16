@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 14:55 — docs: lệnh bị từ chối lúc khởi động được báo khi nào, dù lượt đó dừng hay chạy tiếp
+**Commit:** `e134e47`
+
+Plone chỉ ra (2026-11-16): câu ở protocol §4 và CONTEXT §7a, "told at the next start that runs", chỉ rõ nghĩa khi lượt khởi động từ chối lệnh khôi phục cũng dừng luôn. Nếu một implementation từ chối lệnh rồi vẫn chạy loop, người đọc không biết agent được báo ngay trong lượt đó hay phải đợi lượt sau.
+
+- **Mã (đã kiểm, không đổi):** `refuseRecovery` ghi bản ghi `turned-away` rồi ném lỗi; `start()` không bắt lỗi đó, nên lượt khởi động dừng và không chu kỳ nào chạy. Agent luôn được báo ở lượt khởi động sau mà loop chạy.
+- **Protocol §4:** câu được viết cho cả hai trường hợp. Thứ bị từ chối phải được ghi trước khi lượt đó dừng hoặc chạy chu kỳ đầu, và được báo cho chu kỳ đầu tiên chạy sau nó: ngay trong lượt đó nếu lượt ấy chạy tiếp, nếu không thì ở lượt khởi động sau mà loop chạy.
+- **CONTEXT §7a:** ghi rõ cách mã làm: `start()` ném lỗi và lượt đó dừng, nên agent được báo ở lượt sau, không bao giờ trong lượt đã từ chối.
+
+Chỉ đổi văn bản.
+
+---
+
 ### 14:41 — docs: INV-6 và mắt xích 2 có loại thứ ba; ghi chú về reflex giữ đúng chỗ chỉ; câu về host và body trong đặc tả
 **Commit:** `6f49ae5`
 
