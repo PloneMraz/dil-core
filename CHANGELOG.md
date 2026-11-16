@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 13:06 — fix: lệnh khôi phục bị từ chối lúc khởi động cũng để lại dấu vết; sửa câu chữ ở §4
+**Commit:** `cc380dc`
+
+AI cá nhân của Plone chỉ ra (2026-11-16) ba điểm sau commit `4d6df46`. Commit này xử lý hai điểm; điểm thứ ba (model thuê và câu "no exception" ở §3) chờ Plone chọn hướng.
+
+- **Mã chưa khớp với MUST ở §4:** lệnh khôi phục bị từ chối lúc khởi động, khi chưa có chu kỳ nào chạy, trước đây không để lại gì. Giờ nó được ghi thành bản ghi `turned-away` (`what`, `by` chưa kiểm và bị cắt ngắn, `why`) trước khi lượt khởi động kết thúc, và được báo thành `door:turned-away:recovery` ở lượt khởi động sau mà loop chạy. Áp cho mọi lý do từ chối lệnh, kể cả việc đặt bản sao lưu của agent khác lên một log đã có.
+- **Protocol §4:** cửa phải để lại dấu vết "whether or not the loop has yet run"; thứ một lượt khởi động từ chối trước chu kỳ đầu phải được ghi trước khi lượt đó kết thúc. Thêm câu phân định: khi daemon dừng thì không có ai ở cửa; thứ làm với store lúc đó thuộc khoảng mù (§9 *The gap*), không thuộc cửa.
+- **Protocol §4, câu chữ:** "and no exception to this" thành "and are no exception to this". Chữ "it" bị đẩy xa khỏi thứ nó chỉ được thay bằng "Whatever the host takes in, by its senses or at the door, an implementation MUST record as …".
+- **Bộ kiểm, inspector, sink:** nhận bản ghi `turned-away`. CONTEXT §7a cập nhật.
+- **Kiểm thử:** thêm khẳng định trong `newcomer.test.ts`. Tổng 586 bài, đều đạt.
+
+Từ commit này trailer ghi `Claude Opus 5.5`, vì mô hình làm việc đã đổi.
+
+---
+
 ### 08:21 — feat: người giữ vị trí cũng thuộc region; cửa của người giữ là của host, đánh dấu lời từ ngoài và ghi cả lần bị từ chối
 **Commit:** `4d6df46`
 
