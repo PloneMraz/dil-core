@@ -66,7 +66,7 @@ export interface T2Input {
   readonly lateral?: readonly unknown[];
   /**
    * What the substrate did of itself, as the host reports it this cycle
-   * (v0.4.0 §6.5): a change that matches one is the body's own doing — neither
+   * (v0.4.0 §6.5): a change that matches one came from the body — neither
    * the mind's command nor the region's push.
    */
   readonly reactions?: readonly unknown[];
@@ -156,7 +156,7 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
           // The self/environment line is not yet trusted.
           agency = "UNDECIDED";
         } else {
-          // The mind's command first; then the body's own doing; what neither
+          // The mind's command first; then what came from the body; what neither
           // accounts for, the region pushed.
           agency = matchable.some((a) => matches(a, change.value))
             ? "SELF_WRITTEN"

@@ -30,7 +30,7 @@ export interface RunningOutput {
  * `HOST_REACTED` (v0.4.0 §6.5; Plone, 2026-11-16): a change the substrate
  * brought about of itself, reacting as a body does. The mind did not command
  * it, so it is not SELF_WRITTEN; and the region did not push it, so it is not
- * ENV_PUSHED. It is the agent's own, and the body's.
+ * ENV_PUSHED. It came from the body, and is the agent's own.
  */
 export type AgencyTag = "SELF_WRITTEN" | "ENV_PUSHED" | "HOST_REACTED" | "UNDECIDED";
 

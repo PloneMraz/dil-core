@@ -93,7 +93,7 @@ export interface PreexistingMemory {
 
 /**
  * Something the substrate does of itself when it is acted upon (protocol v0.4.0
- * §6.5): no emission, no expectation, the body's and not the mind's.
+ * §6.5): a reaction: no emission, no expectation; it comes from the body, not from the mind.
  */
 export interface ReactionFaculty {
   /** The name the log knows it by: a reaction the host reports says which. */
