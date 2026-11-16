@@ -25,7 +25,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ReactionDeclared, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord,
-  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, SettledRecord, WithdrawalRecord, ArchiveRecord,
+  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, WithdrawalRecord, ArchiveRecord,
 } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
@@ -209,10 +209,10 @@ export interface SerializedManifest {
  * withdrawn or taking effect, the guardian taken back: the record as it is, its kind
  * under `form`. None is of a datum; none has tags to set in order.
  */
-type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord;
+type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord | TurnedAwayRecord;
 type Serialized<T extends { readonly kind: string }> = T extends unknown ? Omit<T, "kind"> & { readonly form: T["kind"] } : never;
 export type SerializedOfTheLog = Serialized<OfTheLog>;
-const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled"];
+const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled", "turned-away"];
 const isOfTheLog = (rec: LogRecord): rec is OfTheLog => OF_THE_LOG.includes(rec.kind);
 const isSerializedOfTheLog = (rec: SerializedEventRecord): rec is SerializedOfTheLog => OF_THE_LOG.includes(rec.form);
 

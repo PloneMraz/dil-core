@@ -943,7 +943,25 @@ export type LogRecord =
   | RefusalWithdrawnRecord
   | ReacceptanceRecord
   | TakingUpRecord
-  | SettledRecord;
+  | SettledRecord
+  | TurnedAwayRecord;
+
+/**
+ * Something tried at the keeper's door and turned away before the loop ran
+ * (v0.4.0 §4: what is done to the body "MUST leave its mark whether or not it
+ * was let in"): an order of recovery a start refused. While the loop runs, what
+ * is turned away enters as a signal and is recorded so; before it runs there is
+ * no cycle to meet it, so it is recorded here, and told at the next start that
+ * runs. `by` is who the attempt claimed it came from, unchecked and cut short;
+ * `why` is the keeper's reason.
+ */
+export interface TurnedAwayRecord {
+  readonly kind: "turned-away";
+  readonly what: string;
+  readonly by: string;
+  readonly why: string;
+  readonly t: number;
+}
 
 /** The time a record says it was written at (a seal's: when its cycle closed). */
 export function recordTime(r: LogRecord): number {
@@ -1027,6 +1045,10 @@ export function recordTakingUp(r: Omit<TakingUpRecord, "kind">): TakingUpRecord 
 }
 
 /** Build a `settled` line: the newcomer's term passed and the agent did not refuse it. */
+export function recordTurnedAway(what: string, by: string, why: string, t: number): TurnedAwayRecord {
+  return { kind: "turned-away", what, by: by.slice(0, 64), why: why.slice(0, 200), t };
+}
+
 export function recordSettled(r: Omit<SettledRecord, "kind">): SettledRecord {
   return {
     kind: "settled", name: r.name, publicKey: r.publicKey, ...(r.identity !== undefined ? { identity: r.identity } : {}),

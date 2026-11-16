@@ -28,7 +28,7 @@ import { EpochNotHeldError } from "../store/cipher.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { checkConformance } from "../conformance/checker.js";
 import { createEventLog } from "../store/event-log.js";
-import type { CommitRecord, EntryActivity, LogRecord, SettledRecord, TakingUpRecord } from "../store/resist-event.js";
+import type { CommitRecord, EntryActivity, LogRecord, SettledRecord, TakingUpRecord, TurnedAwayRecord } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
 
 type Keys = Identity & BoxKey;
@@ -282,9 +282,17 @@ test("the backup: in its term it opens the log and the restore points from its t
     // The keeper's old parts still hold that point: the newcomer may have been handed it. Its order is refused all the same.
     const old = openBackup(w.place, [{ name: "the keeper", boxPrivateKey: keeper.boxPrivateKey }]);
     assert.throws(() => w.start(theProvider(), { order: order(before), point: old.points.get(before)! }), /recovery refused: it is given under 0 signature/);
+    // Turned away before the loop ran, it leaves its mark all the same (§4): in the log now, and told at the next start that runs.
+    const away = w.log().filter((r): r is TurnedAwayRecord => r.kind === "turned-away");
+    assert.deepEqual(away.map((r) => [r.what, r.by]), [["recovery", "the provider"]]);
+    assert.match(away[0]!.why, /0 signature/);
     // …and to one made since, it does.
     const back = w.start(theProvider(), { order: order(since), point: mine.points.get(since)! });
     w.step(back, 1);
+    const told = w.log().filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
+      .map((r) => r.datum.payload as { entity?: string; value?: { times?: number; outside?: { by: string; checked: string } } })
+      .filter((x) => x.entity === "door:turned-away:recovery");
+    assert.deepEqual(told.map((x) => [x.value!.times, x.value!.outside]), [[1, { by: "the provider", checked: "none" }]]);
     assert.equal(w.log().filter((r) => r.kind === "recovery").length, 1);
     assert.equal(w.conformance().claims.find((c) => /newly in the position/.test(c.claim))!.verdict, "pass");
 

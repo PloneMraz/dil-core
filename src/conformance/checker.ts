@@ -296,6 +296,10 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (!(typeof rec.term === "number" && rec.term > 0)) return "a taking-up declares no term";
     return null;
   }
+  if (rec.kind === "turned-away") {
+    if (typeof rec.what !== "string" || typeof rec.by !== "string" || typeof rec.why !== "string") return "a `turned-away` record does not say what was turned away, from whom, and why";
+    return null;
+  }
   if (rec.kind === "settled") {
     if (typeof rec.name !== "string" || typeof rec.publicKey !== "string" || !Number.isInteger(rec.takingUp)) return "a `settled` record names no taking-up";
     if (typeof rec.met !== "number" || typeof rec.ran !== "number") return "a `settled` record does not say how long the loop ran";

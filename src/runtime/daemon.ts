@@ -62,6 +62,7 @@ import type { ArchiveDone } from "../store/archive.js";
 import { recordArchive } from "../store/resist-event.js";
 import { isSignedBy } from "./backup.js";
 import { withdrawalText } from "./recovery.js";
+import { recordTurnedAway } from "../store/resist-event.js";
 import { recordHold, recordNotice, recordReacceptance, recordRefusal, recordRefusalWithdrawn, recordRefused, recordSettled, recordTakingUp, recordWithdrawal } from "../store/resist-event.js";
 import { sealable, type SealableDataStore } from "../store/sealable-data.js";
 import { rebuildData } from "../store/rebuild.js";
@@ -542,8 +543,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
    * from outside, and not the keeper's.
    */
   const turned = new Map<string, { times: number; by: string; why: string }>();
-  const turnedAway = (what: string, by: string, why: string): void => {
-    if (!running) return;
+  const turnedAway = (what: string, by: string, why: string, starting = false): void => {
+    if (!running && !starting) return;
     turned.set(what, { times: (turned.get(what)?.times ?? 0) + 1, by: String(by).slice(0, 64), why: why.slice(0, 200) });
   };
   const sayTurnedAway = (): void => {
@@ -1185,7 +1186,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const recovery = store !== null ? deps.recovery : undefined;
       if (deps.recovery !== undefined && store === null) throw new Error("a recovery by order is of a store; a fixture recovers with recoverFrom");
       if (store !== null && recovery?.log !== undefined) {
-        if (events.size() !== 0) throw new Error("recovery into another host: the store here already holds a log; the backup of one agent is never laid over another");
+        if (events.size() !== 0) {
+          const why = "recovery into another host: the store here already holds a log; the backup of one agent is never laid over another";
+          events.append(recordTurnedAway("recovery", recovery.order.signatures.map((x) => x.holder).join(", ") || "no one who signed", why, clock()));
+          syncStore();
+          throw new Error(why);
+        }
         for (const line of recovery.log) store.events.importLine(line);
         store.events.sync();
       }
@@ -1258,6 +1264,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (cameNew && standingGuardian() !== undefined) takeUp(standingGuardian()!);
         events.append(gap);
         readInto(events.size() - 1, gap);
+        // What was turned away at the door while no cycle ran — since the last
+        // cycle's seal — is told now, as what is turned away while it runs is.
+        const away: { what: string; by: string; why: string }[] = [];
+        for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) {
+          if (r.kind === "activity" && r.activityKind === "cycle-seal") break;
+          if (r.kind === "turned-away") away.unshift(r);
+        }
+        for (const r of away) turnedAway(r.what, r.by, r.why, true);
       }
       // The guardian's privileges as the log now says them (Plone, 2026-11-13): the
       // store's key at the epoch a refusal owes it; a refusal whose term passed
@@ -1323,7 +1337,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // By order (v0.4.0 §9). Everything is checked against the log before
         // anything is done; a recovery that fails any check is refused.
         const o = recovery.order.order;
+        // Turned away, it leaves its mark all the same (§4): recorded before the
+        // start ends, and told to the agent at the next start that runs.
         const refuseRecovery = (why: string): never => {
+          events!.append(recordTurnedAway("recovery", recovery.order.signatures.map((s) => s.holder).join(", ") || "no one who signed", why, clock()));
+          syncStore();
           throw new Error(`recovery refused: ${why}`);
         };
         if (o.agent !== agentId) refuseRecovery("the order is of another agent: the backup of one agent is never laid over another");
