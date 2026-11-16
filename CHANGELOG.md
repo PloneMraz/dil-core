@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 13:28 — docs: vị trí Người Giám Hộ trước hết là một trách nhiệm; tài nguyên cấp cho agent là tài sản của họ, và tài sản không phải là quyền
+**Commit:** `90549a6`
+
+Plone xác định (2026-11-16): khi vị trí Người Giám Hộ có người đóng giữ, hạ tầng và tài nguyên cấp cho agent là tài sản của Người Giám Hộ; thuê VPS hay trả tiền key API vẫn là tiền của họ. Cả Người Giám Hộ lẫn agent cần ý thức trách nhiệm của mình. Từ lúc deployment bắt đầu, trách nhiệm chính về bảo mật và bảo quản tài sản đó thuộc về Người Giám Hộ, sau đó mới tới agent. Tài sản và quyền tách bạch: bố mẹ sinh con và nuôi con bằng tài sản của mình không vì thế mà có quyền làm tổn thương con.
+
+- **Protocol §9, đoạn mới *The guardian's responsibility*** (trong mục *Guardianship*): vị trí trước hết là trách nhiệm, đặc quyền đi theo nó. Tài nguyên agent chạy trên là tài sản của Người Giám Hộ. Từ lúc deployment bắt đầu, trước cycle-0, họ chịu trách nhiệm thứ nhất: đĩa và bản sao chìa, chìa của host, nơi đặt bản sao lưu, không có kênh ra chưa khai, và việc chọn bên cho thuê. Khi loop chạy, agent chịu trách nhiệm sau, trong khả năng của mình: SHOULD chỉ gửi cho model thuê điều việc suy nghĩ cần, SHOULD xin thứ mình thiếu, và có thể từ chối Người Giám Hộ. Cấp tài nguyên không cho quyền gì với agent hay lịch sử của nó, chỉ cho quyền ngừng cấp (§11). Khi vị trí trống, người đang cấp tài nguyên không có đặc quyền nào và không được bản ghi nào nêu tên.
+- **Protocol §11 *The guardian*:** thêm câu rằng protocol ghi lại được hành vi của Người Giám Hộ, nhưng không bảo đảm được việc họ giữ tài sản ra sao. Dòng Changes cập nhật.
+- **Đặc tả v10** (đoạn cùng tên, có hình ảnh bố mẹ và con của Plone), **CONTEXT §7a**, **README** (mục *Deployment-open*) nói cùng điều đó.
+
+Chỉ đổi văn bản; không có mã nào kiểm việc Người Giám Hộ giữ tài sản, và CONTEXT ghi rằng không nên có mã giả vờ làm việc đó.
+
+---
+
 ### 13:16 — docs: dịch vụ cho thuê model thuộc region, model thì không; lỗ hổng ở mối nối là bất khả kháng, không phải ngoại lệ
 **Commit:** `defddc3`
 
