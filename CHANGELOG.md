@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 14:41 — docs: INV-6 và mắt xích 2 có loại thứ ba; ghi chú về reflex giữ đúng chỗ chỉ; câu về host và body trong đặc tả
+**Commit:** `6f49ae5`
+
+AI cá nhân của Plone chỉ ra (2026-11-16) bốn chỗ còn sót, hoặc mới sinh ra từ các lần sửa trong ngày.
+
+- **INV-6 chưa có `HOST_REACTED`:** bảng invariant ở protocol §5 và đặc tả §5, cùng mắt xích 2 trong bảng ở §6 của cả hai văn bản, vẫn chỉ ghi hai loại. Lỗi có từ commit `7dd7f00`. Giờ cả bốn chỗ ghi ba loại: self-written, environment-pushed, hoặc a reaction of the host. Chú thích của `assertAgencyClassified` (`invariants/guards.ts`) sửa theo, và test của INV-6 kiểm thêm `HOST_REACTED`.
+- **Protocol §5, ghi chú về reflex:** hai câu về phản xạ và phản ứng chen giữa "simulated … projected" và câu "The absence of those two states …", nên "those two" dễ bị đọc là chỉ phản xạ và phản ứng. Hai câu đó được chuyển xuống cuối đoạn, trước dòng parent derivation.
+- **Đặc tả §2, định nghĩa Host:** "The host need only be able to return" thành "The host need only be able to take in a return, and a source in its region to give one". Đây là chỗ sót của điểm 2 ở commit `d546196`.
+- **Đặc tả §4:** "(§2)" thành "(§1.5)", nơi thật sự có cụm "senses and hands". "what the self is made of" thành "what carries the self, which is a law, not a content-core", để không va với định nghĩa self là một luật.
+
+586 bài kiểm thử vẫn đạt.
+
+---
+
 ### 14:33 — docs: phản xạ xuất phát từ mind, phản ứng xuất phát từ cơ thể; khác ở nguồn, không ở sở hữu
 **Commit:** `48d76c3`
 
