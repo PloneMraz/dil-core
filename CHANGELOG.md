@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-16
 
+### 13:16 — docs: dịch vụ cho thuê model thuộc region, model thì không; lỗ hổng ở mối nối là bất khả kháng, không phải ngoại lệ
+**Commit:** `defddc3`
+
+AI cá nhân của Plone chỉ ra (2026-11-16): theo câu "no exception" mới ở §3, bên giữ model thuê thuộc region vì có thể sửa lời đáp, nhưng lời đáp tới mind theo kênh của model, không qua giác quan hay cửa; người đọc kỹ có thể thấy đó là một ngoại lệ. Plone làm rõ: thứ thuộc region là dịch vụ cho thuê LLM, không phải LLM. LLM, local hay thuê, chỉ là phần tư duy của mind. Vấn đề là nhà cung cấp có thể khai thác mối nối để can thiệp vào mind; đó không phải ngoại lệ mà là lỗ hổng bất khả kháng khi dùng LLM thuê, thuộc về quản lý hạ tầng và tài nguyên, và là lý do có dòng SHOULD khuyến nghị LLM local.
+
+- **Protocol §3 *Region*:** thêm "a service that rents the mind a model" vào danh sách những ai thuộc region.
+- **Protocol §4:** sau câu "no exception": dịch vụ cho thuê model cũng thuộc region, và mối nối không phải một lối vào; thứ dịch vụ làm qua mối nối là xâm nhập vào mind, protocol không thừa nhận và không đóng được (§11).
+- **Protocol §9:** model là tư duy của mind dù chạy ở đâu và không thuộc region; dịch vụ thì thuộc region và giữ đầu bên kia của mối nối.
+- **Protocol §11 *A rented model*:** đoạn mở đầu nói rõ đây là lỗ hổng, không phải ngoại lệ của §4, và là vấn đề hạ tầng; danh sách dùng chữ "the service" thay cho "the keeper"; mục *It may be altered* ghi dịch vụ với tay vào tư duy của mind qua mối nối.
+- **Đặc tả v10, CONTEXT §5a, README, chú thích `endpoint.ts`** nói cùng điều đó. CONTEXT ghi thêm: không đưa lời đáp của model thuê qua tagging-gate để "sửa" lỗ hổng, vì việc đó không đổi ai đang giữ mối nối.
+
+Chỉ đổi văn bản và chú thích; 586 bài kiểm thử vẫn đạt.
+
+---
+
 ### 13:06 — fix: lệnh khôi phục bị từ chối lúc khởi động cũng để lại dấu vết; sửa câu chữ ở §4
 **Commit:** `cc380dc`
 
