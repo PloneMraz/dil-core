@@ -4,6 +4,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-18
+
+### 20:51 — docs: trích dẫn DOI mới 10.57967/hf/11681, bản chụp ở a906a5a (phiên bản 0.3.0, protocol v0.4.0)
+**Commit:** `cc074a0`
+
+Plone đã tạo DOI mới cho dataset Hugging Face (2026-11-18). Bản ghi DataCite của `10.57967/hf/11681` ghi version `a906a5a`, tác giả "Huỳnh Mai Phúc (Plone Mraz)", và quan hệ `IsNewVersionOf` với `10.57967/hf/11446`. `a906a5a` cũng là `main` trên Hugging Face lúc kiểm.
+
+- **`CITATION.cff`:** `version` 0.3.0, `date-released` 2026-11-18, thêm trường `doi`. Danh sách `identifiers` có DOI mới (bản chụp ở `a906a5a`, protocol v0.4.0) và giữ DOI cũ, ghi là phiên bản trước (`38af037`, protocol v0.3.9, phiên bản 0.2.0). Phần `abstract` viết lại theo mô hình đã chốt: protocol là chuẩn của cả agent, gồm host.
+- **README, mục *Citation*:** BibTeX đổi sang `version = {0.3.0}`, `doi = {10.57967/hf/11681}`, kèm ghi chú bản chụp ở `a906a5a`.
+- **README, mục *License*:** câu về bản DOI cũ ghi rõ `10.57967/hf/11446` ở `38af037` thuộc giấy phép MIT-0 trước đây, còn DOI mới ở `a906a5a` thuộc giấy phép hiện tại.
+
+Chỉ đổi văn bản. Bản phát hành 0.3.0 trên GitHub vẫn chờ tới sau ngày 2026-12-04.
+
+---
+
 ## [Unreleased] — 2026-11-16
 
 ### 15:49 — docs: CONTEXT, AGENTS và README theo kịp: host thu nhận phản hồi, đủ danh sách DECIDE@IMPL, một chỗ ghi nguồn, bước build thứ bảy
