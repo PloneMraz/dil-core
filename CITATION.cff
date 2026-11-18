@@ -2,12 +2,14 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "dil-core: a reference implementation of the DIL (Data Integration Loop) protocol"
 abstract: >-
-  dil-core is a reference implementation of the DIL protocol: a self-enriching
-  data-integration loop operating in a purely informational environment, with an
-  append-only, hash-chained, audit-ready event trail. DIL is not a model, a
-  controller, or a library the host calls; it specifies the conditions under
-  which a self forms, fixing the invariants and the flow of data without ever
-  acting, emitting, or commanding.
+  dil-core is a reference implementation of the DIL protocol: the standard
+  protocol of an agent built on a self-enriching data-integration loop,
+  operating in a purely informational environment, with an append-only,
+  hash-chained, audit-ready event trail. The protocol is the standard of the
+  whole agent, its host included: it does not build the host, and it holds the
+  whole law by which data moves through it. DIL is not a model, a controller,
+  or a library the host calls; the law fixes the invariants and the flow of
+  data, and it is never the actor.
 type: software
 authors:
   - family-names: "Huynh"
@@ -16,12 +18,16 @@ authors:
     orcid: "https://orcid.org/0009-0009-0571-7151"
 repository-code: "https://github.com/PloneMraz/dil-core"
 license: PolyForm-Noncommercial-1.0.0
-version: "0.2.0"
-date-released: "2026-10-26"
+version: "0.3.0"
+date-released: "2026-11-18"
+doi: "10.57967/hf/11681"
 identifiers:
   - type: doi
+    value: "10.57967/hf/11681"
+    description: "Hugging Face snapshot of the repository at commit a906a5a (protocol v0.4.0, version 0.3.0)"
+  - type: doi
     value: "10.57967/hf/11446"
-    description: "Hugging Face snapshot of the repository at commit 38af037 (protocol v0.3.9, version 0.2.0)"
+    description: "Earlier version: Hugging Face snapshot at commit 38af037 (protocol v0.3.9, version 0.2.0)"
 keywords:
   - data-integration-loop
   - conformance-protocol
