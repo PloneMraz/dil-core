@@ -6,6 +6,39 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-19
 
+### 11:54 — feat: manifest khai mọi lựa chọn của các file decisions, gồm các thời hạn và thời gian chờ của tag B, và có test giữ cho nó đúng
+**Commit:** `9d27dc6`
+
+AGENTS ghi rằng mỗi hằng DECIDE@IMPL mà codebase điền đều được khai "in a `decisions.ts` and in the log's manifest". Đối chiếu từng hằng được export trong sáu file `decisions.ts` với [manifest.ts](src/runtime/manifest.ts) thì thấy câu đó sai: ngoài sáu hằng đã nêu ở mục trước (`EXPECTATION_WAIT_CYCLES`, `REQUEST_WAIT_MS`, `DELEGATE_WAIT_MS`, `REFUSAL_TERM_MS`, `NEWCOMER_TERM_MS`, `OBJECTION_WORD_MAX`), còn khoảng bốn mươi hằng khác đã khai mà không vào manifest. Plone bảo bổ sung tất cả (2026-11-19).
+
+Các key cũ giữ nguyên dạng, nên test hiện có và người đọc log cũ không bị ảnh hưởng. Phần thêm vào là các key mới theo tag:
+
+- `tagA_shapes`: `SIGNAL_PAYLOAD_REPR`, `INFOUNIT_CONTENT_REPR`, `REF_FRAME_REPR`.
+- `tagB_layers`: `T1_GRACE_MAX`, `T3_REASK_AFTER`, `T4_RECOGNITION`, `MIND_THOUGHTS_PER_CYCLE`.
+- `tagB_termsAndWaits`: `HOLD_TERM_MS`, `REFUSAL_TERM_MS`, `NEWCOMER_TERM_MS`, `EXPECTATION_WAIT_CYCLES`, `REQUEST_WAIT_MS`, `DELEGATE_WAIT_MS`.
+- Tag F:
+  - `tagF_index`, `tagF_storeScope`;
+  - `tagF_openTags`: registry và định nghĩa;
+  - `tagF_data`: `SPLICE_MIN`, `DATA_OPENED_AT_HAND`;
+  - `tagF_eventLog`: độ bền, chính sách ghi, segment, sync, `SYNC_CADENCE`, chống giả mạo, `RECENT_LINES`, `LINES_DEFLATED`.
+- `tagH_forwardBuilding`: thêm `FIT_FLOOR`, `FIT_FLOOR_PARAM`.
+- `loopLaws`, `globMod`, `mind` (`MIND_SEAT`), `precondition` (thiết kế probe E3/E4).
+- `commit`: thêm nhịp commit, việc giữ copy `[data]`, việc giữ restore point.
+- `delegation` (`OBJECTION_WORD_MAX`) và `backup` (`BACKUP_PART_RECORDS`).
+
+Để ngoài có chủ ý, vì không phải lựa chọn:
+
+- `OWN_ACTIONS` và `MAX_RECOVER_DELEGATES`: protocol đã định.
+- `OWN_CHANNEL`: mỗi lần start đều ghi nó trong danh sách kênh.
+- `SCHEMA_VERSIONED_SINCE` và `SCHEMA_VERSION`: manifest đã có `schemaVersion`.
+- Tiền tố của marker probe.
+
+**Test mới** ([manifest.test.ts](src/runtime/manifest.test.ts)) duyệt mọi hằng được export của sáu file decisions. Mỗi hằng phải có mặt trong manifest, đúng tên và đúng giá trị, hoặc ở một vị trí khai rõ trong bảng ánh xạ cho những tên manifest đặt riêng (`tagD_modeBSource`, `diversity.window`, …). Bản đầu của test có nhánh "khớp theo giá trị" cho những hằng không tìm thấy theo tên. Tôi bỏ nhánh đó, vì `MAX_RECOVER_DELEGATES` = 2 khớp nhầm với bốn chỗ khác cùng giá trị. Từ nay, thêm một hằng vào `decisions.ts` mà quên manifest thì test hỏng.
+
+README: dòng mẫu của inspector giờ ghi `tagA_representation, tagA_shapes, tagB_thresholds, …`, và số test đổi thành 594. Chưa sửa: manifest khai giá trị mặc định đã định, còn khi deployment ghi đè `commitEvery`, `syncCadence` hay `segments` qua `DaemonDeps` thì giá trị thật đang dùng không được ghi lại. Chỗ này có từ trước.
+
+---
+
 ### 11:42 — feat: delegate xác nhận lựa chọn của agent và được xác thực; guardian được báo và được phản đối; mọi người giữ key được báo lệnh recovery mình không ký
 **Commit:** `1266737`
 
