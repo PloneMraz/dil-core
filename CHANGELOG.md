@@ -4,6 +4,34 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-19
+
+### 11:42 — feat: delegate xác nhận lựa chọn của agent và được xác thực; guardian được báo và được phản đối; mọi người giữ key được báo lệnh recovery mình không ký
+**Commit:** `1266737`
+
+Plone chỉ ra (2026-11-19) rằng guardian có phần ký xác nhận danh tính và vị trí, còn delegate thì chưa. Kiểm lại thì đúng. Protocol §9 trước đây chỉ có một câu về delegation. Bản ghi `delegation` chỉ mang tên, key, quyền và hạn, không có danh tính có neo hay chữ ký nhận vị trí. Keeper nhận bất kỳ key nào agent đưa. Khi xin mở store, delegate chỉ cần chữ ký khớp key, nên ai lấy được private key của delegate thì có luôn quyền của nó, kể cả quyền recover. Plone duyệt hướng sửa với một điều chỉnh: delegate không "tự nhận" vị trí như guardian mà **xác nhận** lựa chọn của agent, kèm **xác thực**. Phần thiết kế phải giữ lợi ích của cả ba bên, vì vị trí này do agent chọn, có thể xung đột với guardian, mà guardian lại là bên cung cấp hạ tầng. Plone cũng chọn guardian được nêu phản đối (không phủ quyết), và mọi người giữ key được báo lệnh recovery mình không ký.
+
+- **Nêu tên chưa phải là trao quyền** ([daemon.ts](src/runtime/daemon.ts)). Emission `delegate` ghi một lần nêu tên. Lần nêu tên này chưa cho quyền nào và chưa giữ key backup nào. Keeper chuyển nó tới người được nêu tên (`onHolderNotice`, `kind: "named"`, kèm vị trí trong log và các điều khoản), rồi báo agent `carried:delegate:<name>`.
+- **Xác nhận kèm xác thực** (`answerDelegation(answer, shown)`, [rights.ts](src/runtime/rights.ts)). Lời trả lời phải ký bằng đúng key được nêu, phủ lên đúng điều khoản agent đã giao (`sameTerms`: không được rộng hơn), và phải mới (`ASK_FRESH_MS`). Lời xác nhận mang danh tính có neo (method và digest, không bao giờ là bằng chứng). Thứ người đó trình ra được kiểm với neo (`verifyIdentity`, hoặc digest của bằng chứng). Việc kiểm này lặp lại ở mỗi lần `askOpening` theo delegation và khi thôi vị trí. Người được nêu tên có thể **từ chối**; delegate có thể **thôi vị trí**. Mỗi lời trả lời là một bản ghi mới, `delegate-answer`. Chỉ lời xác nhận mới biến lần nêu tên thành delegation.
+- **Kỳ vọng của việc nêu tên** ([cycle.ts](src/loop/cycle.ts)). Nêu tên tạo một kỳ vọng `delegation:<name>`, chờ `DELEGATE_WAIT_MS` (một ngày loop chạy, DECIDE@IMPL tag B), và nguồn của nó là người được nêu tên. Im lặng quá hạn thành một absence. Lần nêu tên bị keeper từ chối (key backup thứ ba, hoặc delegate được recover mà không có key) được trả lời bằng chính lời từ chối, dưới cùng entity đó.
+- **Lợi ích của ba bên:**
+  - **Agent:** guardian không chọn, không rút và không sửa được một delegation.
+  - **Delegate:** tự trả lời theo ý mình, và được báo khi agent rút delegation (`withdrawn`), dù đang chờ hay đã xác nhận.
+  - **Guardian:** được báo `delegate-confirmed` / `delegate-ended`. Guardian được phản đối một lần cho mỗi lần nêu tên (`objectToDelegation`), có chữ ký và có trình danh tính, lời nhắn tối đa `OBJECTION_WORD_MAX` = 2000 ký tự. Lời phản đối thành bản ghi `objection` và tín hiệu `delegation:objection:<name>`, lời nhắn đặt riêng dưới `value.outside`. Nó không đổi quyền nào.
+- **Báo lẫn nhau về lệnh recovery.** Người giữ key không ký lệnh được báo `recovery-announced`, `recovery-withdrawn`, `recovery-carried-out`.
+- **Hold:** trong lúc giữ một recovery, không delegation nào có hiệu lực hay chấm dứt. Riêng lời từ chối vẫn được nhận, vì nó không chuyển quyền nào.
+- **Bộ kiểm tuân thủ** ([checker.ts](src/conformance/checker.ts), [window.ts](src/conformance/window.ts)). Quyền recover và việc tính cửa sổ của guardian chỉ đếm delegate đã xác nhận. Có thêm một claim ở tiêu chí 6: mọi lời trả lời phải ứng với một lần nêu tên có trong log, ký đúng key và đúng điều khoản; mọi lời phản đối là của guardian và chỉ một lần; mọi lần mở store theo delegation phải dựa trên một lời xác nhận. Chữ ký được kiểm lại từ log, không cần daemon.
+- **`dil-keeper`** ([keeper-run.ts](src/keeper-run.ts)) có thêm `confirm`, `decline`, `resign` (cho người được nêu tên) và `object` (cho guardian). Bằng chứng danh tính chỉ được đọc trên máy của họ; chỉ digest đi ra ngoài. Inspector hiển thị hai bản ghi mới.
+- **Văn bản:**
+  - Protocol §9 *Delegation*, kèm đoạn *Three whose interests meet*; *Addressed to its own keeper*; *The backup*; *Notice and hold*.
+  - Protocol §11, §12 tag B, §13 tiêu chí 6, và dòng Changes-in-v0.4.0.
+  - Spec DIL-en-v10: các đoạn tương ứng.
+  - CONTEXT, AGENTS, README.
+
+Test: 593 qua (586 cũ, cùng 7 test mới ở [delegate.test.ts](src/runtime/delegate.test.ts), có fixture [fixture-delegate.ts](src/runtime/fixture-delegate.ts)). 11 test cũ nêu tên delegate rồi dùng quyền ngay đã được sửa để delegate xác nhận trước. Test `keeper-run` chạy trọn đường `dil-keeper confirm`. Log viết trước thay đổi này mà có delegation chưa xác nhận thì giờ bị tính là chưa có quyền; protocol v0.4.0 chưa công bố, nên tôi không làm đường tương thích riêng.
+
+---
+
 ## [Unreleased] — 2026-11-18
 
 ### 20:51 — docs: trích dẫn DOI mới 10.57967/hf/11681, bản chụp ở a906a5a (phiên bản 0.3.0, protocol v0.4.0)
