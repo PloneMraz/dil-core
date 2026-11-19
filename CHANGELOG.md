@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-19
 
+### 14:02 — docs: mục Companion của DIL-en-v10 gọi RSIL là phần mở rộng của DIL lên cơ thể vật lý, không còn là đặc tả ngang hạng
+**Commit:** `5a4b56e`
+
+RSIL được viết lại thành phần mở rộng của DIL (GEMs `b2d975b`, Plone 2026-11-19): điều gì RSIL không nói thì DIL quy định, điều gì RSIL nói thì chỉ thêm vào DIL, không nới DIL. Mục Companion ([DIL-en-v10.md](DIL-en-v10.md)) theo đó nêu bốn điểm tiếp giáp:
+
+- hai vòng lặp, một mind, một self: mỗi thân chạy vòng RSIL của nó, kết tinh dữ liệu phân biệt thân chứ không kết tinh self; self chỉ kết tinh ở cycle-0 của DIL;
+- tag hai tầng: DIL tag theo self (`SELF_WRITTEN`, `ENV_PUSHED`, `HOST_REACTED`), RSIL tag theo thân (`BODY_CAUSED` thay `SELF_CAUSED` cũ, `ENV_PUSHED`, `HOST_REACTED`); câu "RSIL chưa có tag tương ứng với `HOST_REACTED`" bỏ đi;
+- phản xạ là của mind, chạy trên thân từ bộ đệm; phản ứng là năng lực khai báo của thân, không đọc store hay bộ đệm; bản ghi ở với mind, không ở trên thân;
+- phạm vi nền: như cũ.
+
+DOI dẫn RSIL đổi từ 10.57967/hf/11444 sang 10.57967/hf/11683, như bản trong Plone's documents đã ghi. Chỉ đổi văn bản, không đổi mã.
+
+---
+
 ### 12:05 — feat: khai hai ngưỡng của T7, và manifest ghi rule của T5 theo luật thật của nó, không mượn lời của luật tham chiếu
 **Commit:** `9b3607e`
 
