@@ -17,6 +17,12 @@ import * as path from "node:path";
 
 import { createDaemon, type DaemonDeps } from "./daemon.js";
 import { collectManifest } from "./manifest.js";
+import * as loopDecisions from "../loop/decisions.js";
+import * as mindDecisions from "../mind/decisions.js";
+import * as preconditionDecisions from "../precondition/decisions.js";
+import * as storeDecisions from "../store/decisions.js";
+import * as runtimeDecisions from "./decisions.js";
+import * as conformanceDecisions from "../conformance/decisions.js";
 import { scriptedSource } from "./host-source.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1 } from "../loop/layers/t1.js";
@@ -65,6 +71,47 @@ test("collectManifest captures the declared DECIDE@IMPL constitution", () => {
     (m.decisions as Record<string, unknown>).tagB_thresholds,
     { MATCHING_WINDOW: 8, STABILITY_THRESHOLD: 3, BASELINE_WINDOW: 16, SUFFICIENT_RECURRENCE: 3, RECORD_SCAN: 4096 },
   );
+});
+
+test("every choice a decisions file declares is in the manifest, by name and value (Plone, 2026-11-19)", () => {
+  const decisions = collectManifest(1).decisions as Record<string, unknown>;
+  // Where each declared name sits in the manifest: under its own name, at any depth…
+  const byName = new Map<string, unknown>();
+  const walk = (v: unknown): void => {
+    if (v === null || typeof v !== "object" || Array.isArray(v)) return;
+    for (const [k, x] of Object.entries(v)) {
+      byName.set(k, x);
+      walk(x);
+    }
+  };
+  walk(decisions);
+  // …or under a name of the manifest's own, said here once.
+  const at = (path: string): unknown => path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], decisions);
+  const renamed: Record<string, string> = {
+    APPRAISAL_ANCHOR_KIND: "tagC_appraisalAnchor.kind", APPRAISAL_ANCHOR_ID: "tagC_appraisalAnchor.id",
+    MODE_B_SOURCE: "tagD_modeBSource", REFLECTION_MECHANISM: "tagE_reflection",
+    STORE_REPRESENTATION: "tagF_storeRepresentation", ENTRY_CONTENT: "tagF_entryContent", STORE_ENCRYPTION: "tagF_storeEncryption",
+    INDEX_KEYS: "tagF_index", STORE_SCOPE: "tagF_storeScope", CONTEXT_ANCHOR_DEPTH: "tagG_contextAnchorDepth",
+    DIVERSITY_WINDOW: "diversity.window", MIN_DIVERSITY_SOURCES: "diversity.minSources",
+    CONFORMANCE_DIVERSITY_WINDOW: "conformanceDiversity.window", CONFORMANCE_MIN_DISTINCT_SOURCES: "conformanceDiversity.minSources",
+  };
+  // What is not a choice: names and lists the protocol fixes, the keeper's door (every start records it
+  // among its channels), the boundary of the versioned chain and the version itself (the manifest's own
+  // `schemaVersion`), a probe marker's prefix.
+  const notChoices = new Set(["OWN_CHANNEL", "OWN_ACTIONS", "MAX_RECOVER_DELEGATES", "SCHEMA_VERSIONED_SINCE", "SCHEMA_VERSION", "PROBE_NONCE_PREFIX"]);
+  const missing: string[] = [];
+  for (const [ring, mod] of Object.entries({ loopDecisions, mindDecisions, preconditionDecisions, storeDecisions, runtimeDecisions, conformanceDecisions })) {
+    for (const [name, value] of Object.entries(mod)) {
+      if (typeof value === "function" || notChoices.has(name)) continue;
+      const where = renamed[name];
+      if (where === undefined && !byName.has(name)) {
+        missing.push(`${ring}.${name}`);
+        continue;
+      }
+      assert.deepEqual(where !== undefined ? at(where) : byName.get(name), value, `${ring}.${name} as it is declared`);
+    }
+  }
+  assert.deepEqual(missing, [], "every declared choice reaches the log's first record");
 });
 
 test("the daemon writes the manifest as the first [event] record on a fresh log", () => {
