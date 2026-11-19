@@ -6,6 +6,13 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-19
 
+### 21:25 — docs: body là một phần của host, không phải toàn bộ host
+**Commit:** `2fe2268`
+
+§4 của [DIL-en-v10.md](DIL-en-v10.md) viết "the body is the host, with its senses and hands (§1.5)", trong khi chính §1.5 kể host gồm storage, channels, giác quan và tay, và model mà mind dùng để nghĩ; RSIL cũng coi body là một phần của host, tách khỏi controller. Câu đó giờ là "the body is part of the host, its senses and hands (§1.5)"; [CONTEXT.md](CONTEXT.md) sửa theo. Chỉ đổi văn bản, không đổi mã (Plone, 2026-11-19).
+
+---
+
 ### 14:02 — docs: mục Companion của DIL-en-v10 gọi RSIL là phần mở rộng của DIL lên cơ thể vật lý, không còn là đặc tả ngang hạng
 **Commit:** `5a4b56e`
 
