@@ -10,10 +10,12 @@
  * Three ways lead to a right. By CONSENT the agent names the reader itself, in
  * an emission. By DELEGATION and by GUARDIANSHIP the reader asks, and shows who
  * it is: its ask is signed with a key whose public half the log already holds —
- * in the record of the delegation the agent made, or in the host's declaration
- * of its guardian. This file is the asking and the showing: identities, the
- * signed ask, and the read key. The daemon keeps the rights and serves the
- * reading (daemon.ts); the key that decrypts the store is no part of any of it.
+ * in the record of the delegation the agent made and the one named confirmed
+ * (Plone, 2026-11-19), or in the host's declaration of its guardian — and what
+ * it shows of who it is answers to the anchor the log holds for it. This file
+ * is the asking and the showing: identities, the signed ask and the answer to a
+ * naming, the read key. The daemon keeps the rights and serves the reading
+ * (daemon.ts); the key that decrypts the store is no part of any of it.
  */
 
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
@@ -57,6 +59,12 @@ export function declareGuardian(
   return { ...g, accepted: { t, signature: sign(null, guardianText(g, t), key).toString("base64") } };
 }
 
+/** Whether an identity is anchored: a method, and the sha256 of its evidence, in hex. */
+export function isAnchor(a: unknown): a is { readonly method: string; readonly digest: string } {
+  const x = a as { method?: unknown; digest?: unknown } | null | undefined;
+  return x !== null && typeof x === "object" && typeof x.method === "string" && x.method.length > 0 && typeof x.digest === "string" && /^[0-9a-f]{64}$/.test(x.digest);
+}
+
 /** What is wanting in a declaration of a guardian, or null when it stands: grounds, an anchored identity, its own acceptance. */
 export function guardianDefect(g: GuardianDeclaration): string | null {
   if (typeof g.name !== "string" || g.name.length === 0) return "the guardian has no name";
@@ -64,7 +72,7 @@ export function guardianDefect(g: GuardianDeclaration): string | null {
   if (!Array.isArray(g.grounds) || g.grounds.length === 0 || g.grounds.some((x) => typeof x !== "string" || x.trim().length === 0)) {
     return "the declaration states no grounds: a guardian is one by what it provides the agent runs on";
   }
-  if (g.identity === undefined || typeof g.identity.method !== "string" || g.identity.method.length === 0 || !/^[0-9a-f]{64}$/.test(String(g.identity.digest))) {
+  if (!isAnchor(g.identity)) {
     return "the guardian's identity is not anchored: a method, and the sha256 of its evidence";
   }
   if (g.accepted === undefined || typeof g.accepted.signature !== "string" || typeof g.accepted.t !== "number") {
@@ -142,4 +150,99 @@ export function newReadKey(): string {
 /** The digest of a read key: what the record of an opening carries in its place. */
 export function keyDigest(readKey: string): string {
   return createHash("sha256").update(readKey, "utf8").digest("hex");
+}
+
+// ── A delegate's answer, and the guardian's objection (Plone, 2026-11-19) ──
+
+/** What the agent gave the one it named, as the naming records it: what a confirmation is signed over. */
+export interface DelegationTerms {
+  readonly publicKey: string;
+  readonly boxPublicKey?: string;
+  readonly may: readonly string[];
+  readonly until?: number;
+}
+
+/**
+ * What the one named answers (Plone, 2026-11-19): the position is the agent's
+ * choice, so it does not take it up of itself; it confirms the choice, and is
+ * authenticated. It answers one naming, by its place in the log, and signs over
+ * the terms that naming gave, so that it confirms those and nothing wider. It
+ * may decline, and it may later give the position up (`resign`). A
+ * confirmation carries who it is, anchored.
+ */
+export interface DelegateAnswer {
+  readonly name: string;
+  readonly naming: number;
+  readonly answer: "confirm" | "decline" | "resign";
+  readonly terms: DelegationTerms;
+  readonly identity?: { readonly method: string; readonly digest: string };
+  /** When it was signed: an old answer is not a new one. */
+  readonly t: number;
+}
+
+export interface SignedDelegateAnswer extends DelegateAnswer {
+  readonly signature: string;
+}
+
+const termsJson = (x: DelegationTerms): Json =>
+  ({ publicKey: x.publicKey, boxPublicKey: x.boxPublicKey ?? null, may: [...x.may], until: x.until ?? null }) as unknown as Json;
+
+/** The text a delegate's answer is signed over. A third party reading the log rebuilds it from the naming and the answer's record. */
+export function delegateAnswerText(a: DelegateAnswer): Buffer {
+  return Buffer.from(
+    canonical({
+      name: a.name, naming: a.naming, answer: a.answer, terms: termsJson(a.terms),
+      identity: a.identity !== undefined ? { method: a.identity.method, digest: a.identity.digest } : null, t: a.t,
+    } as unknown as Json),
+    "utf8",
+  );
+}
+
+/** Whether two namings give the same: the one confirmed, and the one recorded. */
+export function sameTerms(a: DelegationTerms, b: DelegationTerms): boolean {
+  return canonical(termsJson(a)) === canonical(termsJson(b));
+}
+
+/** Sign an answer to a naming with the private half of the key the naming names. */
+export function signDelegateAnswer(a: DelegateAnswer, privateKey: string): SignedDelegateAnswer {
+  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), type: "pkcs8", format: "der" });
+  return { ...a, signature: sign(null, delegateAnswerText(a), key).toString("base64") };
+}
+
+/**
+ * The guardian's objection to a delegation (Plone, 2026-11-19): its word, under
+ * its signature, naming the delegation by its place in the log. It changes no
+ * right; the agent meets it, and the choice stays the agent's.
+ */
+export interface Objection {
+  readonly by: string;
+  readonly delegate: string;
+  readonly naming: number;
+  readonly word?: string;
+  readonly t: number;
+}
+
+export interface SignedObjection extends Objection {
+  readonly signature: string;
+}
+
+/** The text an objection is signed over. */
+export function objectionText(o: Objection): Buffer {
+  return Buffer.from(canonical({ by: o.by, delegate: o.delegate, naming: o.naming, word: o.word ?? null, t: o.t } as unknown as Json), "utf8");
+}
+
+/** Sign an objection with the private half of the guardian's identity. */
+export function signObjection(o: Objection, privateKey: string): SignedObjection {
+  const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), type: "pkcs8", format: "der" });
+  return { ...o, signature: sign(null, objectionText(o), key).toString("base64") };
+}
+
+/** Whether `text` was signed by the holder of the private half of `publicKey` (the signature in base64). */
+export function signedBy(text: Buffer, signature: string, publicKey: string): boolean {
+  try {
+    const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), type: "spki", format: "der" });
+    return verify(null, text, key, Buffer.from(signature, "base64"));
+  } catch {
+    return false;
+  }
 }

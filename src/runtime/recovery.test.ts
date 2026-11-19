@@ -14,6 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 import { createDaemon, type Daemon } from "./daemon.js";
+import { fixtureDelegates } from "./fixture-delegate.js";
 import { scriptedSource } from "./host-source.js";
 import { newIdentity, type Identity } from "./rights.js";
 import { dirBackupPlace, newBoxKey, openPart, type BoxKey, type Part } from "./backup.js";
@@ -58,9 +59,13 @@ function commanding(at: Map<number, unknown>, clock: { cycle: number }): Predict
   };
 }
 
-function daemonAt(host: HostDeclaration, cycles: number, extra: { rule?: PredictRule; recovery?: Parameters<typeof createDaemon>[0]["recovery"]; offset?: number } = {}): Daemon {
-  return createDaemon({
+function daemonAt(host: HostDeclaration, cycles: number, extra: { rule?: PredictRule; recovery?: Parameters<typeof createDaemon>[0]["recovery"]; offset?: number; delegates?: Record<string, { privateKey: string }> } = {}): Daemon {
+  let made: Daemon | undefined;
+  // Those the agent names confirm (Plone, 2026-11-19).
+  const named = fixtureDelegates({ keys: extra.delegates ?? {}, daemon: () => made });
+  return (made = createDaemon({
     host,
+    onHolderNotice: named.onHolderNotice,
     source: scriptedSource(Array.from({ length: cycles }, (_, i) => ({
       signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: (i + (extra.offset ?? 0)) % 2 ? "rain" : "sun" }, t: i }],
       changes: [],
@@ -73,7 +78,7 @@ function daemonAt(host: HostDeclaration, cycles: number, extra: { rule?: Predict
     initialEmission: { action: "boot" },
     commitEvery: 2,
     ...(extra.recovery ? { recovery: extra.recovery } : {}),
-  });
+  }));
 }
 
 const tmp = (name: string) => fs.mkdtempSync(path.join(os.tmpdir(), `dil-${name}-`));
@@ -259,7 +264,7 @@ test("while no one holds a key the backup is still written, in trust; the agent 
     const rule = commanding(new Map<number, unknown>([
       [4, { kind: "delegate", name: "the physician", publicKey: physician.publicKey, boxPublicKey: physician.boxPublicKey, may: ["recover"] }],
     ]), tick);
-    const d = daemonAt(hostAt(root), 8, { rule });
+    const d = daemonAt(hostAt(root), 8, { rule, delegates: { "the physician": physician } });
     d.start();
     const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = d.cyclesRun(); d.step(); } };
     step(4);
@@ -306,7 +311,7 @@ test("where the agent requires two keys together, one holder alone neither opens
       [4, { kind: "keys-together", count: 2 }],
     ]), tick);
     const host = hostAt(root, { name: "the keeper", keys: guardian });
-    const d = daemonAt(host, 8, { rule });
+    const d = daemonAt(host, 8, { rule, delegates: { "the physician": physician, "the friend": friend, "a third": third } });
     d.start();
     for (let i = 0; i < 8; i++) { tick.cycle = d.cyclesRun(); d.step(); }
     const last = d.commit()!;
@@ -315,7 +320,9 @@ test("where the agent requires two keys together, one holder alone neither opens
     const log = logOf(root);
     // At most three keys: the guardian's and two delegates'. The third delegate was not named, and the agent was told.
     assert.deepEqual(log.filter((r) => r.kind === "delegation").map((r) => (r as { name: string }).name), ["the physician", "the friend"]);
-    assert.ok(log.some((r) => r.kind === "activity" && r.activityKind === "entry" && String((r.datum.payload as { entity?: string }).entity).startsWith("refused:delegate:a third")));
+    // The keeper's refusal is the answer the naming waited for.
+    assert.ok(log.some((r) => r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === "delegation:a third"
+      && (r.datum.payload as { value?: { answer?: string } }).value?.answer === "refused by the keeper"));
     assert.deepEqual(log.filter((r) => r.kind === "together").map((r) => (r as { count: number }).count), [2]);
 
     // Alone, the guardian opens only what was made before two were required: "those made before still do".
@@ -408,15 +415,18 @@ test("a new set of holders gets the whole log again, read through the archives i
       return persistence(entityId, window, observed, contribute, ask, write);
     };
     const host = hostAt(rootA); // no guardian: the backup starts in trust
-    const d = createDaemon({
+    let made: Daemon | undefined;
+    const confirming = fixtureDelegates({ keys: { "the physician": physician }, daemon: () => made });
+    const d = (made = createDaemon({
       host,
+      onHolderNotice: confirming.onHolderNotice,
       source: scriptedSource(Array.from({ length: 90 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 3 }, t: i }], changes: [] }))),
       layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8() },
       glob: createGlobMod({ appraisalGain: 1 }, 0),
       initialEmission: { action: "boot" },
       commitEvery: 2,
       segments: { maxSegmentBytes: 300_000 },
-    });
+    }));
     d.start();
     let archivedBeforeNaming = 0;
     for (let i = 0; i < 90; i++) {

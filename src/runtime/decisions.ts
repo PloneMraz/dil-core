@@ -68,6 +68,14 @@ export const ASK_FRESH_MS = 5 * 60 * 1000;
  * allows for clocks that disagree.
  */
 
+/** DECIDE@IMPL — how long the guardian's objection to a delegation may be, in characters (Plone, 2026-11-19). */
+export const OBJECTION_WORD_MAX = 2000;
+/**
+ * Rationale (tunable, NOT derived): the objection is word from outside, and it
+ * enters the store as a signal and is kept for ever; it says why, and does not
+ * fill the store. Long enough for a reason, short enough that it cannot flood.
+ */
+
 /** DECIDE@IMPL — how many records of the log one part of the backup holds, at most. */
 export const BACKUP_PART_RECORDS = 4096;
 /**

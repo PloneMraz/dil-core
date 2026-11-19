@@ -46,7 +46,7 @@ import {
   recordReadRecord,
 } from "../store/resist-event.js";
 import { CONTEXT_ANCHOR_DEPTH, FIT_FLOOR, FIT_FLOOR_PARAM, H_COUNT } from "../store/decisions.js";
-import { EXPECTATION_WAIT_CYCLES, OWN_CHANNEL, REQUEST_WAIT_MS, ownActionOf } from "./decisions.js";
+import { DELEGATE_WAIT_MS, EXPECTATION_WAIT_CYCLES, OWN_CHANNEL, REQUEST_WAIT_MS, ownActionOf } from "./decisions.js";
 import { EXPLORATION, NEUTRAL, axis, rising, shiftedCount } from "./field.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
@@ -141,6 +141,8 @@ export interface CycleDeps {
   readonly reactions?: ReadonlyMap<string, { readonly via?: string }>;
   /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
   readonly requestWait?: number;
+  /** How long the agent waits for the one it named a delegate to answer, in time the loop ran. Defaults to DELEGATE_WAIT_MS. */
+  readonly delegateWait?: number;
   /**
    * The channels the host declared as returning of themselves (v0.4.0 §6.5):
    * what they bring is still owed while the effector is stopped. Absent: none.
@@ -1289,6 +1291,13 @@ export function createCycle(deps: CycleDeps): Cycle {
                 ...(at !== undefined ? { emission: at } : {}),
                 keeper: true,
                 ...(source !== undefined ? { source } : {}),
+              });
+            } else if (own.kind === "delegate" && typeof own.name === "string" && own.name.length > 0) {
+              // Whom it named: the return is that one's answer, to confirm or to decline (Plone, 2026-11-19), not the keeper's word.
+              stand({ entity: `delegation:${own.name}` }, "any", { ms: deps.delegateWait ?? DELEGATE_WAIT_MS }, {
+                ...(at !== undefined ? { emission: at } : {}),
+                keeper: true,
+                source: own.name,
               });
             } else toKeeper = at ?? toKeeper;
           }

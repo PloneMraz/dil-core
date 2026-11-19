@@ -26,7 +26,7 @@ export {
   type SourceAbsorption,
 } from "./absorption.js";
 
-export { createDaemon, type Daemon, type DaemonDeps, type Opening, type Part, type StoreReading } from "./daemon.js";
+export { createDaemon, type Daemon, type DaemonDeps, type HolderNotice, type IdentityShown, type Opening, type Part, type StoreReading } from "./daemon.js";
 
 // v0.4.0 §9: who may open the store, and how they show it.
 export {
@@ -38,6 +38,16 @@ export {
   declareGuardian,
   guardianDefect,
   evidenceDigest,
+  isAnchor,
+  delegateAnswerText,
+  signDelegateAnswer,
+  objectionText,
+  signObjection,
+  type DelegateAnswer,
+  type DelegationTerms,
+  type Objection,
+  type SignedDelegateAnswer,
+  type SignedObjection,
   type GuardianDeclaration,
   type Identity,
   type May,

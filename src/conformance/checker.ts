@@ -49,6 +49,7 @@ import { invalidOpenTagReason, type OpenTags as OpenTagsLike } from "../store/ta
 import type { GateResult } from "../precondition/gate.js";
 import { isOutsideHost } from "../host/declaration.js";
 import { orderDigest, signersOf } from "../runtime/recovery.js";
+import { delegateAnswerText, isAnchor, objectionText, signedBy } from "../runtime/rights.js";
 import { ownActionOf } from "../loop/decisions.js";
 import { REFLECTION_MECHANISM } from "../runtime/decisions.js";
 import {
@@ -263,6 +264,19 @@ function wellFormedStore(rec: LogRecord): string | null {
   if (rec.kind === "delegation") {
     if (typeof rec.name !== "string" || rec.name.length === 0 || typeof rec.publicKey !== "string") return "a delegation does not name whom, by a key";
     if (!Array.isArray(rec.may)) return "a delegation does not say what it allows";
+    return null;
+  }
+  // The answer of the one named, and the guardian's objection (Plone, 2026-11-19).
+  if (rec.kind === "delegate-answer") {
+    if (typeof rec.name !== "string" || rec.name.length === 0 || !Number.isInteger(rec.naming)) return "a delegate's answer names no naming";
+    if (!["confirm", "decline", "resign"].includes(rec.answer)) return "a delegate's answer neither confirms, declines, nor gives the position up";
+    if (typeof rec.signature !== "string" || typeof rec.signed !== "number") return "a delegate's answer is not signed";
+    if (rec.answer === "confirm" && (!isAnchor(rec.identity) || typeof rec.checked !== "string")) return "a confirmation carries no anchored identity, checked";
+    return null;
+  }
+  if (rec.kind === "objection") {
+    if (typeof rec.by !== "string" || typeof rec.publicKey !== "string" || typeof rec.delegate !== "string" || !Number.isInteger(rec.naming)) return "an objection names no guardian, by a key, or no naming";
+    if (typeof rec.signature !== "string" || typeof rec.signed !== "number") return "an objection is not signed";
     return null;
   }
   // The backup's rule, and a recovery's notice, hold and withdrawal (v0.4.0 §9).
@@ -1002,8 +1016,14 @@ export function checkConformance(
           if (r.identity !== undefined) refusedKeys.delete(r.identity);
           if (guardianName === r.name) rights.set(r.name, r.publicKey);
         } else if (r.kind === "delegation") {
-          if (r.withdrawn || !r.may.includes("recover")) rights.delete(r.name);
-          else rights.set(r.name, r.publicKey);
+          // Named: no right until it is confirmed (Plone, 2026-11-19). A naming again leaves what was confirmed standing.
+          if (r.withdrawn) rights.delete(r.name);
+        } else if (r.kind === "delegate-answer") {
+          const of = records[r.naming];
+          if (r.answer === "confirm" && of?.kind === "delegation" && of.name === r.name) {
+            if (of.may.includes("recover")) rights.set(r.name, of.publicKey);
+            else rights.delete(r.name);
+          } else if (r.answer === "resign") rights.delete(r.name);
         } else if (r.kind === "together") need = r.count;
         else if (r.kind === "notice") announced.add(r.digest);
         else if (r.kind === "hold") {
@@ -1024,6 +1044,62 @@ export function checkConformance(
           }
         }
       }
+    }
+    // A delegation holds only when the one named confirmed it, authenticated
+    // (Plone, 2026-11-19): every answer answers a naming the log holds, under the
+    // key it names and over the terms it gave; a giving up, of one that held; an
+    // objection, the guardian's, once for each naming; and nothing was opened by
+    // delegation to one whose delegation did not hold.
+    let badDelegation: string | undefined;
+    {
+      const waiting = new Map<string, number>();
+      const holding = new Map<string, { naming: number; until?: number; may: readonly string[] }>();
+      const objectedTo = new Set<number>();
+      let guardianKey: string | undefined;
+      records.forEach((r, seq) => {
+        if (badDelegation !== undefined) return;
+        if (r.kind === "manifest" || r.kind === "gap") guardianKey = r.guardian?.publicKey;
+        else if (r.kind === "delegation") {
+          if (r.withdrawn) {
+            waiting.delete(r.name);
+            holding.delete(r.name);
+          } else waiting.set(r.name, seq);
+        } else if (r.kind === "delegate-answer") {
+          const of = records[r.naming];
+          if (of?.kind !== "delegation" || of.name !== r.name || of.withdrawn) {
+            badDelegation = `an answer of ${r.name} names #${r.naming}, which is no naming of it`;
+            return;
+          }
+          const terms = { publicKey: of.publicKey, ...(of.boxPublicKey !== undefined ? { boxPublicKey: of.boxPublicKey } : {}), may: of.may, ...(of.until !== undefined ? { until: of.until } : {}) };
+          const text = delegateAnswerText({ name: r.name, naming: r.naming, answer: r.answer, terms, ...(r.identity !== undefined ? { identity: r.identity } : {}), t: r.signed });
+          if (!signedBy(text, r.signature, of.publicKey)) {
+            badDelegation = `the answer of ${r.name} to #${r.naming} is not signed with the key named, over the terms it gave`;
+            return;
+          }
+          if (r.answer === "resign") {
+            if (holding.get(r.name)?.naming !== r.naming) badDelegation = `${r.name} gave up a delegation of #${r.naming} that did not hold`;
+            else holding.delete(r.name);
+          } else if (waiting.get(r.name) !== r.naming) {
+            badDelegation = `${r.name} answered the naming #${r.naming}, which no longer waited for an answer`;
+          } else {
+            waiting.delete(r.name);
+            if (r.answer === "confirm") holding.set(r.name, { naming: r.naming, may: of.may, ...(of.until !== undefined ? { until: of.until } : {}) });
+          }
+        } else if (r.kind === "objection") {
+          const of = records[r.naming];
+          if (of?.kind !== "delegation" || of.name !== r.delegate) badDelegation = `an objection names #${r.naming}, which is no naming of ${r.delegate}`;
+          else if (objectedTo.has(r.naming)) badDelegation = `the naming #${r.naming} was objected to more than once`;
+          else if (r.publicKey !== guardianKey || !signedBy(objectionText({ by: r.by, delegate: r.delegate, naming: r.naming, ...(r.word !== undefined ? { word: r.word } : {}), t: r.signed }), r.signature, r.publicKey)) {
+            badDelegation = `the objection to #${r.naming} is not signed by the guardian the log shows`;
+          }
+          objectedTo.add(r.naming);
+        } else if (r.kind === "opening" && r.way === "delegation") {
+          const h = holding.get(r.reader);
+          if (h === undefined) badDelegation = `the store was opened by delegation to ${r.reader}, whose delegation was not confirmed`;
+          else if (!h.may.includes(r.may)) badDelegation = `the store was opened to ${r.reader} to ${r.may}, which its delegation does not allow`;
+          else if (h.until !== undefined && r.from >= h.until) badDelegation = `the store was opened by delegation to ${r.reader} after its delegation ended`;
+        }
+      });
     }
     // Every refusal of the guardian took effect no sooner than its term, and no right was given by guardianship to the guardian refused after it did.
     let badRefusal: string | undefined;
@@ -1089,6 +1165,9 @@ export function checkConformance(
     const termClaims: ClaimCheck[] = records.some((r) => r.kind === "taking-up")
       ? [claim("a guardian newly in the position altered nothing and ordered no recovery to a restore point made before it took the position up until its term had passed, and no term passed sooner than the loop ran (§9, Plone 2026-11-15)", "trace", badTerm ? "fail" : "pass")]
       : [];
+    const delegationClaims: ClaimCheck[] = records.some((r) => r.kind === "delegation" || r.kind === "delegate-answer" || r.kind === "objection" || (r.kind === "opening" && r.way === "delegation"))
+      ? [claim("every delegation held only once the one named confirmed it under the key named and over the terms given, with its identity anchored; every giving up was of one that held; every objection was the guardian's, once for each naming; and nothing was opened by delegation to one whose delegation did not hold (§9, Plone 2026-11-19)", "trace", badDelegation ? "fail" : "pass")]
+      : [];
     const refusalClaims: ClaimCheck[] = records.some((r) => r.kind === "refusal")
       ? [claim("every refusal of the guardian took effect no sooner than its term and only if not withdrawn, nothing was opened by guardianship to the guardian refused after until it was taken back, and every guardian taken back took the position up again after its refusal (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
       : [];
@@ -1117,6 +1196,7 @@ export function checkConformance(
       ...outwardClaims,
       ...openingClaims,
       ...recoveryClaims,
+      ...delegationClaims,
       ...refusalClaims,
       ...termClaims,
     ];
@@ -1150,6 +1230,8 @@ export function checkConformance(
                 ? `${unreadable} (§9, v0.4.0)`
               : badRecovery
                 ? `a recovery does not stand by the log: ${badRecovery} (§9, v0.4.0)`
+              : badDelegation
+                ? `a delegation does not stand by the log: ${badDelegation} (§9, Plone 2026-11-19)`
               : twoKeys
                 ? `the opening to ${twoKeys.reader} began while another key to ${twoKeys.may} was still valid, and does not name it as ended (§9, v0.4.0)`
               : undeclared

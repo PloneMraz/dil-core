@@ -62,7 +62,14 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       return `  #${i}  [opening] to ${r.reader}, to ${r.may}, by ${r.way}, from ${clock(r.from)} until ${clock(r.until)}${r.ends !== undefined ? " (ending the one before)" : ""} ${clock(r.t)}`;
     }
     if (r.kind === "delegation") {
-      return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "to"} ${r.name}: ${r.may.join(", ") || "-"} (c${r.cycle}) ${clock(r.t)}`;
+      return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "named"} ${r.name}: ${r.may.join(", ") || "-"}${r.withdrawn ? "" : ", awaiting its confirmation"} (c${r.cycle}) ${clock(r.t)}`;
+    }
+    if (r.kind === "delegate-answer") {
+      const what = r.answer === "confirm" ? "confirms" : r.answer === "decline" ? "declines" : "gives up";
+      return `  #${i}  [delegate-answer] ${r.name} ${what} the naming #${r.naming}${r.identity !== undefined ? `, its identity anchored (${r.identity.method})` : ""}${r.checked !== undefined ? `, shown and checked (${r.checked})` : ""}, signed at ${clock(r.signed)} ${clock(r.t)}`;
+    }
+    if (r.kind === "objection") {
+      return `  #${i}  [objection] the guardian ${r.by} objects to the naming #${r.naming} of ${r.delegate}${r.word !== undefined ? ` (its word: ${JSON.stringify(r.word.slice(0, 80))}${r.word.length > 80 ? "…" : ""})` : ""}, signed at ${clock(r.signed)} ${clock(r.t)}`;
     }
     if (r.kind === "archive") {
       return `  #${i}  [archive] ${r.segment} → ${r.archive}, records #${r.from}–#${r.to - 1} ${clock(r.t)}`;

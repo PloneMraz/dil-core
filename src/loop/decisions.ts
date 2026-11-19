@@ -376,3 +376,10 @@ export const EXPECTATION_WAIT_CYCLES = 1;
  * people's time. Tunable, NOT derived.
  */
 export const REQUEST_WAIT_MS = 24 * 60 * 60 * 1000;
+/**
+ * DECIDE@IMPL tag B — how long the agent waits for the one it named a delegate
+ * to answer: to confirm, or to decline (Plone, 2026-11-19), in time the loop
+ * ran. A day, as for word of provision: the one named is a person. Tunable,
+ * NOT derived.
+ */
+export const DELEGATE_WAIT_MS = 24 * 60 * 60 * 1000;

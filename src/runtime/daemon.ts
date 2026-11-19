@@ -48,8 +48,10 @@ import type { ReadableEventLog } from "../store/event-log.js";
 import type { TaggedDatum, OpenTags } from "../store/tags.js";
 import type { Signal } from "../loop/types.js";
 import { OWN_CHANNEL, outsideWord } from "../loop/decisions.js";
-import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
+import { ASK_FRESH_MS, OBJECTION_WORD_MAX, OPENING_MAX_TERM_MS } from "./decisions.js";
 import { askIsSignedBy, keyDigest, newReadKey, type May, type SignedAsk, type Way, evidenceDigest } from "./rights.js";
+import { delegateAnswerText, isAnchor, objectionText, sameTerms, signedBy, type DelegationTerms, type SignedDelegateAnswer, type SignedObjection } from "./rights.js";
+import { recordDelegateAnswer, recordObjection } from "../store/resist-event.js";
 import { createHash } from "node:crypto";
 import type { ChainedEventLine } from "../store/hash-chain.js";
 import { recordTogether } from "../store/resist-event.js";
@@ -144,6 +146,16 @@ export interface DaemonDeps {
    */
   readonly onGuardianNotice?: (notice: { readonly kind: "refusal" | "withdrawn" | "refused" | "reaccepted" | "settled"; readonly name: string; readonly effective: number }) => void;
   /**
+   * Told what one who holds, or is named to, a position must hear (Plone,
+   * 2026-11-19), for the host to carry to it: the one named a delegate, that it
+   * was named and to what — it answers that naming (`answerDelegation`); that
+   * the agent took the delegation back. The guardian, that a delegation took
+   * effect or ended: the backup is kept on what it provides. Each who holds a
+   * key to the backup, that an order of recovery it did not sign was announced,
+   * withdrawn, or carried out.
+   */
+  readonly onHolderNotice?: (notice: HolderNotice) => void;
+  /**
    * A recovery to carry out at this start, on a store (v0.4.0 §9): the order,
    * signed by as many holders of a key as must open the backup together; the
    * restore point it names, opened by them, since the host cannot open it; and,
@@ -158,7 +170,17 @@ export interface DaemonDeps {
   };
 }
 
-/** What an asker shows of who it is, at an ask as guardian: the evidence, or what the deployment's check takes. */
+/** What one who holds, or is named to, a position is told (`onHolderNotice`): to whom, and what. */
+export type HolderNotice =
+  | { readonly to: string; readonly role: "delegate"; readonly kind: "named"; readonly agent?: string; readonly naming: number; readonly terms: DelegationTerms }
+  | { readonly to: string; readonly role: "delegate"; readonly kind: "withdrawn"; readonly naming: number }
+  | { readonly to: string; readonly role: "guardian"; readonly kind: "delegate-confirmed" | "delegate-ended"; readonly delegate: string; readonly naming: number; readonly may: readonly string[]; readonly until?: number; readonly why?: "withdrawn" | "resigned" }
+  | {
+      readonly to: string; readonly role: "guardian" | "delegate"; readonly kind: "recovery-announced" | "recovery-withdrawn" | "recovery-carried-out";
+      readonly order: string; readonly by: readonly string[]; readonly restorePoint?: string; readonly reason?: string; readonly urgent?: boolean;
+    };
+
+/** What an asker shows of who it is, at an ask as guardian or as a delegate: the evidence, or what the deployment's check takes. */
 export interface IdentityShown {
   readonly evidence?: Uint8Array | string;
   readonly [more: string]: unknown;
@@ -260,13 +282,30 @@ export interface Daemon {
   /**
    * Ask for the store to be opened, by delegation or as the guardian (v0.4.0
    * §9). The ask is signed by who makes it; it is taken when a delegation the
-   * agent recorded, or the host's declaration of its guardian, names that
-   * signer and allows what is asked. The guardian shows, besides its signature,
-   * who it is (`shown`): the position is a person's, not a key's. Returns the
+   * agent recorded and the delegate confirmed, or the host's declaration of its
+   * guardian, names that signer and allows what is asked. Either shows, besides
+   * its signature, who it is (`shown`): a position is a person's, not a key's. Returns the
    * read key for the term, and records the right. Throws StoreClosedError when
    * the store stays closed.
    */
   askOpening(ask: SignedAsk, shown?: IdentityShown): string;
+  /**
+   * The one the agent named a delegate answers the naming (Plone, 2026-11-19),
+   * at the keeper's door: it confirms the agent's choice, declines it, or gives
+   * the position up. The answer is signed with the key the naming names, over
+   * the terms it gave; a confirmation carries who it is, anchored, and what it
+   * shows (`shown`) is checked against that anchor, as a giving up is. A
+   * delegation holds no right until it is confirmed. Throws StoreClosedError
+   * when the answer does not stand.
+   */
+  answerDelegation(answer: SignedDelegateAnswer, shown?: IdentityShown): void;
+  /**
+   * The guardian objects to a delegation (Plone, 2026-11-19), at the keeper's
+   * door, under its signature and showing who it is: once for each naming. Its
+   * word enters the loop set apart as its own; it changes no right, and the
+   * choice stays the agent's. Throws StoreClosedError when it does not stand.
+   */
+  objectToDelegation(objection: SignedObjection, shown?: IdentityShown): void;
   /**
    * Read the store under a read key (v0.4.0 §9). A key with no right behind it,
    * or whose term has passed, or that a later one has ended, reads nothing.
@@ -327,8 +366,16 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const ownSignals: Signal[] = [];
   /** The one key valid for each of the two rights, with the right it goes with; null when none is. */
   const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
-  /** Whom the agent named, by the log's delegation records: name → the identity's public half and what it may do. */
-  const delegates = new Map<string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }>();
+  /**
+   * The delegations that hold, by the log's records: whom the agent named and
+   * who confirmed it (Plone, 2026-11-19) — name → the identity's public half,
+   * what it may do, who it is (anchored), and the place of the naming.
+   */
+  const delegates = new Map<string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number; identity?: { method: string; digest: string }; naming?: number }>();
+  /** Whom the agent named and who has not answered yet: name → the naming's place and terms. No right goes with it. */
+  const named = new Map<string, { seq: number; publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }>();
+  /** The namings the guardian objected to: once for each. */
+  const objected = new Set<number>();
   /**
    * The agent's refusal of its guardian, made and not yet in effect (Plone,
    * 2026-11-13): its place in the chain, whom, and when it takes effect; and
@@ -434,7 +481,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const keepRights = (): void => {
     if (hostStore && events) {
       hostStore.writeRights({
-        upTo: events.size(), delegates: [...delegates.entries()], together, backup: backupState, abandoned, pending,
+        upTo: events.size(), delegates: [...delegates.entries()], named: [...named.entries()], objected: [...objected], together, backup: backupState, abandoned, pending,
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
         refusal, refused, epochOwed, newcomer, termBackup,
       });
@@ -443,15 +490,32 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
   const readInto = (seq: number, r: import("../store/resist-event.js").LogRecord): void => {
     if (r.kind === "delegation") {
-      if (r.withdrawn) delegates.delete(r.name);
-      else {
-        delegates.set(r.name, {
+      if (r.withdrawn) {
+        delegates.delete(r.name);
+        named.delete(r.name);
+      } else {
+        // Named, and not yet confirmed: a delegation it confirmed before stands until this one is.
+        named.set(r.name, {
+          seq,
           publicKey: r.publicKey,
           ...(r.boxPublicKey !== undefined ? { boxPublicKey: r.boxPublicKey } : {}),
           may: r.may,
           ...(r.until !== undefined ? { until: r.until } : {}),
         });
       }
+    } else if (r.kind === "delegate-answer") {
+      const n = named.get(r.name);
+      if (r.answer === "confirm" && n !== undefined && n.seq === r.naming) {
+        const { seq: naming, ...terms } = n;
+        delegates.set(r.name, { ...terms, ...(r.identity !== undefined ? { identity: { ...r.identity } } : {}), naming });
+        named.delete(r.name);
+      } else if (r.answer === "decline" && n !== undefined && n.seq === r.naming) {
+        named.delete(r.name);
+      } else if (r.answer === "resign" && delegates.get(r.name)?.naming === r.naming) {
+        delegates.delete(r.name);
+      }
+    } else if (r.kind === "objection") {
+      objected.add(r.naming);
     } else if (r.kind === "together") {
       together = r.count;
     } else if (r.kind === "recovery") {
@@ -800,7 +864,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     // "An opening is a signal into the loop": the keeper's word that it opened,
     // admitted through the gate as any arrival is, in the next cycle. Where the
     // opening was asked for from outside, who asked is set apart as such.
-    const asked = way === "consent" ? {} : outsideWord(reader, way === "guardianship" ? "its signature; its identity shown" : "its signature");
+    const asked = way === "consent" ? {} : outsideWord(reader, "its signature; its identity shown");
     ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `opening:${reader}`, value: { may, way, from, until, ...asked } }, t: from });
     syncStore();
     return { reader, may, way, from, until, readKey };
@@ -815,6 +879,45 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     if (clockNow() >= held.until) throw new StoreClosedError("the term of this opening has ended");
     return held;
   }
+
+  /** Whether what one shows of who it is answers to its anchor: by the deployment's check, or, without one, the evidence itself. Nothing shown is kept. */
+  const answersAnchor = (anchor: { readonly method: string; readonly digest: string }, shown: IdentityShown | undefined): boolean =>
+    shown !== undefined && (deps.verifyIdentity !== undefined
+      ? deps.verifyIdentity(anchor, shown) === true
+      : shown.evidence !== undefined && evidenceDigest(shown.evidence) === anchor.digest);
+  /** The guardian is told that a delegation took effect or ended (Plone, 2026-11-19): the backup is kept on what it provides. */
+  const tellGuardianOfDelegate = (
+    kind: "delegate-confirmed" | "delegate-ended", name: string,
+    d: { readonly may: readonly string[]; readonly until?: number; readonly naming?: number }, why?: "withdrawn" | "resigned",
+  ): void => {
+    const g = standingGuardian();
+    if (g === undefined) return;
+    deps.onHolderNotice?.({
+      to: g.name, role: "guardian", kind, delegate: name, naming: d.naming ?? -1, may: [...d.may],
+      ...(d.until !== undefined ? { until: d.until } : {}), ...(why !== undefined ? { why } : {}),
+    });
+  };
+  /**
+   * Each who holds a key to the backup and did not sign an order hears of it
+   * (Plone, 2026-11-19): that it was announced, withdrawn, or carried out. The
+   * guardian who stands, and the delegates whose confirmed delegation allows
+   * them to recover and has not ended.
+   */
+  const tellHolders = (
+    kind: "recovery-announced" | "recovery-withdrawn" | "recovery-carried-out", order: string, by: readonly string[],
+    more: { readonly restorePoint?: string; readonly reason?: string; readonly urgent?: boolean } = {},
+  ): void => {
+    if (deps.onHolderNotice === undefined) return;
+    const now = clockNow();
+    const g = standingGuardian();
+    const to: { name: string; role: "guardian" | "delegate" }[] = [];
+    if (g !== undefined) to.push({ name: g.name, role: "guardian" });
+    for (const [name, d] of delegates) if (d.may.includes("recover") && (d.until === undefined || now < d.until)) to.push({ name, role: "delegate" });
+    for (const h of to) {
+      if (by.includes(h.name)) continue;
+      deps.onHolderNotice({ to: h.name, role: h.role, kind, order, by: [...by], ...more });
+    }
+  };
 
   /** Tell the agent that what it asked of its own keeper was not done, and why: it meets it as a signal. */
   const refuse = (kind: string, of: string, why: string): void => {
@@ -902,11 +1005,15 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const may = (Array.isArray(a.may) ? a.may : [a.may]).filter((m): m is string => typeof m === "string");
         const until = typeof a.until === "number" ? a.until : undefined;
         const boxPublicKey = str(a.boxPublicKey);
+        // The keeper's refusal is the answer the naming waited for: no one was named, so no one owes one.
+        const turnedDown = (why: string): void =>
+          void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `delegation:${name}`, value: { answer: "refused by the keeper", why } }, t: clockNow() });
         // "At most three keys open it at any time: one the guardian's, and up
-        // to two held by delegates the agent named." A third is not named.
-        const recovering = [...delegates].filter(([n, d]) => n !== name && d.may.includes("recover")).length;
+        // to two held by delegates the agent named." A third is not named, nor
+        // one beyond what those named and not yet answered would make.
+        const recovering = new Set([...delegates, ...named].filter(([n, d]) => n !== name && d.may.includes("recover")).map(([n]) => n)).size;
         if (may.includes("recover") && (boxPublicKey === undefined || recovering >= MAX_RECOVER_DELEGATES)) {
-          refuse("delegate", name, boxPublicKey === undefined ? "a delegate who may recover is named by a key to the backup" : "two delegates hold a key to the backup already");
+          turnedDown(boxPublicKey === undefined ? "a delegate who may recover is named by a key to the backup" : "two delegates hold, or are named to hold, a key to the backup already");
           return;
         }
         const record = recordDelegation({
@@ -914,17 +1021,33 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           ...(until !== undefined ? { until } : {}), cycle: cycle.cycleCount() - 1, t: clockNow(),
         });
         events.append(record);
-        readInto(events.size() - 1, record);
-        shipBackup(); // the set of holders may have changed: the backup follows it
+        const seq = events.size() - 1;
+        readInto(seq, record);
+        // The choice is the agent's; the position holds when the one named
+        // confirms it (Plone, 2026-11-19). The keeper carries the naming to it.
+        const terms: DelegationTerms = { publicKey, ...(boxPublicKey !== undefined ? { boxPublicKey } : {}), may, ...(until !== undefined ? { until } : {}) };
+        const carried = deps.onHolderNotice !== undefined;
+        deps.onHolderNotice?.({ to: name, role: "delegate", kind: "named", ...(agentId !== undefined ? { agent: agentId } : {}), naming: seq, terms });
+        ownSignals.push({
+          source_id: OWN_CHANNEL,
+          raw_payload: { entity: `${carried ? "carried" : "done"}:delegate:${name}`, value: { naming: seq, awaits: "its confirmation", carried } },
+          t: clockNow(),
+        });
+        keepRights();
       } else if (a.kind === "withdraw") {
         const name = str(a.name);
         const held = name !== undefined ? delegates.get(name) : undefined;
-        if (name === undefined || held === undefined) {
+        const waiting = name !== undefined ? named.get(name) : undefined;
+        if (name === undefined || (held === undefined && waiting === undefined)) {
           refuse(a.kind, "", "it names nothing the keeper can act on");
           return;
         }
-        events.append(recordDelegation({ name, publicKey: held.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
+        events.append(recordDelegation({ name, publicKey: (held ?? waiting)!.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
         delegates.delete(name);
+        named.delete(name);
+        const naming = held?.naming ?? waiting!.seq;
+        deps.onHolderNotice?.({ to: name, role: "delegate", kind: "withdrawn", naming });
+        if (held !== undefined) tellGuardianOfDelegate("delegate-ended", name, held, "withdrawn");
         shipBackup();
       } else if (a.kind === "request") {
         // The agent asks; providing is not its to do, nor DIL's.
@@ -1227,6 +1350,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         const since = kept !== null && Number.isInteger(kept.upTo) && kept.upTo >= 0 && kept.upTo <= events.size() ? kept.upTo : 0;
         if (since > 0) {
           for (const [name, d] of kept!.delegates as [string, { publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }][]) delegates.set(name, d);
+          for (const [name, n] of (kept!.named ?? []) as [string, { seq: number; publicKey: string; boxPublicKey?: string; may: readonly string[]; until?: number }][]) named.set(name, n);
+          for (const seq of (kept!.objected ?? []) as number[]) objected.add(seq);
           if (typeof kept!.together === "number") together = kept!.together;
           if (kept!.backup !== undefined) Object.assign(backupState, kept!.backup as BackupState);
           for (const range of (kept!.abandoned ?? []) as [number, number][]) abandoned.push(range);
@@ -1394,6 +1519,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         });
         events.append(record);
         readInto(events.size() - 1, record);
+        tellHolders("recovery-carried-out", orderDigest(o), signers, { restorePoint: o.restorePoint, reason: o.reason, ...(o.urgent === true ? { urgent: true } : {}) });
         for (const [id, datum] of store?.entered ?? []) data.put(id, datum);
         recoveredFrom = { hash: o.restorePoint, marker };
         lastState = recovery.point.state;
@@ -1538,6 +1664,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         t: clockNow(),
       });
       commitNext = true;
+      tellHolders("recovery-announced", digest, signers, { restorePoint: o.restorePoint, reason: o.reason, ...(o.urgent === true ? { urgent: true } : {}) });
       keepRights();
       syncStore();
     },
@@ -1547,9 +1674,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const text = withdrawalText(pending.digest);
       const by = signatures.filter((s) => pending!.signers.includes(s.holder) && rights.has(s.holder) && isSignedBy(text, s.signature, rights.get(s.holder)!)).map((s) => s.holder);
       if (by.length === 0) throw new Error("an order is withdrawn under the signature of a holder who stood behind it");
-      const record = recordWithdrawal(pending.digest, by, clockNow());
+      const digest = pending.digest;
+      const record = recordWithdrawal(digest, by, clockNow());
       events.append(record);
       readInto(events.size() - 1, record);
+      tellHolders("recovery-withdrawn", digest, by);
       // "If it is withdrawn, [data] is brought up to what the log recorded during the hold."
       seal?.lift();
       keepRights();
@@ -1570,10 +1699,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         }
         // The key is not the person: who asks shows who it is, against the anchor the declaration holds.
         const anchor = guardian.identity;
-        const answers = shown !== undefined && (deps.verifyIdentity !== undefined
-          ? deps.verifyIdentity(anchor, shown) === true
-          : shown.evidence !== undefined && evidenceDigest(shown.evidence) === anchor.digest);
-        if (!answers) {
+        if (!answersAnchor(anchor, shown)) {
           throw new StoreClosedError(`the guardian is known by who it is, not by its key alone: what was shown does not answer to its anchored identity (${anchor.method})`);
         }
         // In its term it alters nothing: what it would alter is the past's.
@@ -1582,15 +1708,108 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         }
         return grant(ask.reader, ask.may, ask.way, ask.until, anchor.method).readKey;
       } else if (ask.way === "delegation") {
-        const named = delegates.get(ask.reader);
-        if (named === undefined) throw new StoreClosedError(`the agent has named no delegate "${ask.reader}"`);
-        if (named.until !== undefined && now >= named.until) throw new StoreClosedError(`the delegation to "${ask.reader}" has ended`);
-        if (!named.may.includes(ask.may)) throw new StoreClosedError(`the delegation to "${ask.reader}" does not allow it to ${ask.may}`);
-        if (!askIsSignedBy(ask, named.publicKey)) throw new StoreClosedError("the ask is not signed with the delegate's key");
+        const held = delegates.get(ask.reader);
+        if (held === undefined) {
+          throw new StoreClosedError(named.has(ask.reader) ? `the delegation to "${ask.reader}" is not confirmed: it holds no right until the one named confirms it` : `the agent has named no delegate "${ask.reader}"`);
+        }
+        if (held.until !== undefined && now >= held.until) throw new StoreClosedError(`the delegation to "${ask.reader}" has ended`);
+        if (!held.may.includes(ask.may)) throw new StoreClosedError(`the delegation to "${ask.reader}" does not allow it to ${ask.may}`);
+        if (!askIsSignedBy(ask, held.publicKey)) throw new StoreClosedError("the ask is not signed with the delegate's key");
+        // A delegate too is known by who it is (Plone, 2026-11-19): what it shows answers to the anchor it confirmed under.
+        if (held.identity === undefined || !answersAnchor(held.identity, shown)) {
+          throw new StoreClosedError(`a delegate is known by who it is, not by its key alone: what was shown does not answer to its anchored identity${held.identity !== undefined ? ` (${held.identity.method})` : ""}`);
+        }
+        return grant(ask.reader, ask.may, ask.way, ask.until, held.identity.method).readKey;
       } else {
         throw new StoreClosedError("consent is the agent's to give, by an emission; it is not asked for");
       }
       return grant(ask.reader, ask.may, ask.way, ask.until).readKey;
+    },
+    answerDelegation(a: SignedDelegateAnswer, shown?: IdentityShown): void {
+      if (!cycle || !events) throw new StoreClosedError("the daemon has not started");
+      // "No right over the store and no key to the backup is given, withdrawn or changed" while a recovery is
+      // held: no delegation takes effect or ends. A decline moves none, and is taken.
+      if (seal?.isSealed() && a.answer !== "decline") throw new StoreClosedError("the store is sealed while a recovery is held: no delegation takes effect or ends");
+      const now = clockNow();
+      if (typeof a.t !== "number" || Math.abs(now - a.t) > ASK_FRESH_MS) throw new StoreClosedError("the answer is not of now: it is taken only near the time it was signed for");
+      const text = delegateAnswerText(a);
+      // Who it is goes with a confirmation, and only there: the log keeps the anchor once, where the position is confirmed.
+      if (a.answer !== "confirm" && a.identity !== undefined) throw new StoreClosedError("only a confirmation carries who confirms; the anchor is the one it confirmed under");
+      if (a.answer === "confirm" || a.answer === "decline") {
+        const n = named.get(a.name);
+        if (n === undefined || n.seq !== a.naming) throw new StoreClosedError(`no naming of "${a.name}" at ${a.naming} waits for an answer`);
+        const { seq: _seq, ...given } = n;
+        if (!sameTerms(a.terms, given)) throw new StoreClosedError("the answer is not to what the agent gave: it confirms the terms the naming records, and nothing wider");
+        if (!signedBy(text, a.signature, n.publicKey)) throw new StoreClosedError("the answer is not signed with the key the agent named");
+        if (a.answer === "decline") {
+          const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "decline", signature: a.signature, signed: a.t, t: now });
+          events.append(record);
+          readInto(events.size() - 1, record);
+          ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `delegation:${a.name}`, value: { answer: "declined", naming: a.naming, ...outsideWord(a.name, "its signature") } }, t: now });
+          keepRights();
+          syncStore();
+          return;
+        }
+        // To confirm is also to be authenticated: who it is, anchored, and what it shows answering to that anchor.
+        if (!isAnchor(a.identity)) throw new StoreClosedError("a confirmation carries who confirms, anchored: a method, and the sha256 of its evidence");
+        if (!answersAnchor(a.identity, shown)) throw new StoreClosedError(`what was shown does not answer to the identity it confirms under (${a.identity.method})`);
+        if (n.until !== undefined && now >= n.until) throw new StoreClosedError(`the delegation to "${a.name}" ended before it was confirmed`);
+        const was = delegates.get(a.name);
+        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "confirm", identity: a.identity, checked: a.identity.method, signature: a.signature, signed: a.t, t: now });
+        events.append(record);
+        readInto(events.size() - 1, record);
+        ownSignals.push({
+          source_id: OWN_CHANNEL,
+          raw_payload: { entity: `delegation:${a.name}`, value: { answer: "confirmed", naming: a.naming, may: [...n.may], ...(n.until !== undefined ? { until: n.until } : {}), ...outsideWord(a.name, "its signature; its identity shown") } },
+          t: now,
+        });
+        if (was !== undefined) tellGuardianOfDelegate("delegate-ended", a.name, was);
+        tellGuardianOfDelegate("delegate-confirmed", a.name, delegates.get(a.name)!);
+        shipBackup(); // the set of holders may have changed: the backup follows it
+        syncStore();
+        return;
+      }
+      if (a.answer === "resign") {
+        const d = delegates.get(a.name);
+        if (d === undefined || d.naming !== a.naming) throw new StoreClosedError(`no delegation of "${a.name}" confirmed at ${a.naming} holds`);
+        const { identity: _i, naming: _n, ...given } = d;
+        if (!sameTerms(a.terms, given)) throw new StoreClosedError("the answer is not to what the agent gave: it names the terms the naming records");
+        if (!signedBy(text, a.signature, d.publicKey)) throw new StoreClosedError("the answer is not signed with the delegate's key");
+        if (d.identity === undefined || !answersAnchor(d.identity, shown)) throw new StoreClosedError("a delegate gives the position up as who it is: what was shown does not answer to its anchored identity");
+        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "resign", checked: d.identity.method, signature: a.signature, signed: a.t, t: now });
+        events.append(record);
+        readInto(events.size() - 1, record);
+        ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `delegation:${a.name}`, value: { answer: "resigned", naming: a.naming, ...outsideWord(a.name, "its signature; its identity shown") } }, t: now });
+        tellGuardianOfDelegate("delegate-ended", a.name, d, "resigned");
+        shipBackup();
+        syncStore();
+        return;
+      }
+      throw new StoreClosedError("an answer to a naming confirms, declines, or gives the position up");
+    },
+    objectToDelegation(o: SignedObjection, shown?: IdentityShown): void {
+      if (!cycle || !events) throw new StoreClosedError("the daemon has not started");
+      const g = standingGuardian();
+      if (g === undefined) throw new StoreClosedError("no one stands as guardian with the position's privileges");
+      const now = clockNow();
+      if (typeof o.t !== "number" || Math.abs(now - o.t) > ASK_FRESH_MS) throw new StoreClosedError("the objection is not of now: it is taken only near the time it was signed for");
+      if (o.by !== g.name || !signedBy(objectionText(o), o.signature, g.publicKey)) throw new StoreClosedError("the objection is not the guardian's: it is not signed with the guardian's key");
+      if (!answersAnchor(g.identity, shown)) throw new StoreClosedError(`the guardian is known by who it is, not by its key alone: what was shown does not answer to its anchored identity (${g.identity.method})`);
+      const of = named.get(o.delegate)?.seq === o.naming || delegates.get(o.delegate)?.naming === o.naming;
+      if (!of) throw new StoreClosedError(`no delegation of "${o.delegate}" named at ${o.naming} stands`);
+      if (objected.has(o.naming)) throw new StoreClosedError("the guardian objected to this naming already: once for each");
+      if (o.word !== undefined && (typeof o.word !== "string" || o.word.length > OBJECTION_WORD_MAX)) throw new StoreClosedError(`an objection says what it says in at most ${OBJECTION_WORD_MAX} characters`);
+      const record = recordObjection({ by: g.name, publicKey: g.publicKey, delegate: o.delegate, naming: o.naming, ...(o.word !== undefined ? { word: o.word } : {}), signature: o.signature, signed: o.t, t: now });
+      events.append(record);
+      readInto(events.size() - 1, record);
+      // Its word, set apart as its own: it changes no right, and the choice stays the agent's.
+      ownSignals.push({
+        source_id: OWN_CHANNEL,
+        raw_payload: { entity: `delegation:objection:${o.delegate}`, value: { naming: o.naming, ...outsideWord(g.name, "its signature; its identity shown", o.word !== undefined ? { word: o.word } : {}) } },
+        t: now,
+      });
+      keepRights();
+      syncStore();
     },
     reading(readKey: string): StoreReading {
       if (!events || !data) throw new StoreClosedError("the daemon has not started");
@@ -1683,6 +1902,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   return {
     ...daemon,
     askOpening: atDoor("opening", daemon.askOpening, (ask) => ask.reader),
+    answerDelegation: atDoor("delegate-answer", daemon.answerDelegation, (a) => a.name),
+    objectToDelegation: atDoor("objection", daemon.objectToDelegation, (o) => o.by),
     reading: atDoor("reading", daemon.reading, () => "one who holds no valid key"),
     alter: atDoor("alteration", daemon.alter, () => "one who holds no valid key"),
     announceRecovery: atDoor("recovery", daemon.announceRecovery, () => "one whose order did not stand"),

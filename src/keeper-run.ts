@@ -10,6 +10,17 @@
  *   accept <keys> --name <name> --grounds <what you provide> [--grounds …] --identity-method <method> --identity-evidence <file>
  *                                  take up the position of guardian: print the declaration, signed, for the host
  *                                  to declare — the evidence is read here and only its digest leaves
+ *   confirm <keys> --naming <notice> --identity-method <method> --identity-evidence <file>
+ *                                  as one the agent named, confirm the naming the host carried to you
+ *                                  (Plone, 2026-11-19): signed over the terms it gave, with who you are,
+ *                                  anchored — the evidence is read here and only its digest leaves
+ *   decline <keys> --naming <notice>
+ *                                  as one the agent named, decline the naming
+ *   resign <keys> --naming <notice>
+ *                                  as a delegate, give the position up
+ *   object <keys> --name <guardian> --delegate <name> --naming <n> [--word <text>]
+ *                                  as guardian, object to a delegation the agent made: your word, under
+ *                                  your signature; it changes no right, and the choice stays the agent's
  *   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
  *                                  sign an ask to open the store (for the host to hand to its daemon)
  *   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
@@ -26,13 +37,15 @@
  *
  * What it writes is what the daemon takes: `loadRecovery` reads an order and
  * an opened backup into the daemon's `recovery`; the signed ask goes to
- * `askOpening`, the withdrawal to `withdrawRecovery`. Carrying them to the
+ * `askOpening`, an answer to a naming to `answerDelegation`, an objection to
+ * `objectToDelegation`, the withdrawal to `withdrawRecovery` — each with what
+ * its holder shows of who it is, where one is asked. Carrying them to the
  * daemon is the deployment's.
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { newIdentity, signAsk, declareGuardian, evidenceDigest } from "./runtime/rights.js";
+import { newIdentity, signAsk, declareGuardian, evidenceDigest, signDelegateAnswer, signObjection, type DelegationTerms } from "./runtime/rights.js";
 import { dirBackupPlace } from "./runtime/backup.js";
 import { newBoxKey } from "./store/box.js";
 import { openBackup, orderDigest, signOrder, signWithdrawal, type OpenedPoint, type RecoveryOrder, type SignedOrder } from "./runtime/recovery.js";
@@ -55,6 +68,10 @@ const USAGE = `dil-keeper — for those who hold a key to an agent's store or ba
 
   keys <file>                    make your keys (if not there); print their public halves
   accept <keys> --name <name> --grounds <what you provide> [--grounds …] --identity-method <method> --identity-evidence <file>
+  confirm <keys> --naming <notice> --identity-method <method> --identity-evidence <file>
+  decline <keys> --naming <notice>
+  resign <keys> --naming <notice>
+  object <keys> --name <guardian> --delegate <name> --naming <n> [--word <text>]
   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
@@ -112,6 +129,15 @@ function holders(opts: Map<string, string[]>): { name: string; keys: HolderKeys 
   });
 }
 
+/** The notice the host carried to one the agent named: to whom, the place of the naming, and what it gave. */
+function readNaming(file: string): { to: string; naming: number; terms: DelegationTerms } {
+  const n = JSON.parse(fs.readFileSync(file, "utf8")) as { kind?: unknown; to?: unknown; naming?: unknown; terms?: Partial<DelegationTerms> };
+  if (n.kind !== "named" || typeof n.to !== "string" || !Number.isInteger(n.naming) || typeof n.terms?.publicKey !== "string" || !Array.isArray(n.terms.may)) {
+    throw new Usage(`${file} is no naming the host carried to you`);
+  }
+  return { to: n.to, naming: n.naming as number, terms: n.terms as DelegationTerms };
+}
+
 /** Write a file only its owner reads. */
 function writePrivate(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -155,6 +181,35 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
           keys,
         );
         out.write(JSON.stringify(declared, null, 2) + "\n");
+        return 0;
+      }
+      case "confirm":
+      case "decline":
+      case "resign": {
+        // The position is the agent's choice: the one named answers it (Plone, 2026-11-19).
+        const { rest, opts } = parse(args);
+        if (rest[0] === undefined) throw new Usage("missing <keys>");
+        const keys = readKeys(rest[0]);
+        const n = readNaming(one(opts, "--naming"));
+        if (n.terms.publicKey !== keys.publicKey) throw new Usage("the naming names another key than yours");
+        const identity = cmd === "confirm"
+          ? { method: one(opts, "--identity-method"), digest: evidenceDigest(fs.readFileSync(one(opts, "--identity-evidence"))) }
+          : undefined;
+        const answer = signDelegateAnswer(
+          { name: n.to, naming: n.naming, answer: cmd === "confirm" ? "confirm" : cmd === "decline" ? "decline" : "resign", terms: n.terms, ...(identity !== undefined ? { identity } : {}), t: Date.now() },
+          keys.privateKey,
+        );
+        out.write(JSON.stringify(answer) + "\n");
+        return 0;
+      }
+      case "object": {
+        const { rest, opts } = parse(args);
+        if (rest[0] === undefined) throw new Usage("missing <keys>");
+        const keys = readKeys(rest[0]);
+        const naming = Number(one(opts, "--naming"));
+        if (!Number.isInteger(naming) || naming < 0) throw new Usage("--naming is the place in the log of the delegation");
+        const word = opts.get("--word")?.[0];
+        out.write(JSON.stringify(signObjection({ by: one(opts, "--name"), delegate: one(opts, "--delegate"), naming, ...(word !== undefined ? { word } : {}), t: Date.now() }, keys.privateKey)) + "\n");
         return 0;
       }
       case "ask": {

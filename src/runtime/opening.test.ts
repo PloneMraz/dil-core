@@ -35,6 +35,7 @@ import type {
 } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
 import { fixtureGuardian, FIXTURE_SHOWN } from "./fixture-guardian.js";
+import { DELEGATE_SHOWN, fixtureDelegates } from "./fixture-delegate.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -63,7 +64,7 @@ function commanding(at: Map<number, unknown>, clock: { cycle: number }): Predict
   };
 }
 
-function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: number; events?: EventLog; data?: DataStore } = {}) {
+function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: number; events?: EventLog; data?: DataStore; delegates?: Record<string, Identity> } = {}) {
   const events = opts.events ?? createEventLog();
   const data = opts.data ?? createDataStore();
   const time = { now: 1_000_000 };
@@ -74,7 +75,9 @@ function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: numbe
     signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 2 ? "rain" : "sun" }, t: i }],
     changes: [],
   })));
-  const daemon = createDaemon({
+  let daemon: ReturnType<typeof createDaemon> | undefined;
+  const named = fixtureDelegates({ keys: opts.delegates ?? {}, daemon: () => daemon, now: () => time.now });
+  daemon = createDaemon({
     host: opts.host ?? hostWith(),
     source,
     layers: {
@@ -87,17 +90,18 @@ function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: numbe
     initialEmission: { action: "boot" },
     now: () => time.now,
     onOpening: (o) => void opened.push(o),
+    onHolderNotice: named.onHolderNotice,
   });
   assert.equal(daemon.start().outcome, "qualify");
   const step = (n = 1): void => {
     for (let i = 0; i < n; i++) {
-      tick.cycle = daemon.cyclesRun();
-      daemon.step();
+      tick.cycle = daemon!.cyclesRun();
+      daemon!.step();
     }
   };
   const ask = (who: Identity, reader: string, way: "delegation" | "guardianship", may: May = "read", term = HOUR) =>
     signAsk({ reader, way, may, until: time.now + term, t: time.now }, who.privateKey);
-  return { daemon, events, data, time, tick, opened, step, ask, source };
+  return { daemon: daemon!, events, data, time, tick, opened, step, ask, source, notices: named.notices };
 }
 
 const openings = (events: EventLog) => events.all().filter((r): r is OpeningRecord => r.kind === "opening");
@@ -212,11 +216,11 @@ test("delegation: while it can decide, the agent names who may open its store; t
     [1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }],
     [4, { kind: "withdraw", name: "the physician" }],
   ]), tick);
-  const m = make({ rule });
+  const m = make({ rule, delegates: { "the physician": delegate } });
   const step = (n: number) => { for (let i = 0; i < n; i++) { tick.cycle = m.daemon.cyclesRun(); m.daemon.step(); } };
   step(2);
 
-  // The delegation is recorded: whom, by which key, to do what.
+  // The delegation is recorded: whom, by which key, to do what; and the one named confirmed it (Plone, 2026-11-19).
   const [named] = m.events.all().filter((r): r is DelegationRecord => r.kind === "delegation");
   assert.deepEqual([named!.name, named!.publicKey, named!.may, named!.cycle], ["the physician", delegate.publicKey, ["read"], 1]);
   // It was an emission of the agent's, addressed to its own keeper: by no outward channel.
@@ -225,15 +229,19 @@ test("delegation: while it can decide, the agent names who may open its store; t
   assert.equal(said.via, undefined);
   assert.equal(said.withheld, undefined);
 
-  assert.throws(() => m.daemon.askOpening(m.ask(impostor, "the physician", "delegation")), /not signed with the delegate's key/);
-  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation", "alter")), /does not allow it to alter/);
-  const key = m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"));
+  assert.ok(m.events.all().some((r) => r.kind === "delegate-answer" && r.answer === "confirm" && r.name === "the physician"));
+  assert.throws(() => m.daemon.askOpening(m.ask(impostor, "the physician", "delegation"), DELEGATE_SHOWN), /not signed with the delegate's key/);
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation", "alter"), DELEGATE_SHOWN), /does not allow it to alter/);
+  // Its key is not the person: it shows who it is, against the anchor it confirmed under.
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation")), /known by who it is/);
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"), { evidence: "someone else's document" }), /known by who it is/);
+  const key = m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"), DELEGATE_SHOWN);
   assert.equal(m.daemon.reading(key).reader, "the physician");
   assert.equal(openings(m.events)[0]!.way, "delegation");
 
   step(3); // at cycle 4 the agent takes it back
   assert.equal(m.events.all().filter((r): r is DelegationRecord => r.kind === "delegation").at(-1)!.withdrawn, true);
-  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation")), /has named no delegate/);
+  assert.throws(() => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"), DELEGATE_SHOWN), /has named no delegate/);
 });
 
 test("consent: the agent opens its store by an emission, and the host is handed the key for the reader it named", () => {
@@ -303,8 +311,11 @@ test("a delegation the agent made is still there after the host went down and ca
     const onDisk = hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } });
     const tick = { cycle: 0 };
     const start = (rule?: PredictRule) => {
-      const daemon = createDaemon({
+      let daemon: ReturnType<typeof createDaemon> | undefined;
+      const named = fixtureDelegates({ keys: { "the physician": delegate }, daemon: () => daemon });
+      daemon = createDaemon({
         host: onDisk,
+        onHolderNotice: named.onHolderNotice,
         source: scriptedSource(Array.from({ length: 3 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i }, t: i }], changes: [] }))),
         layers: {
           t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
@@ -321,7 +332,7 @@ test("a delegation the agent made is still there after the host went down and ca
     a.close();
 
     const b = start();
-    const key = b.askOpening(signAsk({ reader: "the physician", way: "delegation", may: "read", until: Date.now() + HOUR, t: Date.now() }, delegate.privateKey));
+    const key = b.askOpening(signAsk({ reader: "the physician", way: "delegation", may: "read", until: Date.now() + HOUR, t: Date.now() }, delegate.privateKey), DELEGATE_SHOWN);
     const reading = b.reading(key);
     assert.ok(reading.events.all().some((r) => r.kind === "delegation"), "read through the agent: the store's files stay sealed");
     assert.ok(reading.events.all().some((r) => r.kind === "gap"));

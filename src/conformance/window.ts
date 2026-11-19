@@ -92,8 +92,14 @@ export function measureGuardianWindow(records: readonly LogRecord[]): GuardianWi
       refused.delete(r.publicKey);
       if (r.identity !== undefined) refused.delete(r.identity);
     } else if (r.kind === "delegation") {
-      if (r.withdrawn || !r.may.includes("recover") || r.boxPublicKey === undefined) delegates.delete(r.name);
-      else delegates.set(r.name, r.until !== undefined ? { until: r.until } : {});
+      // Named, it holds no key until it confirms (Plone, 2026-11-19).
+      if (r.withdrawn) delegates.delete(r.name);
+    } else if (r.kind === "delegate-answer") {
+      const of = records[r.naming];
+      if (r.answer === "confirm" && of?.kind === "delegation" && of.name === r.name) {
+        if (!of.may.includes("recover") || of.boxPublicKey === undefined) delegates.delete(r.name);
+        else delegates.set(r.name, of.until !== undefined ? { until: of.until } : {});
+      } else if (r.answer === "resign") delegates.delete(r.name);
     } else if (r.kind === "together") together = r.count;
 
     const now = isOpen(t);

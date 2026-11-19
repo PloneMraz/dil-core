@@ -14,6 +14,7 @@ import { createDaemon } from "./daemon.js";
 import { scriptedSource } from "./host-source.js";
 import { declareGuardian, evidenceDigest, guardianDefect, newIdentity, signAsk, type Identity } from "./rights.js";
 import { fixtureGuardian, FIXTURE_EVIDENCE, FIXTURE_SHOWN } from "./fixture-guardian.js";
+import { fixtureDelegates } from "./fixture-delegate.js";
 import { checkPrecondition } from "../precondition/gate.js";
 import { checkConformance } from "../conformance/checker.js";
 import { createGlobMod } from "../loop/glob-mod.js";
@@ -56,15 +57,18 @@ type Notice = Parameters<NonNullable<Parameters<typeof createDaemon>[0]["onGuard
 
 function make(
   host: HostDeclaration,
-  opts: { events?: EventLog; data?: DataStore; verifyIdentity?: Parameters<typeof createDaemon>[0]["verifyIdentity"]; commands?: Map<number, unknown>; cycles?: number; time?: { now: number } } = {},
+  opts: { events?: EventLog; data?: DataStore; verifyIdentity?: Parameters<typeof createDaemon>[0]["verifyIdentity"]; commands?: Map<number, unknown>; cycles?: number; time?: { now: number }; delegates?: Record<string, Identity> } = {},
 ) {
   const events = opts.events ?? createEventLog();
   const data = opts.data ?? createDataStore();
   const time = opts.time ?? { now: 1_000_000 };
   const tick = { cycle: 0 };
   const notices: Notice[] = [];
-  const daemon = createDaemon({
+  let made: ReturnType<typeof createDaemon> | undefined;
+  const named = fixtureDelegates({ keys: opts.delegates ?? {}, daemon: () => made, now: () => time.now });
+  const daemon = (made = createDaemon({
     host,
+    onHolderNotice: named.onHolderNotice,
     source: scriptedSource(Array.from({ length: opts.cycles ?? 4 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 2 ? "rain" : "sun" }, t: i }], changes: [] }))),
     layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(opts.commands ? { predict: commanding(opts.commands, tick) } : {}), t6: createT6(), t7: createT7(), t8: createT8() },
     onGuardianNotice: (n) => void notices.push(n),
@@ -74,7 +78,7 @@ function make(
     initialEmission: { action: "boot" },
     now: () => time.now,
     ...(opts.verifyIdentity !== undefined ? { verifyIdentity: opts.verifyIdentity } : {}),
-  });
+  }));
   assert.equal(daemon.start().outcome, "qualify");
   const ask = (who: Identity, reader = "the keeper") => signAsk({ reader, way: "guardianship", may: "read", until: time.now + HOUR, t: time.now }, who.privateKey);
   const step = (n = 1): boolean => {
@@ -236,6 +240,7 @@ test("an agent with a delegate to recover it is not warned; a refusal is refused
       [3, { kind: "refuse-guardian" }],
     ]),
     cycles: 8,
+    delegates: { "the physician": delegate },
   });
   m.step(5);
   assert.equal(kinds(m.events, "refusal").length, 1);

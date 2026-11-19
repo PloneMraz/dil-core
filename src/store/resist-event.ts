@@ -742,7 +742,7 @@ export interface OpeningRecord {
   readonly may: "read" | "alter";
   readonly reader: string;
   readonly way: "consent" | "delegation" | "guardianship";
-  /** By guardianship: the method by which the guardian's identity was checked against its anchor at this ask. */
+  /** By guardianship or delegation: the method by which the asker's identity was checked against its anchor at this ask. */
   readonly identity?: string;
   readonly from: number;
   readonly until: number;
@@ -757,7 +757,9 @@ export interface OpeningRecord {
  * A delegation (v0.4.0 §9): "While it can decide, the agent names who may open
  * the store and under what conditions. The delegation MUST be recorded in the
  * `[event]` log." Who, by the public half of their identity; what they may do;
- * until when, if it ends. `withdrawn` on a later record takes it back.
+ * until when, if it ends. `withdrawn` on a later record takes it back. It is a
+ * naming: it gives no right and holds no key until the one named confirms it
+ * (`delegate-answer`; Plone, 2026-11-19).
  */
 export interface DelegationRecord {
   readonly kind: "delegation";
@@ -770,6 +772,51 @@ export interface DelegationRecord {
   readonly withdrawn?: true;
   /** The cycle in which the agent made it. */
   readonly cycle: number;
+  readonly t: number;
+}
+
+/**
+ * A delegate's answer to its naming (Plone, 2026-11-19): the position is the
+ * agent's choice, and it holds only when the one named confirms it and is
+ * authenticated. It confirms what the agent gave, and nothing wider; it may
+ * decline, and it may later give the position up. `naming` is the place in the
+ * log of the delegation it answers. A confirmation, and a giving up, carry who
+ * it is, anchored — the method, and the digest of its evidence, never the
+ * evidence — and `checked` names how what it showed was checked against that.
+ */
+export interface DelegateAnswerRecord {
+  readonly kind: "delegate-answer";
+  readonly name: string;
+  readonly naming: number;
+  readonly answer: "confirm" | "decline" | "resign";
+  /** Who it is, anchored: on a confirmation. */
+  readonly identity?: { readonly method: string; readonly digest: string };
+  /** How what it showed was checked against its anchor: on a confirmation and a giving up. */
+  readonly checked?: string;
+  /** Its signature over the answer, under the key the naming names (rights.ts, `delegateAnswerText`). */
+  readonly signature: string;
+  /** When it signed the answer. */
+  readonly signed: number;
+  readonly t: number;
+}
+
+/**
+ * The guardian's objection to a delegation (Plone, 2026-11-19): it provides
+ * what the agent runs on, and it may say that it objects to whom the agent
+ * named, under its own signature, once for each naming. It is its word, and it
+ * changes no right: the choice stays the agent's.
+ */
+export interface ObjectionRecord {
+  readonly kind: "objection";
+  readonly by: string;
+  /** The public half of the guardian's identity, the signature's key. */
+  readonly publicKey: string;
+  readonly delegate: string;
+  readonly naming: number;
+  /** What it said, as it said it: word from outside, signed. */
+  readonly word?: string;
+  readonly signature: string;
+  readonly signed: number;
   readonly t: number;
 }
 
@@ -933,6 +980,8 @@ export type LogRecord =
   | PartRecord
   | OpeningRecord
   | DelegationRecord
+  | DelegateAnswerRecord
+  | ObjectionRecord
   | TogetherRecord
   | NoticeRecord
   | HoldRecord
@@ -1104,6 +1153,25 @@ export function recordDelegation(d: Omit<DelegationRecord, "kind">): DelegationR
     ...(d.until !== undefined ? { until: d.until } : {}),
     ...(d.withdrawn ? { withdrawn: true as const } : {}),
     cycle: d.cycle, t: d.t,
+  };
+}
+
+/** Build a `delegate-answer` line: the one named confirms, declines, or gives the position up. */
+export function recordDelegateAnswer(a: Omit<DelegateAnswerRecord, "kind">): DelegateAnswerRecord {
+  return {
+    kind: "delegate-answer", name: a.name, naming: a.naming, answer: a.answer,
+    ...(a.identity !== undefined ? { identity: { method: a.identity.method, digest: a.identity.digest } } : {}),
+    ...(a.checked !== undefined ? { checked: a.checked } : {}),
+    signature: a.signature, signed: a.signed, t: a.t,
+  };
+}
+
+/** Build an `objection` line: the guardian objects to whom the agent named. */
+export function recordObjection(o: Omit<ObjectionRecord, "kind">): ObjectionRecord {
+  return {
+    kind: "objection", by: o.by, publicKey: o.publicKey, delegate: o.delegate, naming: o.naming,
+    ...(o.word !== undefined ? { word: o.word } : {}),
+    signature: o.signature, signed: o.signed, t: o.t,
   };
 }
 

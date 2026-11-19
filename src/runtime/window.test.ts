@@ -18,6 +18,7 @@ import { createDaemon, type Daemon } from "./daemon.js";
 import { newIdentity, type GuardianDeclaration, type Identity } from "./rights.js";
 import { dirBackupPlace, newBoxKey, type BoxKey } from "./backup.js";
 import { fixtureGuardian } from "./fixture-guardian.js";
+import { fixtureDelegates } from "./fixture-delegate.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import { persistence, type PredictRule } from "../loop/layers/t5.js";
@@ -66,15 +67,19 @@ function world(name: string) {
       resilience: { wipesStateOnMismatch: false },
       ...(guardian !== undefined ? { guardian } : {}),
     };
-    const d = createDaemon({
+    let made: Daemon | undefined;
+    // The one the agent names confirms (Plone, 2026-11-19).
+    const named = fixtureDelegates({ keys: { "the physician": physician }, daemon: () => made, now: () => time.now });
+    const d = (made = createDaemon({
       host,
+      onHolderNotice: named.onHolderNotice,
       source: { next: () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: fed++ % 2 ? "rain" : "sun" }, t: fed }], changes: [] }), deliver: () => {} },
       layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8() },
       glob: createGlobMod({ appraisalGain: 1 }, 0),
       initialEmission: { action: "boot" },
       commitEvery: 1000,
       now: () => time.now,
-    });
+    }));
     assert.equal(d.start().outcome, "qualify");
     return d;
   };

@@ -63,7 +63,7 @@ function world() {
   assert.equal(accepted.code, 0, accepted.err);
   const host = hostWith(JSON.parse(accepted.out) as HostDeclaration["guardian"]);
   let fed = 0;
-  const start = (cycles: number, extra: { recovery?: Parameters<typeof createDaemon>[0]["recovery"]; host?: HostDeclaration; rule?: PredictRule; now?: () => number } = {}): Daemon => {
+  const start = (cycles: number, extra: { recovery?: Parameters<typeof createDaemon>[0]["recovery"]; host?: HostDeclaration; rule?: PredictRule; now?: () => number; onHolderNotice?: Parameters<typeof createDaemon>[0]["onHolderNotice"] } = {}): Daemon => {
     const d = createDaemon({
       host: extra.host ?? host,
       source: scriptedSource(Array.from({ length: cycles }, () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: fed++ % 2 ? "rain" : "sun" }, t: fed }], changes: [] }))),
@@ -73,6 +73,7 @@ function world() {
       commitEvery: 4,
       ...(extra.recovery ? { recovery: extra.recovery } : {}),
       ...(extra.now ? { now: extra.now } : {}),
+      ...(extra.onHolderNotice ? { onHolderNotice: extra.onHolderNotice } : {}),
     });
     assert.equal(d.start().outcome, "qualify");
     return d;
@@ -252,10 +253,30 @@ test("where two keys must open together, two holders sign the one order, each fr
       }
       return persistence(entityId, window, observed, contribute, ask, write);
     };
-    const d = w.start(10, { rule });
+    // The host carries the naming to the physician's machine; the physician confirms it there, with who it
+    // is, and the host hands the answer to its daemon with what the physician shows (Plone, 2026-11-19).
+    const physicianEvidence = path.join(w.base, "physician", "identity.txt");
+    fs.writeFileSync(physicianEvidence, "the physician's identity document");
+    const notices: string[] = [];
+    let d: Daemon | undefined;
+    d = w.start(10, {
+      rule,
+      onHolderNotice: (n) => {
+        notices.push(`${n.to}:${n.kind}`);
+        if (n.kind !== "named") return;
+        const naming = path.join(w.base, "physician", "naming.json");
+        fs.writeFileSync(naming, JSON.stringify(n));
+        assert.equal(call("confirm", physicianKeys, "--naming", naming).code, 1, "a confirmation carries who confirms");
+        const answer = call("confirm", physicianKeys, "--naming", naming, "--identity-method", "a document", "--identity-evidence", physicianEvidence);
+        assert.equal(answer.code, 0, answer.err);
+        assert.equal(answer.out.includes("identity document"), false, "only the digest of the evidence leaves the physician's machine");
+        d!.answerDelegation(JSON.parse(answer.out), { evidence: fs.readFileSync(physicianEvidence) });
+      },
+    });
     for (let i = 0; i < 10; i++) { tick.cycle = d.cyclesRun(); d.step(); }
     d.commit();
     d.close();
+    assert.deepEqual(notices, ["the physician:named", "the keeper:delegate-confirmed"], "the one named is told it was named; the guardian, that the delegation took effect");
 
     const out = path.join(w.theirs, "opened");
     const alone = call("open-backup", path.join(w.base, "backup"), "--holder", `the keeper=${w.keysFile}`, "--out", out);
