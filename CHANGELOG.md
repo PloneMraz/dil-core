@@ -6,6 +6,31 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-19
 
+### 12:00 — feat: log ghi giá trị thật đang dùng khi deployment đặt khác: manifest ở genesis, mỗi gap từ lần start của nó
+**Commit:** `6166699`
+
+Mục trước để lại một chỗ hở: manifest ghi giá trị mặc định, còn deployment có thể đặt khác. Plone duyệt việc ghi giá trị thật (2026-11-19). Kiểm thì có bảy chỗ một hằng đã khai có thể bị đặt khác:
+
+- `DaemonDeps.commitEvery`, `syncCadence`, `segments.maxSegmentBytes`;
+- tùy chọn `window` và `stabilityThreshold` của T2;
+- tùy chọn `baselineWindow` và `sufficientRecurrence` của T5;
+- tham số `carry` của GLOB-MOD;
+- `window` và `minSources` của diversity monitor.
+
+Các tầng và monitor do deployment dựng sẵn rồi mới đưa vào daemon, nên daemon không thấy giá trị bên trong. Vì vậy mỗi phần tự khai giá trị đang dùng, qua trường tùy chọn `inEffect` mới trên `LayerSpec` ([layer.ts](src/loop/layer.ts)), `GlobMod` và `DiversityMonitor`. Daemon gom các giá trị đó, cùng ba giá trị nó nhận được (`valuesInEffect`, [daemon.ts](src/runtime/daemon.ts)), rồi ghi theo hai cách:
+
+- **Manifest** ([manifest.ts](src/runtime/manifest.ts)): giá trị đang dùng đứng đúng chỗ của hằng đó. Một key `overridden` liệt kê từng giá trị bị đặt khác, kèm giá trị đã khai. Chạy theo mặc định thì không có key `overridden`.
+- **Mỗi bản ghi `gap`** mang `inEffect`: các giá trị lần start đó chạy theo. Manifest chỉ viết một lần, nên một lần start sau với giá trị khác vẫn được log ghi đúng. Log cũ không có trường này.
+
+Test: 596 qua, gồm 2 test mới ở [manifest.test.ts](src/runtime/manifest.test.ts). Test gap ở [daemon-durable.test.ts](src/runtime/daemon-durable.test.ts) so sánh toàn bộ bản ghi, nên được sửa để kiểm riêng phần `inEffect`. AGENTS, CONTEXT §8 và README đã cập nhật.
+
+Chưa làm, ngoài phạm vi lần này:
+
+- **T7 có hai ngưỡng chưa khai ở file decisions nào:** `minObservationsToExpect` (mặc định 1) và `attentionSpan` (mặc định vô hạn), nằm trong [t7.ts](src/loop/layers/t7.ts).
+- **Luật dự đoán của T5:** một rule `predict` do deployment đưa vào thay cho `EXPECTATION_UPDATE_LAW` ("persistence"), mà manifest vẫn ghi "persistence".
+
+---
+
 ### 11:54 — feat: manifest khai mọi lựa chọn của các file decisions, gồm các thời hạn và thời gian chờ của tag B, và có test giữ cho nó đúng
 **Commit:** `9d27dc6`
 
