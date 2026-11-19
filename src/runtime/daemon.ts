@@ -36,7 +36,7 @@ import {
 } from "../loop/decisions.js";
 import { markRunning, markStopped } from "../store/loop-marker.js";
 import type { GuardianDeclared } from "../store/resist-event.js";
-import { COMMIT_EVERY, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
+import { COMMIT_EVERY, MAX_SEGMENT_BYTES, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
@@ -347,6 +347,21 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const commitEvery = deps.commitEvery ?? COMMIT_EVERY;
   const syncCadence = deps.syncCadence ?? SYNC_CADENCE;
   const diversity = deps.diversity ?? createDiversityMonitor();
+  /**
+   * The declared values this run is under where its builder may set them
+   * otherwise (Plone, 2026-11-19): what the layers, the field and the monitor
+   * say they run under, and what this daemon was given. The manifest carries
+   * them at genesis, each gap from its start on.
+   */
+  const valuesInEffect = (): Record<string, number | string> => ({
+    ...deps.layers.t2.inEffect,
+    ...deps.layers.t5.inEffect,
+    ...deps.glob.inEffect,
+    ...diversity.inEffect,
+    COMMIT_EVERY: commitEvery,
+    SYNC_CADENCE: syncCadence,
+    MAX_SEGMENT_BYTES: deps.segments?.maxSegmentBytes ?? MAX_SEGMENT_BYTES,
+  });
 
   // Resolved at STARTUP, never before: the protocol's store law is laid on
   // the host's substrate once the gate qualifies.
@@ -1324,7 +1339,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
       if (fresh) {
-        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions);
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect());
         events.append(manifest);
         readInto(0, manifest);
       } else {
@@ -1372,7 +1387,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions);
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect());
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         // Another person in the position — taken up where it was empty, or in
         // place of the one before — and not the same person under another key.

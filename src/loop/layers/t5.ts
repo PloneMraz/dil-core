@@ -390,6 +390,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
   return {
     index: 5,
     consumes: [4],
+    inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ windows: [...windows.entries()], counts: [...counts.entries()] }),
     restore(state: unknown): void {

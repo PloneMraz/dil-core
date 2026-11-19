@@ -98,6 +98,13 @@ export interface LayerSpec<In, Out> {
   post?(output: Out): void;
   /** The InfoUnits this output carries, for INV-4 enforcement (none by default). */
   infoUnits?(output: Out): readonly InfoUnit[];
+  /**
+   * The declared values this one runs under, by their names in a decisions file,
+   * where whoever builds it may set them otherwise (Plone, 2026-11-19): the
+   * daemon writes them into the log, so that it says what governed the run and
+   * not only what the decisions file would have.
+   */
+  readonly inEffect?: Readonly<Record<string, number | string>>;
 }
 
 /**

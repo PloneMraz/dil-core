@@ -856,6 +856,12 @@ export interface GapRecord {
   readonly guardian?: GuardianDeclared;
   /** What the substrate does of itself, as the host declares it at this start (v0.4.0 §6.5); absent where it declares none, and on a log written before. */
   readonly reactions?: readonly ReactionDeclared[];
+  /**
+   * The declared values this start runs under, where a deployment may set them
+   * otherwise than the decisions files (Plone, 2026-11-19): they hold from here.
+   * Absent on a log written before.
+   */
+  readonly inEffect?: Readonly<Record<string, number | string>>;
 }
 
 /**
@@ -1385,6 +1391,7 @@ export function recordGap(
   channels?: readonly ChannelDeclared[],
   guardian?: GuardianDeclared,
   reactions?: readonly ReactionDeclared[],
+  inEffect?: Readonly<Record<string, number | string>>,
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
@@ -1392,6 +1399,7 @@ export function recordGap(
     ...(channels !== undefined ? { channels } : {}),
     ...(guardian !== undefined ? { guardian } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
+    ...(inEffect !== undefined ? { inEffect: { ...inEffect } } : {}),
   };
 }
 

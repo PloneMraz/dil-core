@@ -14,6 +14,13 @@
 import { DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES } from "./decisions.js";
 
 export interface DiversityMonitor {
+  /**
+   * The declared values this one runs under, by their names in a decisions file,
+   * where whoever builds it may set them otherwise (Plone, 2026-11-19): the
+   * daemon writes them into the log, so that it says what governed the run and
+   * not only what the decisions file would have.
+   */
+  readonly inEffect?: Readonly<Record<string, number | string>>;
   /** Record the distinct resistance sources observed in a cycle. */
   observe(sources: readonly string[]): void;
   /** Whether diversity has been lost over the current window. */
@@ -39,6 +46,7 @@ export function createDiversityMonitor(opts: DiversityOptions = {}): DiversityMo
   }
 
   return {
+    inEffect: { DIVERSITY_WINDOW: window, MIN_DIVERSITY_SOURCES: minSources },
     observe(sources) {
       recent.push([...new Set(sources)]);
       while (recent.length > window) recent.shift();

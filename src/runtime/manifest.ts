@@ -98,8 +98,10 @@ export function collectManifest(
   guardian?: GuardianDeclared,
   identity?: string,
   reactions?: readonly ReactionDeclared[],
+  /** The declared values the run starts under where its builder set them otherwise (`DaemonDeps`, the layers, the field, the monitor). */
+  inEffect?: Readonly<Record<string, number | string>>,
 ): ManifestRecord {
-  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, {
+  const decisions: Record<string, Record<string, unknown> | unknown> = {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
     tagA_shapes: { SIGNAL_PAYLOAD_REPR, INFOUNIT_CONTENT_REPR, REF_FRAME_REPR },
     tagB_thresholds: { MATCHING_WINDOW, STABILITY_THRESHOLD, BASELINE_WINDOW, SUFFICIENT_RECURRENCE, RECORD_SCAN },
@@ -133,5 +135,34 @@ export function collectManifest(
     delegation: { OBJECTION_WORD_MAX },
     backup: { BACKUP_PART_RECORDS },
     recovery: { HOLD_TERM_MS },
-  }, t, outward, channels, guardian, identity, reactions);
+  };
+  // What governed the run, and not only what the decisions files would have
+  // (Plone, 2026-11-19): a value set otherwise stands in its place, and
+  // `overridden` names each one with what was declared beside it.
+  if (inEffect !== undefined) {
+    const overridden: Record<string, { declared: unknown; inEffect: number | string }> = {};
+    for (const [name, value] of Object.entries(inEffect)) {
+      const place = IN_EFFECT_PLACE[name];
+      const holder = place !== undefined ? (decisions[place[0]] as Record<string, unknown>) : undefined;
+      const declared = holder !== undefined ? holder[place![1]] : null;
+      if (holder !== undefined) decisions[place![0]] = { ...holder, [place![1]]: value };
+      if (declared !== value) overridden[name] = { declared, inEffect: value };
+    }
+    if (Object.keys(overridden).length > 0) decisions.overridden = overridden;
+  }
+  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions);
 }
+
+/** Where in the manifest each value a builder may set otherwise is declared. */
+const IN_EFFECT_PLACE: Readonly<Record<string, readonly [string, string]>> = {
+  MATCHING_WINDOW: ["tagB_thresholds", "MATCHING_WINDOW"],
+  STABILITY_THRESHOLD: ["tagB_thresholds", "STABILITY_THRESHOLD"],
+  BASELINE_WINDOW: ["tagB_thresholds", "BASELINE_WINDOW"],
+  SUFFICIENT_RECURRENCE: ["tagB_thresholds", "SUFFICIENT_RECURRENCE"],
+  FIELD_CARRY: ["globMod", "FIELD_CARRY"],
+  DIVERSITY_WINDOW: ["diversity", "window"],
+  MIN_DIVERSITY_SOURCES: ["diversity", "minSources"],
+  COMMIT_EVERY: ["commit", "COMMIT_EVERY"],
+  SYNC_CADENCE: ["tagF_eventLog", "SYNC_CADENCE"],
+  MAX_SEGMENT_BYTES: ["tagF_eventLog", "MAX_SEGMENT_BYTES"],
+};

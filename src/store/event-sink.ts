@@ -225,6 +225,7 @@ export interface SerializedGap {
   readonly channels?: readonly ChannelDeclared[];
   readonly guardian?: GuardianDeclared;
   readonly reactions?: readonly ReactionDeclared[];
+  readonly inEffect?: Readonly<Record<string, number | string>>;
 }
 
 /** Serialized form of an `exchange` line (v0.4.0 §9): what was sent a model and what came back. */
@@ -349,6 +350,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
   if (rec.kind === "part") return { form: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };
@@ -822,6 +824,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
   if (rec.form === "part") return { kind: "part", part: rec.part, running: rec.running, cycle: rec.cycle, t: rec.t };

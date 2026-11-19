@@ -119,6 +119,7 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
   return {
     index: 2,
     consumes: [1],
+    inEffect: { MATCHING_WINDOW: window, STABILITY_THRESHOLD: stability },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ recentEmissions: [...recentEmissions], recentReactions: [...recentReactions], cyclesRun }),
     restore(state: unknown): void {

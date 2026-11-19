@@ -39,6 +39,13 @@ interface Contribution {
 }
 
 export interface GlobMod {
+  /**
+   * The declared values this one runs under, by their names in a decisions file,
+   * where whoever builds it may set them otherwise (Plone, 2026-11-19): the
+   * daemon writes them into the log, so that it says what governed the run and
+   * not only what the decisions file would have.
+   */
+  readonly inEffect?: Readonly<Record<string, number | string>>;
   /** The active field this cycle — immutable within the cycle. */
   current(): ModField;
   /** The cycle the active field belongs to. */
@@ -115,6 +122,7 @@ export function createGlobMod(
   let pending: Contribution[] = [];
 
   return {
+    inEffect: { FIELD_CARRY: carry },
     current: () => field,
     cycle: () => currentCycle,
     contribute(layer, params, weight) {

@@ -173,3 +173,45 @@ test("a resumed (non-empty) durable log gets no second manifest — genesis is o
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("the log says the values the run was under where its builder set them otherwise: the manifest at genesis, each gap from its start (Plone, 2026-11-19)", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-in-effect-"));
+  try {
+    const mk = (commitEvery: number, window: number) =>
+      createDaemon({
+        host: { ...baseHost, store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } },
+        source: scriptedSource(oneCycle),
+        layers: { ...layers(), t2: createT2({ window }) },
+        glob: createGlobMod({ appraisalGain: 1 }, 0, 0.25),
+        initialEmission: { action: "boot" },
+        commitEvery,
+        segments: { maxSegmentBytes: 1_000_000 },
+      });
+    const d1 = mk(7, 4); d1.start(); d1.run(); d1.close();
+    const d2 = mk(11, 4); d2.start(); d2.run(); d2.close();
+
+    const recs = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
+    const decisions = (recs[0] as { decisions: Record<string, Record<string, unknown>> }).decisions;
+    assert.equal(decisions.tagB_thresholds!.MATCHING_WINDOW, 4, "the value in effect stands in its place");
+    assert.equal(decisions.commit!.COMMIT_EVERY, 7);
+    assert.equal(decisions.globMod!.FIELD_CARRY, 0.25);
+    assert.equal(decisions.tagF_eventLog!.MAX_SEGMENT_BYTES, 1_000_000);
+    assert.deepEqual(decisions.overridden, {
+      MATCHING_WINDOW: { declared: 8, inEffect: 4 },
+      FIELD_CARRY: { declared: 0, inEffect: 0.25 },
+      COMMIT_EVERY: { declared: storeDecisions.COMMIT_EVERY, inEffect: 7 },
+      MAX_SEGMENT_BYTES: { declared: 64 * 1024 * 1024, inEffect: 1_000_000 },
+    }, "and each set otherwise is named, with what was declared");
+    const gap = recs.find((r) => r.kind === "gap") as { inEffect?: Record<string, unknown> } | undefined;
+    assert.equal(gap?.inEffect?.COMMIT_EVERY, 11, "a later start says what it runs under from there");
+    assert.equal(gap?.inEffect?.MATCHING_WINDOW, 4);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a run under the declared values names none overridden", () => {
+  const events = createEventLog();
+  createDaemon({ host: baseHost, source: scriptedSource(oneCycle), layers: layers(), glob: createGlobMod({}, 0), data: createDataStore(), events, initialEmission: { action: "boot" } }).start();
+  assert.equal("overridden" in (events.all()[0] as { decisions: object }).decisions, false);
+});

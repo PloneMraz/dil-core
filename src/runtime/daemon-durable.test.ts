@@ -10,6 +10,7 @@
 import { fixtureBackup } from "./fixture-backup.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
+import { COMMIT_EVERY } from "../store/decisions.js";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -172,7 +173,10 @@ test("a start on a log that already holds records leaves a gap: from its last re
     runFrom(50_000, 2); // the power came back much later
     const second = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
     const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
-    assert.deepEqual(gaps, [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }, { id: "dil", returnsOfItself: true, door: true }] }]);
+    const { inEffect, ...said } = gaps[0]!;
+    assert.deepEqual([said], [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }, { id: "dil", returnsOfItself: true, door: true }] }]);
+    assert.equal(gaps.length, 1);
+    assert.equal(inEffect?.COMMIT_EVERY, COMMIT_EVERY, "and the values the start runs under (Plone, 2026-11-19)");
     assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");
     assert.equal(verifyJsonlSink(layoutFor(root).eventLog, fixtureCipher(root)).ok, true);
   } finally {
