@@ -6,6 +6,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-11-19
 
+### 12:05 — feat: khai hai ngưỡng của T7, và manifest ghi rule của T5 theo luật thật của nó, không mượn lời của luật tham chiếu
+**Commit:** `9b3607e`
+
+Đây là hai chỗ mục trước để lại, Plone bảo sửa luôn (2026-11-19).
+
+**Hai ngưỡng của T7.** `minObservationsToExpect` (mặc định 1) và `attentionSpan` (mặc định vô hạn) trước đây viết thẳng trong [t7.ts](src/loop/layers/t7.ts), không khai ở file decisions nào. Giờ chúng là `T7_MIN_SEEN = 1` và `T7_ATTENTION_SPAN = "unbounded"` (DECIDE@IMPL tag B) trong [loop/decisions.ts](src/loop/decisions.ts). T7 đọc hai hằng này và khai giá trị đang dùng qua `inEffect`. Span được ghi bằng chữ `"unbounded"`, không phải `Infinity`, vì JSON không có `Infinity`: ghi vào log thì nó đọc lại thành `null` mà không báo gì. Có thêm một test kiểm manifest đi qua JSON mà không mất gì.
+
+**Luật dự đoán của T5.** Trước đây, một rule `predict` do deployment đưa vào vẫn được manifest ghi là "persistence". Giờ T5 khai luật của rule nó nhận, qua `lawOf` ([t5.ts](src/loop/layers/t5.ts)):
+
+- `persistence`: lời khai của `EXPECTATION_UPDATE_LAW`;
+- một rule có tên: tên đó, đặt qua `namedRule` hoặc `T5Options.law`;
+- một rule không tên: ghi rõ là "a rule its builder gave and did not name", không bao giờ mượn lời của luật tham chiếu.
+
+`PredictRule` có thêm trường tùy chọn `law`. `recollecting` tự đặt tên cho mình ("recollection: …, else <luật dự phòng>"). Mind tự đặt tên theo model nó dùng: `Model` có thêm `name`, `standingModel` và `languageModel` mỗi cái có tên riêng (mô hình và endpoint). Luật bị đặt khác được liệt kê trong `overridden`, kèm lời khai gốc.
+
+Test: 598 qua (2 test mới ở [manifest.test.ts](src/runtime/manifest.test.ts)). AGENTS, CONTEXT §8 và README đã cập nhật. CONTEXT có thêm câu: không viết thẳng ngưỡng vào một tầng, hãy khai nó trong file decisions.
+
+---
+
 ### 12:00 — feat: log ghi giá trị thật đang dùng khi deployment đặt khác: manifest ở genesis, mỗi gap từ lần start của nó
 **Commit:** `6166699`
 
