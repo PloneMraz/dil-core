@@ -84,6 +84,8 @@ export interface Proposal {
 }
 
 export interface Model {
+  /** What the model is, in words, for the log: the mind's rule is declared by it (Plone, 2026-11-19). */
+  readonly name?: string;
   /** What will come back for this situation, from what it has learned (INV-8: not from the answer). */
   expect(situation: Situation): Expected;
   /** What came back — for a model that learns from every return. */
@@ -108,5 +110,6 @@ export interface Model {
  * behaves exactly as T5's reference law, `persistence`.
  */
 export const standingModel: Model = {
+  name: "the standing model: an entity returns what it returned last",
   expect: () => ({}),
 };

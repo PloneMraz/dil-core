@@ -46,7 +46,7 @@ import type { BoundInfo } from "./t4.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
-import { BASELINE_WINDOW, SUFFICIENT_RECURRENCE } from "../decisions.js";
+import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, SUFFICIENT_RECURRENCE } from "../decisions.js";
 import { ALERTNESS, EXPLORATION, axis, castVotes, falling, shiftedCount } from "../field.js";
 
 export interface T5Result {
@@ -169,6 +169,29 @@ export interface T5Options {
   readonly sufficientRecurrence?: number;
   /** The declared update law. Defaults to `persistence`. */
   readonly predict?: PredictRule;
+  /**
+   * What the rule is, said in words for the log (Plone, 2026-11-19), where the
+   * rule does not say it itself (`namedRule`). The manifest declares the law
+   * that governed the run, never the one a decisions file would have.
+   */
+  readonly law?: string;
+}
+
+/** A rule that says what it is: the words the log declares it by (`lawOf`). */
+export function namedRule(law: string, rule: PredictRule): PredictRule {
+  const named: PredictRule = (...args) => rule(...args);
+  return Object.assign(named, { law });
+}
+
+/**
+ * The update law a rule is, in words: the reference law's declaration for
+ * `persistence`, what a named rule says of itself, and otherwise that its
+ * builder gave a rule and did not name it — never the reference law's words for
+ * a rule that is not it.
+ */
+export function lawOf(rule: PredictRule | undefined): string {
+  if (rule === undefined || rule === persistence) return EXPECTATION_UPDATE_LAW;
+  return typeof rule.law === "string" && rule.law.length > 0 ? rule.law : "a rule its builder gave and did not name (T5Options.law, namedRule)";
 }
 
 /**
@@ -262,7 +285,7 @@ export interface T5Options {
  * `with`, the action is commanded in the same act. One expectation stands for
  * an entity at a time: a cast for an entity that has one revises it.
  */
-export type PredictRule = (
+export type PredictRule = ((
   entityId: string,
   window: readonly InfoUnit[],
   observed: InfoUnit,
@@ -275,7 +298,10 @@ export type PredictRule = (
   record?: RecordView,
   said?: ExchangeFn,
   expect?: ExpectFn,
-) => InfoUnit | Expecting;
+) => InfoUnit | Expecting) & {
+  /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
+  readonly law?: string;
+};
 
 /**
  * What the mind sent a model it thinks with, and what came back, word for word
@@ -390,7 +416,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
   return {
     index: 5,
     consumes: [4],
-    inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence },
+    inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence, EXPECTATION_UPDATE_LAW: opts.law ?? lawOf(opts.predict) },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ windows: [...windows.entries()], counts: [...counts.entries()] }),
     restore(state: unknown): void {

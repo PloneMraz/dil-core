@@ -35,7 +35,7 @@
  * attended, so nothing needs accounting for.
  */
 
-import { OWN_CHANNEL } from "../decisions.js";
+import { OWN_CHANNEL, T7_ATTENTION_SPAN, T7_MIN_SEEN } from "../decisions.js";
 import type { LayerSpec, Snapshottable } from "../layer.js";
 import type { InfoUnit, ModField, StandingExpectation } from "../types.js";
 import { predictedUnit } from "./t5.js";
@@ -118,14 +118,15 @@ export interface T7Output {
 }
 
 export interface T7Options {
-  /** Times an entity must be seen before its absence is registered (default 1). */
+  /** Times an entity must be seen before its absence is registered (default T7_MIN_SEEN). */
   readonly minObservationsToExpect?: number;
   /**
    * How many cycles an entity stays expected after it was last seen
    * (DECIDE@IMPL). Scaled by the field's `attentionGain`.
    *
-   * Defaults to Infinity — attend to everything, for ever — so a host that
-   * declares no span behaves exactly as the reference always did.
+   * Defaults to T7_ATTENTION_SPAN, "unbounded" — attend to everything, for
+   * ever — so a host that declares no span behaves exactly as the reference
+   * always did.
    */
   readonly attentionSpan?: number;
 }
@@ -162,8 +163,8 @@ function channelOf(unit: InfoUnit): string {
 }
 
 export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & Snapshottable {
-  const minSeen = opts.minObservationsToExpect ?? 1;
-  const baseSpan = opts.attentionSpan ?? Number.POSITIVE_INFINITY;
+  const minSeen = opts.minObservationsToExpect ?? T7_MIN_SEEN;
+  const baseSpan = opts.attentionSpan ?? (T7_ATTENTION_SPAN === "unbounded" ? Number.POSITIVE_INFINITY : T7_ATTENTION_SPAN);
   const expected = new Map<string, ExpectState>();
   // T7 runs once per cycle, so its own call count IS a cycle clock. Accrued,
   // never loaded (INV-5).
@@ -172,6 +173,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
   return {
     index: 7,
     consumes: [5],
+    inEffect: { T7_MIN_SEEN: minSeen, T7_ATTENTION_SPAN: Number.isFinite(baseSpan) ? baseSpan : "unbounded" },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ expected: [...expected.entries()], tick }),
     restore(state: unknown): void {

@@ -29,7 +29,10 @@ import { createT1 } from "../loop/layers/t1.js";
 import { createT2 } from "../loop/layers/t2.js";
 import { createT3 } from "../loop/layers/t3.js";
 import { createT4 } from "../loop/layers/t4.js";
-import { createT5 } from "../loop/layers/t5.js";
+import { createT5, namedRule } from "../loop/layers/t5.js";
+import { recollecting } from "../loop/recollection.js";
+import { createMind } from "../mind/mind.js";
+import { standingModel } from "../mind/model.js";
 import { createT6 } from "../loop/layers/t6.js";
 import { createT7 } from "../loop/layers/t7.js";
 import { createT8 } from "../loop/layers/t8.js";
@@ -214,4 +217,29 @@ test("a run under the declared values names none overridden", () => {
   const events = createEventLog();
   createDaemon({ host: baseHost, source: scriptedSource(oneCycle), layers: layers(), glob: createGlobMod({}, 0), data: createDataStore(), events, initialEmission: { action: "boot" } }).start();
   assert.equal("overridden" in (events.all()[0] as { decisions: object }).decisions, false);
+});
+
+test("the manifest holds in the log as it was made: nothing in it that JSON cannot carry (an Infinity would read back as null)", () => {
+  const d = collectManifest(1).decisions;
+  assert.deepEqual(JSON.parse(JSON.stringify(d)), d);
+});
+
+test("the law the expectations were built by is the one the run was under, in words: a rule unnamed is said to be so (Plone, 2026-11-19)", () => {
+  const lawIn = (t5: ReturnType<typeof createT5>, t7 = createT7()) => {
+    const events = createEventLog();
+    createDaemon({ host: baseHost, source: scriptedSource(oneCycle), layers: { ...layers(), t5, t7 }, glob: createGlobMod({}, 0), data: createDataStore(), events, initialEmission: { action: "boot" } }).start();
+    return (events.all()[0] as { decisions: Record<string, Record<string, unknown>> }).decisions;
+  };
+  assert.equal(lawIn(createT5()).loopLaws!.EXPECTATION_UPDATE_LAW, loopDecisions.EXPECTATION_UPDATE_LAW, "the reference law, by its declaration");
+  const unnamed = lawIn(createT5({ predict: (_e, w, o) => (w.length > 0 ? w[0]! : o) }));
+  assert.match(String(unnamed.loopLaws!.EXPECTATION_UPDATE_LAW), /did not name/, "never the reference law's words for a rule that is not it");
+  assert.deepEqual(Object.keys(unnamed.overridden ?? {}), ["EXPECTATION_UPDATE_LAW"]);
+  assert.equal(lawIn(createT5({ predict: namedRule("the first value, for ever", (_e, w, o) => (w.length > 0 ? w[0]! : o)) })).loopLaws!.EXPECTATION_UPDATE_LAW, "the first value, for ever");
+  assert.equal(lawIn(createT5({ predict: (_e, _w, o) => o, law: "said by its builder" })).loopLaws!.EXPECTATION_UPDATE_LAW, "said by its builder");
+  assert.match(String(lawIn(createT5({ predict: recollecting() })).loopLaws!.EXPECTATION_UPDATE_LAW), /^recollection: .*else persistence/);
+  assert.match(String(lawIn(createT5({ predict: createMind(standingModel).rule })).loopLaws!.EXPECTATION_UPDATE_LAW), /^the mind .*the standing model/);
+  // T7's span, declared, and said in a word the log can hold.
+  const spans = lawIn(createT5(), createT7({ attentionSpan: 5, minObservationsToExpect: 2 }));
+  assert.deepEqual([spans.tagB_layers!.T7_ATTENTION_SPAN, spans.tagB_layers!.T7_MIN_SEEN], [5, 2]);
+  assert.equal(lawIn(createT5()).tagB_layers!.T7_ATTENTION_SPAN, "unbounded");
 });

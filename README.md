@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **596 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.0** (*Deferred*, below, says what that took and what is left to a deployment): **598 tests, 0 failures.** The store's claim is `0.4.0` and its tag schema 6: a store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -275,7 +275,7 @@ The protocol leaves constants open on purpose; a conforming implementation must 
 - Loop ([`src/loop/decisions.ts`](src/loop/decisions.ts)) — concrete `Signal`/`InfoUnit`/`RefFrame` shapes; T2 `MATCHING_WINDOW=8`, `STABILITY_THRESHOLD=3`; T5 `BASELINE_WINDOW=16`, `SUFFICIENT_RECURRENCE=3`, persistence update law; GLOB-MOD: three axes, `trust`/`alertness`/`exploration` in [0, 1] (NEUTRAL 0.5), every layer reading one and voting from what it alone sees (`FIELD_WIRING`), each shifting a declared threshold or gain by ½–1½ so the field biases and never annuls; convex blend, with the field before carried by `FIELD_CARRY` (0 by default: none); static Mode-A appraisal anchor; multi-stream schedule = one topological activation pass via the meaning-channel (flow topology, cycle-time — no OS concurrency claimed).
 - Runtime ([`src/runtime/decisions.ts`](src/runtime/decisions.ts)) — live Mode-B = the host source; diversity-loss window/minimum; reflection (tag E) = a reading pointed at a cycle of the `[event]` trace, carrying the reader's own view, entering through a declared T3 channel (reader identity and lens deployment-open).
 
-Numeric thresholds are declared **tunable starting values, not derived constants** — stated honestly, not dressed up as fundamental. Every one reaches the log's first record, the manifest; where a deployment sets one otherwise (through `DaemonDeps`, the layers' options, the field's carry, the diversity monitor), the manifest carries the value in effect and names it under `overridden`, and each `gap` record carries the values its start runs under.
+Numeric thresholds are declared **tunable starting values, not derived constants** — stated honestly, not dressed up as fundamental. Every one reaches the log's first record, the manifest; where a deployment sets one otherwise (through `DaemonDeps`, the layers' options, T5's rule — declared by the law it names, or said to be unnamed — the field's carry, the diversity monitor), the manifest carries the value in effect and names it under `overridden`, and each `gap` record carries the values its start runs under.
 
 ---
 

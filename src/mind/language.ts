@@ -106,6 +106,7 @@ export function languageModel(opts: LanguageModelOptions): LanguageModel {
   };
 
   return {
+    name: `a language model, ${opts.endpoint.model} at ${opts.endpoint.url}`,
     notes: () => [...notes],
 
     exchanged: () => {

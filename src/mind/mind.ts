@@ -31,11 +31,14 @@
  */
 
 import type { InfoUnit } from "../loop/types.js";
-import type { Expecting, PredictRule, WriteRequest } from "../loop/layers/t5.js";
+import { namedRule, type Expecting, type PredictRule, type WriteRequest } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import type { OpenTags } from "../store/tags.js";
 import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
+
+/** How the mind's rule names its seat in the log. */
+const MIND_SEAT_WORD = "T5's rule";
 import type { Arrival, Context, Model, Proposal, Situation, Write } from "./model.js";
 
 /** The open tags every datum the mind writes carries, under the model's own. */
@@ -188,7 +191,8 @@ export function createMind(model: Model): Mind {
   };
 
   return {
-    rule,
+    // Declared by what it is: the mind, and the model it thinks with (Plone, 2026-11-19).
+    rule: namedRule(`the mind (${MIND_SEAT_WORD}), thinking with ${model.name ?? "a model that gives itself no name"}`, rule),
     report: () => ({ expectations, held, thoughts, writes, asks, commands: [...commands] }),
   };
 }

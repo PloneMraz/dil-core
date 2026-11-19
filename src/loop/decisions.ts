@@ -159,6 +159,21 @@ export const RECORD_SCAN = 4096;
  */
 
 /** DECIDE@IMPL — T5's expectation-update function. */
+/**
+ * DECIDE@IMPL tag B — how many times T7 must have seen an entity before its
+ * absence is registered (Plone, 2026-11-19: declared here, where it had been
+ * written into t7.ts). Tunable, NOT derived: one sighting is enough to expect
+ * a thing back, as the reference always did.
+ */
+export const T7_MIN_SEEN = 1;
+/**
+ * DECIDE@IMPL tag B — how many cycles an entity stays expected after it was
+ * last seen, before the field's `attentionGain` scales it; "unbounded": attend
+ * to everything, for ever, as the reference always did (Plone, 2026-11-19:
+ * declared here, where it had been written into t7.ts). Said as a word, not as
+ * Infinity, so that the log can hold it: JSON has no Infinity.
+ */
+export const T7_ATTENTION_SPAN: number | "unbounded" = "unbounded";
 export const EXPECTATION_UPDATE_LAW =
   "persistence: predict the most recent observation for the entity" as const;
 /**

@@ -356,6 +356,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const valuesInEffect = (): Record<string, number | string> => ({
     ...deps.layers.t2.inEffect,
     ...deps.layers.t5.inEffect,
+    ...deps.layers.t7.inEffect,
     ...deps.glob.inEffect,
     ...diversity.inEffect,
     COMMIT_EVERY: commitEvery,

@@ -208,7 +208,7 @@ The protocol leaves constants open on purpose; filling them with invented number
 - the term a guardian newly in the position stands before the past is opened to it;
 - the wait of an expectation whose builder names none, the wait for word that what the agent asked for was provided, and the wait for the answer of one named a delegate.
 
-See protocol §12. Leaving these open is correct; do not treat them as gaps to be guessed. Every value this codebase fills is in the log's manifest, as the value in effect where a deployment set it otherwise (named under `overridden`), and each `gap` says what its start runs under (`inEffect`): a part whose value a builder may set says so itself (`inEffect` on T2, T5, the field and the diversity monitor). A new one owes the manifest its place, and `runtime/manifest.test.ts` fails until it has it.
+See protocol §12. Leaving these open is correct; do not treat them as gaps to be guessed. Every value this codebase fills is in the log's manifest, as the value in effect where a deployment set it otherwise (named under `overridden`), and each `gap` says what its start runs under (`inEffect`): a part whose value a builder may set says so itself (`inEffect` on T2, T5, T7, the field and the diversity monitor), and T5 says the law of the rule it was given in words (`lawOf`: the reference law's declaration for `persistence`, what a `namedRule` says of itself, the mind by its model's `name`, and for a rule left unnamed that it is one, never the reference law's words). Do not write a threshold into a layer: declare it in a decisions file. A new one owes the manifest its place, and `runtime/manifest.test.ts` fails until it has it.
 
 ---
 
