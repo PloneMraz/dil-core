@@ -4,6 +4,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-20
+
+### 17:50 — docs: "informational environment" gọi tên giao diện, không phải một thế giới không có vật thể
+**Commit:** `13ae917`
+
+Abstract, §1.1 và định nghĩa ở §2 của [DIL-en-v10.md](DIL-en-v10.md) từng nói môi trường thông tin là một thế giới "no physical world, no bodily substrate, and no mechanical causation", trong khi ghi chú E2 ở §3 nói "purely informational" chỉ giao diện, không phải bức tường ngăn vòng lặp khỏi thế giới vật lý, và §1.5 cùng mục Companion đều có thân vật lý. Giờ cả ba chỗ đi theo E2:
+
+- Abstract: DIL đặc tả tác tử, kể cả host, ở tầng mà mọi thứ tác tử gặp đều là thông tin; DIL không cần, không giả định và không loại trừ thế giới vật lý; điều thân vật lý thêm vào thuộc RSIL;
+- §1.1: tác tử không có thân là trường hợp bài viết xoay quanh, không phải giới hạn của điều DIL quy định;
+- §2: môi trường mà tác tử chạm tới chỉ qua thông tin; không nhất thiết là thế giới không có vật thể (§3, E2).
+
+Tiêu đề, từ khoá, và dòng mô tả của protocol, README, CITATION.cff giữ nguyên: theo định nghĩa mới, chúng vẫn đúng. Chỉ đổi văn bản, không đổi mã (Plone, 2026-11-20).
+
+---
+
 ## [Unreleased] — 2026-11-19
 
 ### 21:25 — docs: body là một phần của host, không phải toàn bộ host
