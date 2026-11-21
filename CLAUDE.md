@@ -10,6 +10,15 @@ See CONTEXT.md for full project documentation. See AGENTS.md for coding rules an
 
 Empty (2026-10-19: the five queued here were done; CHANGELOG.md).
 
+## Other sessions in the same repository
+
+The repositories in this workspace are linked, and several Claude sessions may run on one working tree at once, so what a session remembers of a file may be out of date (Plone, 2026-11-21).
+
+- **Right before an edit:** `git fetch`, `git status`, and `git log` since the last commit the session knows of (and `CHANGELOG.md` where the repository has one); read the file again from disk, never edit from an earlier read.
+- **Uncommitted changes that are not this session's:** do not edit or stage those files; tell Plone. Stage only the files this session changed, by name; never `git add -A` or `git add .`.
+- **Sync from a commit, not from the working tree:** before copying from one repository into another (the site's `scripts/sync_gems.py`, GEMs' `ref/DIL.md` and `ref/RSIL.md`, the copies in Plone's documents), the source must be clean and at the commit the message names; if it is not, stop and ask.
+- **Before a push:** `git fetch` again; if the remote has moved ahead, `git pull --ff-only` and run the checks above again. Never force-push.
+
 ## Outbound disclosure (absolute)
 
 Anything pushed from this repository — a commit, a pull request, an issue or comment, a release — is published, and publishing cannot be taken back: a force-push de-references a commit, it does not delete it, and an edited comment keeps its edit history.
