@@ -4,6 +4,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-11-21
+
+### 21:20 — docs: CLAUDE.md, phiên khác có thể đang làm trong cùng repo
+**Commit:** `e03e8ea`
+
+Các repo trong workspace liên kết với nhau, và nhiều phiên Claude có thể cùng chạy trên một working tree, nên trí nhớ của một phiên về một file có thể đã cũ. [CLAUDE.md](CLAUDE.md) có mục mới: ngay trước khi sửa thì `git fetch`, `git status`, `git log` và CHANGELOG; không sửa, không stage thay đổi chưa commit của phiên khác; đồng bộ sang repo khác từ một commit, không từ working tree; fetch lại trước khi push, không force-push. Luật này có trong CLAUDE.md của workspace và của mọi repo liên kết. Chỉ đổi luật làm việc, không đổi mã hay đặc tả (Plone, 2026-11-21).
+
+---
+
 ## [Unreleased] — 2026-11-20
 
 ### 17:50 — docs: "informational environment" gọi tên giao diện, không phải một thế giới không có vật thể
