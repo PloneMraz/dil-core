@@ -4,6 +4,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [0.3.0] — 2026-12-07
+
+### docs: phát hành 0.3.0 ở commit này
+**Commit:** `f5b7695`
+
+Bản 0.3.0 được gắn tag `v0.3.0` ở trạng thái hiện tại (protocol v0.4.0, schema 6), gồm cả phần làm sau bản chụp DOI `10.57967/hf/11681`: delegate xác nhận và xác thực, manifest khai đủ và ghi giá trị đang dùng, hai ngưỡng của T7, luật của T5, và các sửa văn bản tới ngày 2026-11-21. [CITATION.cff](CITATION.cff) đổi `date-released` thành 2026-12-07, bỏ trường `doi` ở đầu, và gọi `10.57967/hf/11681` là bản chụp trước phát hành ở `a906a5a`. [README.md](README.md) bỏ dòng `doi` trong BibTeX và sửa câu ở mục License cho khớp. DOI riêng của bản phát hành sẽ do Plone tạo trên Hugging Face, rồi được thêm vào CITATION.cff và README ở commit sau. Chỉ đổi metadata, không đổi mã hay đặc tả (Plone, 2026-12-07).
+
+---
+
 ## [Unreleased] — 2026-11-21
 
 ### 21:20 — docs: CLAUDE.md, phiên khác có thể đang làm trong cùng repo
