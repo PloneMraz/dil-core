@@ -20,7 +20,11 @@ repository-code: "https://github.com/PloneMraz/dil-core"
 license: PolyForm-Noncommercial-1.0.0
 version: "0.3.0"
 date-released: "2026-12-07"
+doi: "10.57967/hf/12218"
 identifiers:
+  - type: doi
+    value: "10.57967/hf/12218"
+    description: "Hugging Face snapshot of the repository at commit c7969be, the v0.3.0 release (protocol v0.4.0)"
   - type: doi
     value: "10.57967/hf/11681"
     description: "Pre-release: Hugging Face snapshot at commit a906a5a (protocol v0.4.0 as first published, before the 0.3.0 release)"
