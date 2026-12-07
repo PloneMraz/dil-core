@@ -4,6 +4,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-12-07
+
+### docs: DOI của bản 0.3.0
+**Commit:** `ef5111a`
+
+Plone đã tạo DOI `10.57967/hf/12218` trên Hugging Face. DataCite ghi DOI này là bản chụp ở `c7969be`, đúng commit của tag `v0.3.0`, và là phiên bản mới của `10.57967/hf/11681`. [CITATION.cff](CITATION.cff) có lại trường `doi` ở đầu, và DOI mới đứng đầu danh sách `identifiers`. [README.md](README.md) có lại dòng `doi` trong BibTeX, và câu ở mục License nêu cả hai DOI của 0.3.0. Release notes trên GitHub cũng được sửa theo. Chỉ đổi metadata, không đổi mã hay đặc tả (Plone, 2026-12-07).
+
+---
+
 ## [0.3.0] — 2026-12-07
 
 ### docs: phát hành 0.3.0 ở commit này
