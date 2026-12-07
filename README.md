@@ -312,13 +312,21 @@ One residual of the mind (`src/mind`): `languageModel` holds one expected value 
 
 ---
 
+## Author
+
+Huỳnh Mai Phúc (Plone Mraz), ORCID [0009-0009-0571-7151](https://orcid.org/0009-0009-0571-7151)
+
+Code written with AI agent run by Claude Code (Anthropic)
+
+---
+
 ## Citation
 
 Machine-readable metadata lives in [`CITATION.cff`](CITATION.cff) (CFF 1.2.0) — GitHub builds its **Cite this repository** button from it. To cite this software directly:
 
 ```bibtex
 @software{huynh_dilcore_2026,
-  author  = {Huynh, Mai Phuc},
+  author  = {Huỳnh, Mai Phúc},
   title   = {dil-core: a reference implementation of the DIL (Data Integration Loop) protocol},
   year    = {2026},
   version = {0.3.0},
