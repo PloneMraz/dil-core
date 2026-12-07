@@ -6,6 +6,11 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-07
 
+### docs: tác giả ghi thống nhất, và dòng khai báo AI
+**Commit:** `fd7eb53`
+
+Plone thống nhất trường tác giả trên mọi repo là "Huỳnh Mai Phúc (Plone Mraz)" kèm ORCID. README có mục Author mới, đặt trước Citation; ngay dưới tên là dòng "Code written with AI agent run by Claude Code (Anthropic)", tách khỏi tên nhưng nằm cạnh. `CITATION.cff` và BibTeX trong README viết tên có dấu: `Huỳnh`, `Mai Phúc`. DOI `10.57967/hf/12218` không đổi: DataCite giữ tên đã khai khi tạo DOI.
+
 ### docs: DOI của bản 0.3.0
 **Commit:** `ef5111a`
 
