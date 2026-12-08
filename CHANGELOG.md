@@ -4,6 +4,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-12-08
+
+### docs: "an AI agent" trong dòng khai báo AI
+**Commit:** `c22a981`
+
+Dòng khai báo dưới tên tác giả trong README giờ là `Code written with an AI agent run by Claude Code (Anthropic)`: thêm mạo từ "an", theo đề nghị sửa ngữ pháp mà Plone duyệt. Luật "One trailer only" trong `CLAUDE.md` ghi dòng này là ngoại lệ duy nhất, để phiên sau không gỡ nó vì luật đó.
+
+---
+
 ## [Unreleased] — 2026-12-07
 
 ### docs: tác giả ghi thống nhất, và dòng khai báo AI
