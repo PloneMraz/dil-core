@@ -316,7 +316,7 @@ One residual of the mind (`src/mind`): `languageModel` holds one expected value 
 
 Huỳnh Mai Phúc (Plone Mraz), ORCID [0009-0009-0571-7151](https://orcid.org/0009-0009-0571-7151)
 
-Code written with AI agent run by Claude Code (Anthropic)
+Code written with an AI agent run by Claude Code (Anthropic)
 
 ---
 
