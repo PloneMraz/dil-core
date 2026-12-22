@@ -113,6 +113,9 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     if (r.kind === "gap") {
       return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}`;
     }
+    if (r.kind === "law") {
+      return `  #${i}  [law] judged by protocol ${r.protocol} (schema ${r.schemaVersion}) from here on, by ${r.from} before ${clock(r.t)}`;
+    }
     if (r.kind === "manifest") {
       return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}`;
     }
@@ -129,6 +132,10 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
         return `  #${i}  [revision] ${r.datumId} @T${r.issuingLayer}${r.changes !== undefined ? ` ${r.changes.length} part(s) changed` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
       case "reaction":
         return `  #${i}  [reaction] ${r.datumId} the substrate, by ${r.faculty}${r.declared ? "" : " (not declared)"}${r.via !== undefined ? ` via ${r.via}` : ""}: ${preview(r.action)} (c${r.cycleMark}) ${clock(r.t)}`;
+      case "recording":
+        return `  #${i}  [recording] ${r.datumId} what ${r.organ} took in at ${clock(r.takenAt)}, sha256 ${r.digest.slice(0, 12)}… (c${r.cycleMark}) ${clock(r.t)}`;
+      case "conversion":
+        return `  #${i}  [conversion] ${r.datumId} made by ${r.converter}${r.declared ? "" : " (not declared)"}${r.via !== undefined ? ` via ${r.via}` : ""} from ${typeof r.from === "string" ? r.from : `a recording of ${r.from.organ}, not kept`} (c${r.cycleMark}) ${clock(r.t)}`;
       case "cast":
         return `  #${i}  [cast] ${r.datumId} expects ${typeof r.predicted === "string" ? r.predicted : preview(r.predicted)} of ${r.of} within ${r.wait.cycles !== undefined ? `${r.wait.cycles} cycle(s)` : `${r.wait.ms} ms`}${r.emission !== undefined ? `, born with #${r.emission}` : ""}${r.revises !== undefined ? `, revising #${r.revises}` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
       case "exchange":

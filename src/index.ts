@@ -17,6 +17,8 @@ export type {
   HostDeclaration,
   ChannelDeclaration,
   OutwardChannel,
+  ReactionFaculty,
+  ConverterFaculty,
   StoreProbe,
   TraceProbe,
 } from "./host/declaration.js";

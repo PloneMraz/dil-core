@@ -63,8 +63,8 @@ const layers = () => ({
 test("collectManifest captures the declared DECIDE@IMPL constitution", () => {
   const m = collectManifest(1);
   assert.equal(m.kind, "manifest");
-  assert.equal(m.protocol, "0.4.0");
-  assert.equal(m.schemaVersion, 6);
+  assert.equal(m.protocol, "0.4.1");
+  assert.equal(m.schemaVersion, 7);
   // a representative slice of the constitution — the values a third party needs
   // to re-appraise the trace under the very constants that governed it
   for (const key of ["tagB_thresholds", "tagC_appraisalAnchor", "tagD_modeBSource", "tagE_reflection", "tagH_forwardBuilding", "diversity"]) {
@@ -93,7 +93,7 @@ test("every choice a decisions file declares is in the manifest, by name and val
   const renamed: Record<string, string> = {
     APPRAISAL_ANCHOR_KIND: "tagC_appraisalAnchor.kind", APPRAISAL_ANCHOR_ID: "tagC_appraisalAnchor.id",
     MODE_B_SOURCE: "tagD_modeBSource", REFLECTION_MECHANISM: "tagE_reflection",
-    STORE_REPRESENTATION: "tagF_storeRepresentation", ENTRY_CONTENT: "tagF_entryContent", STORE_ENCRYPTION: "tagF_storeEncryption",
+    STORE_REPRESENTATION: "tagF_storeRepresentation", ENTRY_CONTENT: "tagF_entryContent", RECORDING_KEPT: "tagF_recordingKept", STORE_ENCRYPTION: "tagF_storeEncryption",
     INDEX_KEYS: "tagF_index", STORE_SCOPE: "tagF_storeScope", CONTEXT_ANCHOR_DEPTH: "tagG_contextAnchorDepth",
     DIVERSITY_WINDOW: "diversity.window", MIN_DIVERSITY_SOURCES: "diversity.minSources",
     CONFORMANCE_DIVERSITY_WINDOW: "conformanceDiversity.window", CONFORMANCE_MIN_DISTINCT_SOURCES: "conformanceDiversity.minSources",

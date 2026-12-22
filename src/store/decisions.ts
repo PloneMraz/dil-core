@@ -40,8 +40,12 @@
  *       all; and the `revision` record carrying what changed and a digest of
  *       the content after (§9 "Tagging-gate", "Revision is not entry"). From
  *       here on what a datum held at any cycle reads back from the log alone.
+ *   7 → v0.4.1: the `recording` and `conversion` records, what a sense organ
+ *       took in and what a converter made of it, apart (§4); and the `law`
+ *       record, from which on a log begun under an earlier version is judged by
+ *       a later one (§13).
  */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /**
  * The first schema version under the self-describing, version-stamped chain — the
@@ -128,6 +132,19 @@ export const ENTRY_CONTENT = "inline: the `entry` record carries the datum whole
  * it enters again; a content address would hold it once, at the price of a
  * second thing to keep, verify, back up and encrypt as the log is. Revisit with
  * measurements if entering contents repeat heavily.
+ */
+
+/**
+ * DECIDE@IMPL tag F — whether a recording is kept (v0.4.1 §4: it SHOULD be, "as
+ * any datum's content is").
+ */
+export const RECORDING_KEPT =
+  "kept where the host hands its content over: a datum of its own, whole in its `entry`; where the host hands over its digest alone, not kept, and its first conversion says so" as const;
+/**
+ * Rationale (declared, not derived): only the host knows whether it still holds
+ * what the organ took in, and what keeping it costs. Without it an error of the
+ * organ and an error of the converter can no longer be told apart; so the driver
+ * keeps whatever it is given and drops nothing of its own accord.
  */
 
 /**

@@ -109,6 +109,7 @@ Since v0.4.0 the declaration covers more. Each of the following is still the hos
 
 - **The store's key** (`host.store.key`): the key that decrypts the store does not leave the host. A host that declares a substrate but no key is refused.
 - **Every outward channel**, meaning every way content can leave the host, including the endpoint of a model outside the host. The gate checks this as condition `OUT`, and DIL sends nothing by a channel the host did not declare.
+- **Every converter** (v0.4.1), meaning whatever changes the form of what an organ took in before the mind reads it: a model that writes sound out as words, a noise filter. The host says the form it takes and gives, the model that does the work and what fixes which model it is, and the outward channel it uses where that model runs outside the host. With each signal the host then says how it was taken in (`Signal.taken`), and DIL records the recording and what was made of it apart.
 - **Channels that return of themselves.** For each channel, the host says whether it returns only in answer to an emission or returns of itself. This decides which silences still count as absences while the effector is stopped.
 - **The backup place** (`host.store.backup`).
 - **The archive place**, optionally (`store.archivePlace`).
@@ -162,7 +163,7 @@ There is **no separate trace format to design**. The trace a third party reads t
 
 A conformance checker reads the `[event]` log and scores the seven criteria of protocol §13 from it. This is writable once the store exists and the loop emits events; it does not block building the core, but is needed to certify a built core.
 
-Since v0.4.0, a third party reads that log only once the store has been opened to it (§7a). The checker therefore runs in one of two ways: through an opening, or as the guardian, from the disk with the guardian's own copy of the key while the loop is not running. It never runs from the disk with the host's key. The checker judges each log under the law that the log's first record declares, and its report names that version: a log written before v0.4.0 is not asked what v0.4.0 asks.
+Since v0.4.0, a third party reads that log only once the store has been opened to it (§7a). The checker therefore runs in one of two ways: through an opening, or as the guardian, from the disk with the guardian's own copy of the key while the loop is not running. It never runs from the disk with the host's key. The checker judges each log under the law that the log's first record declares, and its report names that version: a log written before v0.4.0 is not asked what v0.4.0 asks. A log of v0.4.0 that goes on under v0.4.1 says so in a `law` record, and each stretch is judged by its own version.
 
 ---
 

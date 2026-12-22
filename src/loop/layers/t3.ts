@@ -151,8 +151,14 @@ export function createT3(
         }
 
         return {
-          // content-typing keeps the info-type and the physical channel distinct
-          content: { infoType, channel: signal.source_id, value },
+          // content-typing keeps the info-type and the physical channel distinct, and
+          // types a conversion as one (v0.4.1 §4): what is read here is what a
+          // converter made. Which converter is in the log: a better one does not
+          // make the same words another content.
+          content: {
+            infoType, channel: signal.source_id, value,
+            ...((signal.taken?.conversions.length ?? 0) > 0 ? { conversion: true as const } : {}),
+          },
           ref_frame: { boundLayer: 3, ref: `channel:${signal.source_id}` },
           t: signal.t,
         };

@@ -504,7 +504,7 @@ function asWrittenBefore(records: readonly LogRecord[], schemaVersion: number): 
 test("a log written before v0.4.0 is judged under the law it declares, and the report says so", () => {
   const { events, gate } = runDaemon(RUN);
   const now = checkConformance(events, { gate });
-  assert.deepEqual(now.law, { protocol: "0.4.0", schemaVersion: 6, beforeContent: false });
+  assert.deepEqual(now.law, { protocol: "0.4.1", schemaVersion: 7, beforeContent: false });
   assert.ok(now.results.find((r) => r.id === "6")!.claims.some((c) => c.claim.includes("v0.4.0")), "a log of today is asked what v0.4.0 asks");
 
   const before = checkConformance(asWrittenBefore(events.all(), 5), { gate });
@@ -513,7 +513,7 @@ test("a log written before v0.4.0 is judged under the law it declares, and the r
   assert.equal(c6.verdict, now.results.find((r) => r.id === "6")!.verdict, "its verdict is what it was under its own law");
   assert.ok(!c6.claims.some((c) => c.claim.includes("v0.4.0")), "what v0.4.0 asks of a record is not asked of it");
   assert.match(renderConformance(before), /Law — judged under the law the log declares: protocol 0\.3\.5, schema 5 \(written before v0\.4\.0/);
-  assert.match(renderConformance(now), /Law — judged under the law the log declares: protocol 0\.4\.0, schema 6\n/);
+  assert.match(renderConformance(now), /Law — judged under the law the log declares: protocol 0\.4\.1, schema 7\n/);
 
   // The same records under today's law: a datum with no entry carrying its content fails.
   const claimedToday = checkConformance(asWrittenBefore(events.all(), 6), { gate }).results.find((r) => r.id === "6")!;

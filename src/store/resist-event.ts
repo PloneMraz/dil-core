@@ -495,7 +495,64 @@ export interface ReactionActivity {
   readonly t: number;
 }
 
+/**
+ * What a sense organ took in (v0.4.1 §4): the first form in which the host held
+ * it. It is not what happened — noise, a fault or the organ's own limits may
+ * have made it wrong — and it is told apart from what was made of it, so that a
+ * third party can set the one beside the other. The datum it names entered just
+ * before, its content in that `entry`. A recording not kept has no such record:
+ * its first conversion says what it was (`UnkeptRecording`).
+ */
+export interface RecordingActivity {
+  readonly kind: "activity";
+  readonly activityKind: "recording";
+  /** The recording, a datum of its own. */
+  readonly datumId: string;
+  readonly cycleMark: number;
+  /** The organ that took it in, as the host names it. */
+  readonly organ: string;
+  /** When the organ took it in, by the host's clock; `t` is when it was recorded. */
+  readonly takenAt: number;
+  /** sha256 of the recording's payload (`payloadDigest`). */
+  readonly digest: string;
+  readonly t: number;
+}
+
+/** A recording the host did not keep: its organ, its time, its digest, and that it was not kept (v0.4.1 §4). */
+export interface UnkeptRecording {
+  readonly organ: string;
+  readonly takenAt: number;
+  /** sha256 (hex) of the recording as the host held it. */
+  readonly digest: string;
+  readonly kept: false;
+}
+
+/**
+ * What a converter made (v0.4.1 §4): of a recording, or of an earlier
+ * conversion. A transcript is one: what a model made of a recording, not what
+ * was said. A later and better one is another conversion; this one stays, since
+ * it is what the mind read.
+ */
+export interface ConversionActivity {
+  readonly kind: "activity";
+  readonly activityKind: "conversion";
+  /** What was made, a datum of its own. */
+  readonly datumId: string;
+  readonly cycleMark: number;
+  /** What it was made from: a recording or an earlier conversion, by its datum; or a recording that was not kept. */
+  readonly from: string | UnkeptRecording;
+  /** The converter, by the name the host declared. */
+  readonly converter: string;
+  /** The outward channel declared for it, where its model runs outside the host. */
+  readonly via?: string;
+  /** True where the host had declared the converter; absent where it had not. */
+  readonly declared?: true;
+  readonly t: number;
+}
+
 export type ActivityRecord =
+  | RecordingActivity
+  | ConversionActivity
   | ReactionActivity
   | CastActivity
   | CycleSealActivity
@@ -542,6 +599,8 @@ export interface ManifestRecord {
   readonly guardian?: GuardianDeclared;
   /** What the substrate does of itself, as the host declares it at this start (v0.4.0 §6.5); absent where it declares none, and on a log written before. */
   readonly reactions?: readonly ReactionDeclared[];
+  /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
+  readonly converters?: readonly ConverterDeclared[];
   /**
    * The public half of the agent's identity key (v0.4.0 §9): "at cycle-0 the
    * host makes an identity key … whose public half that record carries, so that
@@ -571,6 +630,19 @@ export interface ChannelDeclared {
 export interface ReactionDeclared {
   readonly id: string;
   readonly to: string;
+  readonly via?: string;
+}
+
+/**
+ * A converter as the host declared it (v0.4.1 §4): its name, the form it takes
+ * and the form it gives, its model by name and by what fixes it, and the outward
+ * channel what it is sent leaves by, where the model runs outside the host.
+ */
+export interface ConverterDeclared {
+  readonly id: string;
+  readonly takes: string;
+  readonly gives: string;
+  readonly model: { readonly name: string; readonly weights?: string; readonly version?: string; readonly rented?: string };
   readonly via?: string;
 }
 
@@ -856,12 +928,32 @@ export interface GapRecord {
   readonly guardian?: GuardianDeclared;
   /** What the substrate does of itself, as the host declares it at this start (v0.4.0 §6.5); absent where it declares none, and on a log written before. */
   readonly reactions?: readonly ReactionDeclared[];
+  /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
+  readonly converters?: readonly ConverterDeclared[];
   /**
    * The declared values this start runs under, where a deployment may set them
    * otherwise than the decisions files (Plone, 2026-11-19): they hold from here.
    * Absent on a log written before.
    */
   readonly inEffect?: Readonly<Record<string, number | string>>;
+}
+
+/**
+ * The law changed (v0.4.1 §13): a log begun under an earlier version of the
+ * protocol is continued under a later one. Every record after this one is
+ * judged by the version it names; every record before it, by the version in
+ * force then. Written by the start that finds the change, with the choices the
+ * run operates under from here, as the manifest carries those of the beginning.
+ */
+export interface LawRecord {
+  readonly kind: "law";
+  /** The version in force until here. */
+  readonly from: string;
+  /** The version in force from here on. */
+  readonly protocol: string;
+  readonly schemaVersion: number;
+  readonly decisions: Readonly<Record<string, unknown>>;
+  readonly t: number;
 }
 
 /**
@@ -980,6 +1072,7 @@ export type LogRecord =
   | EventRecord
   | ActivityRecord
   | ManifestRecord
+  | LawRecord
   | CommitRecord
   | RecoveryRecord
   | GapRecord
@@ -1307,6 +1400,7 @@ export function recordManifest(
   guardian?: GuardianDeclared,
   identity?: string,
   reactions?: readonly ReactionDeclared[],
+  converters?: readonly ConverterDeclared[],
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
@@ -1315,6 +1409,7 @@ export function recordManifest(
     ...(guardian !== undefined ? { guardian } : {}),
     ...(identity !== undefined ? { identity } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
+    ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
   };
 }
 
@@ -1323,7 +1418,34 @@ export function recordCommit(restorePoint: string, place: number, cycle: number,
   return { kind: "commit", restorePoint, place, cycle, t };
 }
 
-/** Build an `exchange` line: what was sent a model and what came back, exactly as it was. */
+/** Build a `law` line: from here on the log is judged by a later version of the protocol. */
+export function recordLaw(from: string, protocol: string, schemaVersion: number, decisions: Readonly<Record<string, unknown>>, t: number): LawRecord {
+  return { kind: "law", from, protocol, schemaVersion, decisions, t };
+}
+
+/** Build a `recording` line: what an organ took in, the datum it entered as (v0.4.1 §4). */
+export function recordRecording(datumId: string, cycleMark: number, organ: string, takenAt: number, digest: string, t: number): RecordingActivity {
+  return { kind: "activity", activityKind: "recording", datumId, cycleMark, organ, takenAt, digest, t };
+}
+
+/** Build a `conversion` line: what a converter made, and of what (v0.4.1 §4). */
+export function recordConversion(
+  datumId: string,
+  cycleMark: number,
+  from: string | UnkeptRecording,
+  converter: string,
+  t: number,
+  declared: boolean,
+  via?: string,
+): ConversionActivity {
+  return {
+    kind: "activity", activityKind: "conversion", datumId, cycleMark, from, converter,
+    ...(via !== undefined ? { via } : {}),
+    ...(declared ? { declared: true as const } : {}),
+    t,
+  };
+}
+
 /** Build the record of what the substrate did of itself (v0.4.0 §6.5). */
 export function recordReaction(
   datumId: string,
@@ -1360,6 +1482,7 @@ export function recordCast(
   };
 }
 
+/** Build an `exchange` line: what was sent a model and what came back, exactly as it was. */
 export function recordExchange(
   datumId: string,
   cycleMark: number,
@@ -1392,6 +1515,7 @@ export function recordGap(
   guardian?: GuardianDeclared,
   reactions?: readonly ReactionDeclared[],
   inEffect?: Readonly<Record<string, number | string>>,
+  converters?: readonly ConverterDeclared[],
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
@@ -1399,6 +1523,7 @@ export function recordGap(
     ...(channels !== undefined ? { channels } : {}),
     ...(guardian !== undefined ? { guardian } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
+    ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
     ...(inEffect !== undefined ? { inEffect: { ...inEffect } } : {}),
   };
 }

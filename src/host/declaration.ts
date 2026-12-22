@@ -105,6 +105,41 @@ export interface ReactionFaculty {
 }
 
 /**
+ * A converter (protocol v0.4.1 §4): the faculty of the host that changes the
+ * form of what a sense organ recorded before the mind reads it — writes sound
+ * out as words, takes noise out, cuts silence away. It changes form and judges
+ * nothing of what the content means. What it makes can be wrong as any model's
+ * work can, and that error is its own: the organ's error is in the recording.
+ */
+export interface ConverterFaculty {
+  /** The name the log knows it by: a conversion says which converter made it. */
+  readonly id: string;
+  /** The form it takes, as the host names it (`sound`, `image`, `text`). */
+  readonly takes: string;
+  /** The form it gives. */
+  readonly gives: string;
+  /**
+   * The model that does the work — an algorithm of any kind, a rule written by
+   * hand among them — by its name, and by the one thing that fixes which it is:
+   * `weights`, the sha256 (hex) of its weights; `version`, that of a rule
+   * written by hand; `rented`, the name its service gives a model rented
+   * outside the host, whose weights the host cannot see.
+   */
+  readonly model: {
+    readonly name: string;
+    readonly weights?: string;
+    readonly version?: string;
+    readonly rented?: string;
+  };
+  /**
+   * The outward channel what it is sent leaves by, where its model runs outside
+   * the host: one the host declares. Its `kind` is the host's to name; `model`
+   * is that of a model the mind thinks with, and the agent is told of those.
+   */
+  readonly via?: string;
+}
+
+/**
  * A way by which content can leave the host (protocol v0.4.0 §4, §9 "What leaves
  * the store"): "the host MUST declare every outward channel it has, every way
  * by which content can leave it, the endpoint of a model the mind runs on among
@@ -241,6 +276,12 @@ export interface HostDeclaration {
    * agent has learned is the mind.
    */
   readonly reactions?: readonly ReactionFaculty[];
+  /**
+   * Every converter among the host's faculties (v0.4.1 §4): what changes the
+   * form of what an organ recorded before the mind reads it. Absent: the host
+   * has none, and what its senses bring is read as they took it in.
+   */
+  readonly converters?: readonly ConverterFaculty[];
   /**
    * NOT the host's own declaration (protocol §4, "Declaring and taking in are two
    * things"): this field is word the host takes in from outside the agent, the

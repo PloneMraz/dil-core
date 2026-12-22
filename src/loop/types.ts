@@ -43,6 +43,28 @@ export interface Signal {
   readonly source_id: string;
   readonly raw_payload: unknown;
   readonly t: number;
+  /**
+   * How an organ took it in, where a sense organ recorded it (v0.4.1 §4). A host
+   * that changes the form of what its organ took in before the mind reads it MUST
+   * say so here: a transcript is what a model made of a recording, not what was said.
+   */
+  readonly taken?: TakenIn;
+}
+
+/** What an organ recorded and what was made of it, as the host reports them with a signal (v0.4.1 §4). */
+export interface TakenIn {
+  /**
+   * The recording: the organ, when it took it in, and what it took in. `content`
+   * where the recording is kept (plain JSON: sound as base64 text, say); `digest`,
+   * the sha256 (hex) of what the host held, where it is not. Neither where no
+   * converter ran: the signal's `raw_payload` is then the recording.
+   */
+  readonly recording: { readonly organ: string; readonly t: number; readonly content?: unknown; readonly digest?: string };
+  /**
+   * What was made of it, in order: each by which converter, and what it gave.
+   * The last one's content is the signal's `raw_payload`, and is not given here.
+   */
+  readonly conversions: readonly { readonly by: string; readonly content?: unknown }[];
 }
 
 /**

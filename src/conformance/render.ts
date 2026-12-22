@@ -56,7 +56,8 @@ export function renderConformance(report: ConformanceReport): string {
     l.schemaVersion === null
       ? "  Law — the log carries no manifest: judged under the current law"
       : `  Law — judged under the law the log declares: protocol ${l.protocol}, schema ${l.schemaVersion}` +
-        (l.beforeContent ? " (written before v0.4.0: what v0.4.0 asks of a record is not asked of it)" : "");
+        (l.beforeContent ? " (written before v0.4.0: what v0.4.0 asks of a record is not asked of it)" : "") +
+        (l.later ?? []).map((x) => `; and under protocol ${x.protocol}, schema ${x.schemaVersion}, from record #${x.from} on`).join("");
 
   // The guardian's window (§11): described, not judged.
   const w = report.guardianWindow;

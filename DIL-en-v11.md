@@ -500,7 +500,7 @@ The system counts as running when ALL of the following are observable — each a
 
 **The limit of C5. ***C5 is the self leaking a present trace, NOT the self knowing it is weak. C5 catches “weakening while the loop still has the strength to leak a signal”; it is blind to the case where the loop has stopped outright — a silently stopped loop is indistinguishable from one that never ran. C5 is therefore NOT a criterion for detecting a dead loop. That detection requires a stored behavior-record outside the loop, read by a third party (§8.2). C5 is an internal criterion for a living loop; it does not carry what it cannot reach.*
 
-A trace is read under the law it was written under. A log declares, in its first record, the version of the protocol it ran by; what a later version asks of a record is not asked of a log written before it. The specification grows; what a run left behind does not change with it, and a reading that held an old trace to a new law would find faults the run could not have avoided.
+A trace is read under the law it was written under. A log declares, in its first record, the version of the protocol it ran by; where the same agent goes on under a later version, the log says from which record on, and each stretch is read under its own; what a later version asks of a record is not asked of a log written before it. The specification grows; what a run left behind does not change with it, and a reading that held an old trace to a new law would find faults the run could not have avoided.
 
 ## 8.2 The architecture of resistance
 

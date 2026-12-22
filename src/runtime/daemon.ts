@@ -41,7 +41,7 @@ import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
 import {
-  recordCommit, recordDelegation, recordEntry, recordGap, recordOpening, recordPart, recordRecovery, recordRevision, recordTime,
+  recordCommit, recordDelegation, recordEntry, recordGap, recordLaw, recordOpening, recordPart, recordRecovery, recordRevision, recordTime,
 } from "../store/resist-event.js";
 import { StoreClosedError } from "../store/cipher.js";
 import type { ReadableEventLog } from "../store/event-log.js";
@@ -74,7 +74,7 @@ import { measureAbsorption } from "./absorption.js";
 import { openHostStore, type HostStore } from "./host-store.js";
 import { collectManifest } from "./manifest.js";
 import type { HostSource } from "./host-source.js";
-import { advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
+import { DIL_CLAIM, advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
 
 export interface DaemonDeps {
   /** The host's structural declaration, checked by the precondition gate. */
@@ -414,6 +414,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
    * made since.
    */
   let newcomer: { seq: number; name: string; publicKey: string; identity?: string; epoch?: number; t: number; met: number | null; away: number } | null = null;
+  /** The version of the protocol the log is written under, as the log last said (v0.4.1 §13). */
+  let lawInForce: string | undefined;
   /** The word of the term waits for a cycle. */
   let termSaid = false;
   /** The agent was told of the guardian's window, since it opened or since this start. */
@@ -500,6 +502,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         upTo: events.size(), delegates: [...delegates.entries()], named: [...named.entries()], objected: [...objected], together, backup: backupState, abandoned, pending,
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
         refusal, refused, epochOwed, newcomer, termBackup,
+        ...(lawInForce !== undefined ? { law: lawInForce } : {}),
       });
     }
   };
@@ -545,7 +548,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (pending !== null && pending.digest === r.digest) pending.heldUntil = r.until;
     } else if (r.kind === "withdrawal") {
       if (pending !== null && pending.digest === r.digest) pending = null;
+    } else if (r.kind === "law") {
+      lawInForce = r.protocol;
     } else if (r.kind === "manifest" || r.kind === "gap") {
+      if (r.kind === "manifest") lawInForce = r.protocol;
       guardianSeen = r.guardian;
       guardianKnown = true;
       // A term is of the one who stands: another declared, or none, and it is over.
@@ -1311,6 +1317,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const outward = deps.host.outward.map((c) => ({ id: c.id, kind: c.kind, to: c.to }));
       // And what its substrate does of itself (v0.4.0 §6.5): declared like its channels, and recorded with them.
       const reactions = (deps.host.reactions ?? []).map((r) => ({ id: r.id, to: r.to, ...(r.via !== undefined ? { via: r.via } : {}) }));
+      // And what changes the form of what its organs take in, before the mind reads it (v0.4.1 §4).
+      const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model }, ...(c.via !== undefined ? { via: c.via } : {}) }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.
@@ -1340,7 +1348,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
       if (fresh) {
-        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect());
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters);
         events.append(manifest);
         readInto(0, manifest);
       } else {
@@ -1377,6 +1385,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (typeof kept!.epochOwed === "number") epochOwed = kept!.epochOwed;
           if (kept!.newcomer !== undefined && kept!.newcomer !== null) newcomer = kept!.newcomer as typeof newcomer;
           if (kept!.termBackup !== undefined) Object.assign(termBackup, kept!.termBackup as BackupState);
+          if (typeof kept!.law === "string") lawInForce = kept!.law;
           if ("guardianSeen" in kept!) {
             guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
             guardianKnown = true;
@@ -1388,7 +1397,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect());
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect(), converters);
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         // Another person in the position — taken up where it was empty, or in
         // place of the one before — and not the same person under another key.
@@ -1405,6 +1414,22 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (cameNew && standingGuardian() !== undefined) takeUp(standingGuardian()!);
         events.append(gap);
         readInto(events.size() - 1, gap);
+        // The log was begun under an earlier version of the protocol (v0.4.1 §13):
+        // it says that from here on it is judged by this one, and under which
+        // choices. What the log itself says decides it, not the store's claim: a
+        // start cut short before this line finds it still to be said, and so does
+        // a log a recovery brought into a new store. What was kept beside the
+        // store before v0.4.1 does not say it, and the log's first record does.
+        if (lawInForce === undefined) {
+          const first = events.back(1, 1)[0]?.record;
+          if (first?.kind === "manifest") lawInForce = first.protocol;
+        }
+        if (lawInForce !== undefined && lawInForce !== DIL_CLAIM.protocol) {
+          const current = collectManifest(clock());
+          const law = recordLaw(lawInForce, current.protocol, current.schemaVersion, current.decisions, current.t);
+          events.append(law);
+          readInto(events.size() - 1, law);
+        }
         // What was turned away at the door while no cycle ran — since the last
         // cycle's seal — is told now, as what is turned away while it runs is.
         const away: { what: string; by: string; why: string }[] = [];
@@ -1609,6 +1634,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // guardian who stands, or the position where no one does.
         provider: () => standingGuardian()?.name ?? "the guardian's position",
         reactions: new Map(reactions.map((r) => [r.id, r.via !== undefined ? { via: r.via } : {}])),
+        converters: new Map(converters.map((c) => [c.id, c.via !== undefined ? { via: c.via } : {}])),
       });
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files

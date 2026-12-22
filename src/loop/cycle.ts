@@ -37,6 +37,8 @@ import {
   recordCast,
   recordReaction,
   recordEntry,
+  recordRecording,
+  recordConversion,
   recordExchange,
   recordCrystallization,
   recordExpectation,
@@ -55,6 +57,7 @@ import type { TaggedDatum } from "../store/tags.js";
 
 import { runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
 import { appraise } from "./appraisal.js";
+import { formatOf, takenApart, takenDefect } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
 import {
   gatherT2,
@@ -139,6 +142,13 @@ export interface CycleDeps {
    * declare is recorded as not declared.
    */
   readonly reactions?: ReadonlyMap<string, { readonly via?: string }>;
+  /**
+   * The converters the host declared (v0.4.1 §4), each by its name, with the
+   * outward channel what it is sent leaves by, where its model runs outside the
+   * host. A conversion the host reports by one it did not declare is recorded as
+   * not declared.
+   */
+  readonly converters?: ReadonlyMap<string, { readonly via?: string }>;
   /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
   readonly requestWait?: number;
   /** How long the agent waits for the one it named a delegate to answer, in time the loop ran. Defaults to DELEGATE_WAIT_MS. */
@@ -163,7 +173,8 @@ export interface CycleDeps {
  * moves to `scar`, the scar record naming it.
  *
  * The policy says which open tags a return carries (§12 tag F: the vocabulary is
- * the host's), or returns null to keep one out.
+ * the host's), or returns null to keep one out. What an organ recorded and what
+ * was made of it (`Signal.taken`) it describes and cannot keep out (v0.4.1 §4).
  */
 export type AdmitPolicy = (signal: Signal) => HostDatum | null;
 
@@ -172,17 +183,11 @@ export type AdmitPolicy = (signal: Signal) => HostDatum | null;
  * of it without interpreting it — that it came from the region, by which
  * channel, in what form. A host with a vocabulary of its own declares its own.
  */
-export const admitReturn: AdmitPolicy = (signal) => ({
+export const admitReturn = (signal: Signal): HostDatum => ({
   payload: signal.raw_payload,
   admittingLayer: 1,
   open: { domain: "region", source: signal.source_id, format: formatOf(signal.raw_payload) },
 });
-
-function formatOf(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  return typeof value;
-}
 
 /** The cycle driver's own accrued state (part of the §9 snapshot). */
 export interface DriverState {
@@ -615,6 +620,12 @@ export function createCycle(deps: CycleDeps): Cycle {
       pendingWrites: [...pendingWrites],
     }),
     run(regionInput): CycleResult {
+      // A signal whose taking in is not soundly said is refused before the cycle
+      // begins, as the gate refuses a datum with no tags: nothing half-recorded.
+      for (const s of regionInput.signals) {
+        const defect = takenDefect(s);
+        if (defect !== null) throw new TaggingGateError(defect);
+      }
       // Which parts run (v0.4.0 §6.5). With the mind stopped nothing expects and
       // nothing commands; with the effector stopped what is emitted does not
       // reach the region. And where the emission before this cycle did not
@@ -760,18 +771,39 @@ export function createCycle(deps: CycleDeps): Cycle {
       // cycle's record. The region's signals come first in `host.signals`, so
       // signal i is T3's unit i.
       const admittedAt = new Map<number, string>();
-      regionInput.signals.forEach((signal, i) => {
-        const declared = admit(signal);
-        if (declared === null) return;
-        const id = `signal-${cycle}-${i}`;
+      /** Everything that entered this cycle, what does not run the layers with it: none of it is memory yet. */
+      const admittedNow = new Set<string>();
+      const enter = (id: string, declared: HostDatum): void => {
         const arrived = admitArrival(declared, now(), cycle);
         data.put(id, arrived);
         // Its entry, as it entered, content and all (v0.4.0 §9).
         events.append(recordEntry(id, arrived, now()));
+        admittedNow.add(id);
+      };
+      regionInput.signals.forEach((signal, i) => {
+        const declared = admit(signal);
+        const id = `signal-${cycle}-${i}`;
+        if (signal.taken !== undefined) {
+          // What the organ recorded and what was made of it, recorded apart (v0.4.1
+          // §4). Of these no policy keeps one out: each MUST be recorded.
+          for (const part of takenApart(signal, declared ?? admitReturn(signal), id, `${cycle}-${i}`)) {
+            enter(part.id, part.datum);
+            const said = part.said;
+            if (said.kind === "recording") {
+              events.append(recordRecording(part.id, cycle, said.organ, said.takenAt, said.digest, now()));
+            } else {
+              const known = deps.converters?.get(said.converter);
+              events.append(recordConversion(part.id, cycle, said.from, said.converter, now(), known !== undefined, known?.via));
+            }
+          }
+        } else if (declared !== null) {
+          enter(id, declared);
+        } else {
+          return;
+        }
         admittedAt.set(i, id);
       });
       runningAdmitted = [...admittedAt.values()];
-      const admittedNow = new Set(runningAdmitted);
       view = storeView(admittedNow);
       record = recordView(before);
 

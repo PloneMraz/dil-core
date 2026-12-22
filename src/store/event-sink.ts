@@ -24,7 +24,10 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ReactionDeclared, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
+import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ReactionDeclared,
+  ConverterDeclared,
+  LawRecord,
+  UnkeptRecording, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
   CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, WithdrawalRecord, ArchiveRecord,
 } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
@@ -199,20 +202,21 @@ export interface SerializedManifest {
   readonly channels?: readonly ChannelDeclared[];
   readonly guardian?: GuardianDeclared;
   readonly reactions?: readonly ReactionDeclared[];
+  readonly converters?: readonly ConverterDeclared[];
   readonly identity?: string;
 }
 
 /**
- * Serialized form of a record of the log itself (v0.4.0 §9) — a commit, a
+ * Serialized form of a record of the log itself (v0.4.0 §9) — a change of law, a commit, a
  * recovery, an opening, a delegation and its answer, the guardian's objection to one, how many keys open the backup together, a
  * recovery's notice, its hold, its withdrawal, the guardian refused, the refusal
  * withdrawn or taking effect, the guardian taken back: the record as it is, its kind
  * under `form`. None is of a datum; none has tags to set in order.
  */
-type OfTheLog = CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | DelegateAnswerRecord | ObjectionRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord | TurnedAwayRecord;
+type OfTheLog = LawRecord | CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | DelegateAnswerRecord | ObjectionRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord | TurnedAwayRecord;
 type Serialized<T extends { readonly kind: string }> = T extends unknown ? Omit<T, "kind"> & { readonly form: T["kind"] } : never;
 export type SerializedOfTheLog = Serialized<OfTheLog>;
-const OF_THE_LOG: readonly string[] = ["commit", "recovery", "opening", "delegation", "delegate-answer", "objection", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled", "turned-away"];
+const OF_THE_LOG: readonly string[] = ["law", "commit", "recovery", "opening", "delegation", "delegate-answer", "objection", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled", "turned-away"];
 const isOfTheLog = (rec: LogRecord): rec is OfTheLog => OF_THE_LOG.includes(rec.kind);
 const isSerializedOfTheLog = (rec: SerializedEventRecord): rec is SerializedOfTheLog => OF_THE_LOG.includes(rec.form);
 
@@ -225,6 +229,7 @@ export interface SerializedGap {
   readonly channels?: readonly ChannelDeclared[];
   readonly guardian?: GuardianDeclared;
   readonly reactions?: readonly ReactionDeclared[];
+  readonly converters?: readonly ConverterDeclared[];
   readonly inEffect?: Readonly<Record<string, number | string>>;
 }
 
@@ -249,6 +254,29 @@ export interface SerializedReaction {
   readonly cycleMark: number;
   readonly faculty: string;
   readonly action: unknown;
+  readonly via?: string;
+  readonly declared?: true;
+  readonly t: number;
+}
+
+/** Serialized form of a `recording` line (v0.4.1 §4): what a sense organ took in. */
+export interface SerializedRecording {
+  readonly form: "recording";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly organ: string;
+  readonly takenAt: number;
+  readonly digest: string;
+  readonly t: number;
+}
+
+/** Serialized form of a `conversion` line (v0.4.1 §4): what a converter made, and of what. */
+export interface SerializedConversion {
+  readonly form: "conversion";
+  readonly datumId: string;
+  readonly cycleMark: number;
+  readonly from: string | UnkeptRecording;
+  readonly converter: string;
   readonly via?: string;
   readonly declared?: true;
   readonly t: number;
@@ -295,6 +323,8 @@ export type SerializedEventRecord =
   | SerializedExchange
   | SerializedCast
   | SerializedReaction
+  | SerializedRecording
+  | SerializedConversion
   | SerializedRead
   | SerializedReadRecord
   | SerializedManifest;
@@ -336,6 +366,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
       ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }
@@ -350,6 +381,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
       ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
@@ -389,6 +421,15 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
     case "reaction":
       return {
         form: "reaction", datumId: rec.datumId, cycleMark: rec.cycleMark, faculty: rec.faculty, action: rec.action,
+        ...(rec.via !== undefined ? { via: rec.via } : {}),
+        ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
+        t: rec.t,
+      };
+    case "recording":
+      return { form: "recording", datumId: rec.datumId, cycleMark: rec.cycleMark, organ: rec.organ, takenAt: rec.takenAt, digest: rec.digest, t: rec.t };
+    case "conversion":
+      return {
+        form: "conversion", datumId: rec.datumId, cycleMark: rec.cycleMark, from: rec.from, converter: rec.converter,
         ...(rec.via !== undefined ? { via: rec.via } : {}),
         ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
         t: rec.t,
@@ -824,6 +865,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
       ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
@@ -879,6 +921,17 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
   if (rec.form === "reaction") {
     return {
       kind: "activity", activityKind: "reaction", datumId: rec.datumId, cycleMark: rec.cycleMark, faculty: rec.faculty, action: rec.action,
+      ...(rec.via !== undefined ? { via: rec.via } : {}),
+      ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
+      t: rec.t,
+    };
+  }
+  if (rec.form === "recording") {
+    return { kind: "activity", activityKind: "recording", datumId: rec.datumId, cycleMark: rec.cycleMark, organ: rec.organ, takenAt: rec.takenAt, digest: rec.digest, t: rec.t };
+  }
+  if (rec.form === "conversion") {
+    return {
+      kind: "activity", activityKind: "conversion", datumId: rec.datumId, cycleMark: rec.cycleMark, from: rec.from, converter: rec.converter,
       ...(rec.via !== undefined ? { via: rec.via } : {}),
       ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
       t: rec.t,
@@ -995,6 +1048,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.channels !== undefined ? { channels: rec.channels } : {}),
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
+      ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
       ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }

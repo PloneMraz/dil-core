@@ -36,12 +36,20 @@ import { assertLoopStopped } from "./loop-marker.js";
  */
 export const DIL_CLAIM = {
   /** The protocol version whose law governs this store. */
-  protocol: "0.4.0",
+  protocol: "0.4.1",
   /** The fixed-tag + open-tag schema version (store/tags.ts, SCHEMA_VERSION). */
   tagSchema: SCHEMA_VERSION,
   /** The on-substrate layout version (the three store kinds below). */
   layout: 1,
 } as const;
+
+/**
+ * The earlier versions of the protocol a store may be continued from (v0.4.1
+ * §13; Plone, 2026-12-22): v0.4.1 asks more of a record than v0.4.0 and reads
+ * none of v0.4.0's otherwise, so a store of the one goes on under the other. Its
+ * log says where (`law`), and each stretch is judged by its own version.
+ */
+const CONTINUED_FROM: readonly unknown[] = ["0.4.0"];
 
 export type DilClaim = typeof DIL_CLAIM;
 
@@ -145,9 +153,11 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
         `existing ${layout.claimFile} is not readable JSON; refusing to run a store whose claim is corrupt`,
       );
     }
-    // `protocol` and `layout` must match exactly — a different law is not this store.
+    // `protocol` and `layout` must match exactly — a different law is not this
+    // store — but for the versions this one continues (CONTINUED_FROM).
+    const continued = CONTINUED_FROM.includes(stored.protocol);
     for (const key of ["protocol", "layout"] as const) {
-      if (stored[key] !== DIL_CLAIM[key]) {
+      if (stored[key] !== DIL_CLAIM[key] && !(key === "protocol" && continued)) {
         throw new SubstrateClaimError(
           `substrate at ${root} carries a foreign/incompatible claim (${key}=${String(stored[key])}, expected ${String(DIL_CLAIM[key])}); DIL will not rule a store stamped under a different law`,
         );
@@ -178,7 +188,7 @@ export function claimSubstrate(root: string, sub: Substrate = fsSubstrate()): St
         `substrate at ${root} is stamped under pre-versioning tag-schema ${String(stored.tagSchema)} (< ${SCHEMA_VERSIONED_SINCE}); its [event] lines predate the self-describing chain (commit 8f20041) and cannot be verified under the versioned hash formula. DIL will not run a store whose trust-root log it cannot verify`,
       );
     }
-    if (storedSchema < DIL_CLAIM.tagSchema) {
+    if (storedSchema < DIL_CLAIM.tagSchema || continued) {
       // advance the claim: new writes are under the current schema
       sub.writeText(
         layout.claimFile,

@@ -18,12 +18,13 @@
  * of a probe's marker.
  */
 
-import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared } from "../store/resist-event.js";
+import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared, type ConverterDeclared } from "../store/resist-event.js";
 import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
   STORE_REPRESENTATION,
   ENTRY_CONTENT,
+  RECORDING_KEPT,
   STORE_ENCRYPTION,
   ARCHIVE,
   ARCHIVE_BLOCK_LINES,
@@ -102,6 +103,7 @@ export function collectManifest(
   reactions?: readonly ReactionDeclared[],
   /** The declared values the run starts under where its builder set them otherwise (`DaemonDeps`, the layers, the field, the monitor). */
   inEffect?: Readonly<Record<string, number | string>>,
+  converters?: readonly ConverterDeclared[],
 ): ManifestRecord {
   const decisions: Record<string, Record<string, unknown> | unknown> = {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
@@ -114,6 +116,7 @@ export function collectManifest(
     tagE_reflection: REFLECTION_MECHANISM,
     tagF_storeRepresentation: STORE_REPRESENTATION,
     tagF_entryContent: ENTRY_CONTENT,
+    tagF_recordingKept: RECORDING_KEPT,
     tagF_storeEncryption: STORE_ENCRYPTION,
     tagF_archive: { ARCHIVE, ARCHIVE_BLOCK_LINES, ARCHIVE_QUALITY, ARCHIVE_BLOCKS_PER_CYCLE },
     tagF_index: INDEX_KEYS,
@@ -152,7 +155,7 @@ export function collectManifest(
     }
     if (Object.keys(overridden).length > 0) decisions.overridden = overridden;
   }
-  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions);
+  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions, converters);
 }
 
 /** Where in the manifest each value a builder may set otherwise is declared. */

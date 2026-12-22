@@ -75,6 +75,23 @@ test("resuming a substrate with a foreign/incompatible claim is refused", () => 
   fs.rmSync(root, { recursive: true, force: true });
 });
 
+test("a store of protocol v0.4.0 is continued under v0.4.1, and its claim advanced; no other version is", () => {
+  const root = tmpRoot();
+  const layout = claimSubstrate(root);
+  fs.writeFileSync(layout.claimFile, JSON.stringify({ protocol: "0.4.0", tagSchema: 6, layout: 1 }));
+  claimSubstrate(root);
+  const after = JSON.parse(fs.readFileSync(layout.claimFile, "utf8"));
+  assert.deepEqual([after.protocol, after.tagSchema], ["0.4.1", 7]);
+  for (const protocol of ["0.3.9", "0.4.2"]) {
+    fs.writeFileSync(layout.claimFile, JSON.stringify({ protocol, tagSchema: 6, layout: 1 }));
+    assert.throws(() => claimSubstrate(root), SubstrateClaimError, protocol);
+  }
+  // The layout still has to be this one.
+  fs.writeFileSync(layout.claimFile, JSON.stringify({ protocol: "0.4.0", tagSchema: 6, layout: 2 }));
+  assert.throws(() => claimSubstrate(root), SubstrateClaimError);
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
 test("a corrupt (unparsable) claim is refused rather than run", () => {
   const root = tmpRoot();
   const layout = claimSubstrate(root);

@@ -232,12 +232,37 @@ function checkOut(host: HostDeclaration): ConditionResult {
   if (new Set(names).size !== names.length) return fail("two reactions of the substrate bear one name");
   const stray = reactions.find((r) => r.via !== undefined && !ids.includes(r.via));
   if (stray) return fail(`the substrate's reaction ${stray.id} leaves by ${stray.via}, a channel the host does not declare`);
+  const converter = converterDefect(host.converters ?? [], ids);
+  if (converter !== null) return fail(converter);
   return {
     id: "OUT",
     passed: true,
     basis: "declared",
     detail: out.length === 0 ? "the host declares that nothing leaves it" : `the host declares its outward channels: ${ids.join(", ")}`,
   };
+}
+
+/**
+ * What a declaration of converters lacks (v0.4.1 §4), or null: each by a name of
+ * its own, the form it takes and the form it gives, and its model by its name
+ * and by the one thing that fixes which it is; and where the model is rented
+ * outside the host, the declared channel what it is sent leaves by.
+ */
+function converterDefect(converters: NonNullable<HostDeclaration["converters"]>, outward: readonly string[]): string | null {
+  const said = (s: unknown): s is string => typeof s === "string" && s.length > 0;
+  if (!Array.isArray(converters)) return "the host's converters are not a list";
+  if (converters.some((c) => !said(c?.id))) return "a converter has no name";
+  if (new Set(converters.map((c) => c.id)).size !== converters.length) return "two converters bear one name";
+  for (const c of converters) {
+    if (!said(c.takes) || !said(c.gives)) return `the converter ${c.id} does not say what form it takes and what form it gives`;
+    if (!said(c.model?.name)) return `the converter ${c.id} does not name the model that does the work`;
+    const fixedBy = [c.model.weights, c.model.version, c.model.rented].filter((x) => x !== undefined);
+    if (fixedBy.length !== 1 || !said(fixedBy[0])) return `the converter ${c.id} does not say what fixes its model: the digest of its weights, the version of its rule, or the name its service gives it, one of the three`;
+    if (c.model.weights !== undefined && !/^[0-9a-f]{64}$/.test(c.model.weights)) return `the converter ${c.id} names its model's weights by something other than a sha256 digest`;
+    if (c.model.rented !== undefined && c.via === undefined) return `the converter ${c.id} rents its model outside the host and names no channel what it is sent leaves by`;
+    if (c.via !== undefined && !outward.includes(c.via)) return `the converter ${c.id} sends what it is given by ${c.via}, a channel the host does not declare`;
+  }
+  return null;
 }
 
 /**

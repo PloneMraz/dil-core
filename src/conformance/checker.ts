@@ -23,6 +23,7 @@
  */
 
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
+import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
 import type { EventLog } from "../store/event-log.js";
 import type {
   EventRecord,
@@ -108,6 +109,12 @@ export interface ConformanceReport {
     readonly schemaVersion: number | null;
     /** True when the log was written before v0.4.0 (schema 6): its clauses on content are not asked of it. */
     readonly beforeContent: boolean;
+    /**
+     * The later versions the log was continued under (v0.4.1 §13), each from the
+     * record that says so on: what is written there is judged by it. Absent where
+     * the log is of one law.
+     */
+    readonly later?: readonly LawStretch[];
   };
   /**
    * The guardian's window (§11), as the log shows it: the stretches in which a
@@ -241,6 +248,12 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.decisions === null || typeof rec.decisions !== "object") {
       return "manifest record carries no declared decisions";
     }
+    return null;
+  }
+  // A change of the law the log is written under (v0.4.1 §13).
+  if (rec.kind === "law") {
+    if (typeof rec.from !== "string" || typeof rec.protocol !== "string" || typeof rec.schemaVersion !== "number") return "a `law` record does not say which version it leaves, or which holds from it on";
+    if (rec.decisions === null || typeof rec.decisions !== "object") return "a `law` record carries no declared decisions";
     return null;
   }
   // A commit or a recovery (v0.4.0 §9): log-level too, naming a restore point
@@ -962,6 +975,11 @@ export function checkConformance(
         if (!inward && (r.via === undefined || !declared.has(r.via))) undeclared = { cycle: r.cycleMark, via: r.via };
       }
     }
+    // v0.4.1 §4: what an organ recorded and what was made of it, apart.
+    const conversions = readConversions(records);
+    const conversionClaims: ClaimCheck[] = conversions.asked
+      ? [claim("every recording names its organ, its time and its digest, and every conversion what it was made from and a converter the host had declared, and, where the recording was not kept, the recording's organ, time and digest, and that it was not (§4, v0.4.1)", "trace", conversions.defect !== undefined ? "fail" : "pass")]
+      : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
@@ -1194,6 +1212,7 @@ export function checkConformance(
       claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region as a scar (§9, v0.3.5)", "trace", unheld ? "fail" : "pass"),
       ...contentClaims,
       ...outwardClaims,
+      ...conversionClaims,
       ...openingClaims,
       ...recoveryClaims,
       ...delegationClaims,
@@ -1236,6 +1255,8 @@ export function checkConformance(
                 ? `the opening to ${twoKeys.reader} began while another key to ${twoKeys.may} was still valid, and does not name it as ended (§9, v0.4.0)`
               : undeclared
                 ? `at cycle ${undeclared.cycle} something left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
+              : conversions.defect !== undefined
+                ? `${conversions.defect} (§4, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",
@@ -1272,11 +1293,15 @@ export function checkConformance(
 
   const summary: Record<ConformanceVerdict, number> = { pass: 0, partial: 0, fail: 0, unverifiable: 0 };
   for (const r of results) summary[r.verdict] += 1;
+  const later = laterLaws(records);
 
   return {
     results,
     summary,
-    law: { protocol: manifest?.protocol ?? null, schemaVersion: manifest?.schemaVersion ?? null, beforeContent: !carriesContent },
+    law: {
+      protocol: manifest?.protocol ?? null, schemaVersion: manifest?.schemaVersion ?? null, beforeContent: !carriesContent,
+      ...(later.length > 0 ? { later } : {}),
+    },
     guardianWindow: measureGuardianWindow(records),
   };
 }

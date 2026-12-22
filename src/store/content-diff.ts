@@ -100,6 +100,14 @@ export function digestOf(datum: { readonly payload: unknown; readonly open: Open
   return contentDigest(contentOf(datum));
 }
 
+/**
+ * The digest of a payload alone, without its tags: sha256 of its canonical text.
+ * A recording's (v0.4.1 §4), so that it is the same whatever tags it entered with.
+ */
+export function payloadDigest(payload: unknown): string {
+  return createHash("sha256").update(canonical(plain(payload)), "utf8").digest("hex");
+}
+
 function diff(a: Json, b: Json, path: ContentPath, out: ContentChange[]): void {
   if (a === b) return;
   if (typeof a === "string" && typeof b === "string") {
