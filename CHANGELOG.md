@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: bỏ model thuê ngoài; mọi model phải chạy trong host
+**Commit:** `ebc7722`
+
+Plone quyết ngày 2026-12-22. Model là thứ agent dùng để đọc mọi điều nó gặp, nên đó là chỗ dễ bị hại nhất mà agent khó thấy nhất.
+
+- **Luật** (protocol §4, §9): model của mind và của converter phải chạy trong host. Trước đây luật chỉ khuyên như vậy và buộc báo cho agent biết.
+- **Lý do và hạn chế, nói thẳng** (protocol §11 *A model from outside*, spec §9, README *Before you choose a model*):
+  - Model thuê ngoài: người giữ nó đọc được, sửa được và ngắt được suy nghĩ của agent, mà cả agent lẫn log đều không nhận ra.
+  - Model có dữ liệu huấn luyện chưa được kiểm tra và xác thực: dữ liệu đó vào thẳng agent mà không qua cổng gắn thẻ, quyết định cách agent đọc kho, không va chạm nào sửa được, và có thể bị cài sẵn. Chạy trong host cũng không chữa được. Luật ghi SHOULD NOT vì code không kiểm được điều này.
+- **Tuyên bố của tác giả:** Huỳnh Mai Phúc (Plone Mraz) phản đối cả hai. Ai vẫn cố tình dùng thì phải hiểu các hệ quả đã được nói trước.
+- **Code:** cổng khởi động từ chối kênh ra dẫn tới một model và converter có model ngoài host. Checker đánh trượt log v0.4.1 nào cho thấy điều đó ([src/conformance/local-models.ts](src/conformance/local-models.ts)). Hai lời báo về model ngoài host đã gỡ, vì không còn gì để báo.
+- **Phá tương thích:** host nào khai đường ra tới một model thì không khởi động được nữa. Log của v0.4.0 vẫn đọc được và vẫn được xét theo luật của nó. `ConverterFaculty` không còn `via` và `model.rented`, `Exchange` không còn `via`. Log v0.4.1 thử nghiệm trong ngày có ghi `via` ở bản ghi conversion thì không còn đọc lại đúng được.
+- **Giới hạn:** cổng chỉ đọc lời khai của host. Một host cố tình giấu model thuê ngoài thì log không cho thấy.
+- **Kiểm chứng:** 628 test qua. Test của hai lời báo đã bỏ được thay bằng test cho luật mới.
+
 ### feat: điều học được thuộc về kho, không thuộc về model; model đọc được kho trước khi đoán
 **Commit:** `3ac87c3`
 
