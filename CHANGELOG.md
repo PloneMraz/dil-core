@@ -6,6 +6,17 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### fix: im lặng cũng để lại scar ở phía kỳ vọng
+**Commit:** `fed4878`
+
+Plone duyệt ngày 2026-12-22. Protocol §9 nói mismatch có hai phía và cả hai đều mang scar: thứ trả về, và từng dữ liệu đã làm nên kỳ vọng (`held_by`). Khi phản hồi lệch thì dil-core làm đúng. Khi không có gì trả về thì chỉ dữ liệu của chính chu kỳ mang scar, còn suy nghĩ đã đoán sai thì không.
+
+- **Kỳ vọng được gieo** (`expect`, `Proposal.expects`): hết thời gian chờ mà không có gì về thì từng dữ liệu nó dựa vào (`heldBy`) mang scar, kèm bản ghi riêng loại `absence`. Dữ liệu ấy được tính là đang dùng (`scar → running`) ngay khi gieo, nên lần nào gieo mà hụt thì lần đó có scar. Im lặng đã được đoán đúng thì không có scar.
+- **Thứ T7 còn chờ theo trí nhớ:** đó là kỳ vọng gần nhất về thực thể ấy, vẫn đang hụt. Dữ liệu làm nên nó mang scar ở chu kỳ im lặng đầu tiên và không bị ghi thêm khi im lặng kéo dài. Driver nhớ đó là dữ liệu nào, kể cả qua lần khởi động lại (`demandedBy` trong snapshot).
+- **Log và checker:** dòng `resistance-reading` của một lần im lặng có thêm `heldBy`, và tiêu chí 6 kiểm rằng dữ liệu được nêu có mang scar. Log cũ không có trường này nên không bị xét thêm; vì vậy checker cũng không phát hiện được một bản triển khai không nêu `heldBy`.
+- **Không đổi luật.** Log không có im lặng nào thì giống hệt trước.
+- **Kiểm chứng:** thêm 5 test, 632 test qua. Ba test cũ đếm một scar cho một lần im lặng nay đếm hai.
+
 ### feat: host được trao lệnh của mind, và log nêu mismatch nào chưa được nghĩ tới
 **Commit:** `566d364`
 
