@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: nghe và nói là của host; ngôn ngữ và tư duy là hai phần của mind
+**Commit:** `3ef1a8a`
+
+Plone quyết ngày 2026-12-22. Phần ngôn ngữ theo cách ARLAVE đã chốt ngày 2026-12-18, viết lại ở mức chung cho mọi agent có dùng lời; agent không dùng lời thì luật này không đòi gì.
+
+- **Host nghe và nói** (protocol §4, spec §3): đổi âm thanh thành chữ và chữ thành âm thanh, chỉ đổi dạng. Chiều nói nay có luật như chiều nghe: phải khai báo; không thêm, bớt hay chọn lời; phải báo cho agent nếu model nằm ngoài host. Âm thanh làm ra gọi là *rendering*, không được ghi là điều mind đã nói.
+- **Ngôn ngữ** (protocol §6.6, spec §6.4): đọc chữ thành nghĩa cho tư duy, và viết lệnh của tư duy thành chữ nếu đó là lời cần nói; lệnh khác thì bỏ qua. Phần này không quyết định gì.
+- **Bốn giới hạn của ngôn ngữ, giữ bằng code chứ không bằng trọng số hay prompt:** mỗi chiều chỉ thấy đầu vào của mình; viết không thêm gì ngoài lệnh; viết xong đọc lại rồi mới nói, lệch quá ngưỡng thì không nói và phải ghi lại; kho giữ chữ, còn nghĩa thì suy ra từ chữ.
+- **Tư duy:** chỗ của model vẫn trống. Dạng của nghĩa, vị trí của việc đọc trong vòng lặp và các ngưỡng để mở (§12, tag I mới).
+- **Tên gọi:** trong luật, hai phần này không gọi là "layer", vì chữ đó đã dành cho T1–T8.
+- **Chưa xây:** phần ngôn ngữ chưa có code và checker chưa hỏi gì về §6.6; README ghi rõ. Âm thanh miệng đọc ra chưa có bản ghi riêng.
+- **Sửa kèm:** CONTEXT §5a còn nhắc `language.ts`, tệp đã gỡ ở `dd91359`.
+- **Kiểm chứng:** code chỉ đổi chú thích; 625 test qua.
+
 ### fix: sau khi khởi động lại, điều đã thấy vẫn là đúng dữ liệu của nó
 **Commit:** `bbce814`
 
