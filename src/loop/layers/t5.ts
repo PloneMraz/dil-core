@@ -58,6 +58,8 @@ export interface T5Result {
   readonly predErr: PredErr;
   /** The cast this return was compared with, where one stood waiting for it (v0.4.0 §6.4). */
   readonly cast?: number;
+  /** Nothing the rule holds said what would come: nothing was expected, and so nothing failed (v0.4.1 §6.6, `Unforeseen`). */
+  readonly unforeseen?: true;
 }
 
 /**
@@ -351,7 +353,7 @@ export type PredictRule = ((
   expect?: ExpectFn,
   stood?: Predicted,
   passOver?: PassOverFn,
-) => InfoUnit | Expecting) & {
+) => InfoUnit | Expecting | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
   /** Told of what the cycle before found silent; absent: the rule does not hear silences. */
@@ -413,6 +415,20 @@ export function regionTest(action: unknown): RegionTest {
 export interface Expecting {
   readonly predicted: InfoUnit;
   readonly heldBy: readonly (InfoUnit | string)[];
+}
+
+/**
+ * What a rule returns where nothing it holds says what will come (v0.4.1 §6.6):
+ * the arrival was not foreseen. Nothing was expected, so nothing held or failed:
+ * no scar, no vote, and a line in the log that says so. It is not the same as
+ * silence predicted (`none`), where a return is the mismatch.
+ */
+export interface Unforeseen {
+  readonly unforeseen: true;
+}
+
+function isUnforeseen(out: InfoUnit | Expecting | Unforeseen): out is Unforeseen {
+  return (out as Unforeseen).unforeseen === true;
 }
 
 function isExpecting(out: InfoUnit | Expecting): out is Expecting {
@@ -614,6 +630,22 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
             cast: stood.id,
           };
         }
+        // Accrue this observation into the bounded window: kept up to the longest
+        // baseline the field can ask for, read up to the one it asks for now.
+        const nextWindow = [...(windows.get(id) ?? []), observed];
+        while (nextWindow.length > windowSize * 2) nextWindow.shift();
+        windows.set(id, nextWindow);
+        counts.set(id, count + 1);
+        if (isUnforeseen(out)) {
+          // Nothing was expected: nothing to compare. What came is accrued all the same.
+          const predicted = predictedUnit(id, "any", observed.ref_frame, observed.t, channelOf(observed));
+          return {
+            entity_id: id,
+            expectation: { predicted, confidence, recurrence: count, built_from: window.slice(), held_by: [], held_by_declared: true },
+            predErr: { observed, predicted, delta: 0, signed: "+" },
+            unforeseen: true,
+          };
+        }
         const predicted = isExpecting(out) ? out.predicted : out;
 
         const matched = contentEqual(observed, predicted);
@@ -636,13 +668,6 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
           held_by_declared: isExpecting(out),
         };
 
-        // Accrue this observation into the bounded window: kept up to the longest
-        // baseline the field can ask for, read up to the one it asks for now.
-        const nextWindow = [...(windows.get(id) ?? []), observed];
-        while (nextWindow.length > windowSize * 2) nextWindow.shift();
-        windows.set(id, nextWindow);
-        counts.set(id, count + 1);
-
         return { entity_id: id, expectation, predErr };
       });
       // Its vote: how much of what returned did not match what it expected — of
@@ -650,8 +675,8 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       // own channel (the agent's writes, its memory's answers) returns as it was
       // written and never mismatches; counted, it held the vote down however
       // often the region collided (dil-arc3, 2026-10-11: 0.11 where the region's
-      // returns alone gave 0.26). No vote when nothing came from outside.
-      const fromOutside = results.filter((r) => channelOf(r.predErr.observed) !== STORE_CHANNEL);
+      // returns alone gave 0.26). No vote when nothing came from outside, or nothing was expected of what came.
+      const fromOutside = results.filter((r) => channelOf(r.predErr.observed) !== STORE_CHANNEL && r.unforeseen !== true);
       castVotes(contribute, {
         [ALERTNESS]:
           fromOutside.length > 0

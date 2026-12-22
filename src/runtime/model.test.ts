@@ -21,7 +21,7 @@ import { openBackup, signOrder, wholeOf, type RecoveryOrder } from "./recovery.j
 import { BACKUP_MODEL_PIECE } from "./decisions.js";
 import { createMind } from "../mind/mind.js";
 import { loadModel, loadRule } from "../mind/load.js";
-import type { Model } from "../mind/model.js";
+import type { Context, Model } from "../mind/model.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import type { PredictRule } from "../loop/layers/t5.js";
@@ -50,8 +50,8 @@ const file = (name: string, content: string | Uint8Array, at = dir()): string =>
 };
 const sha = (b: string | Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
-/** A model in one file: it expects what its name says. */
-const code = (name: string): string => `export default (files) => ({ name: ${JSON.stringify(name)}, expect: () => ({ value: files.weights ? files.weights[0] : ${JSON.stringify(name)} }) });\n`;
+/** A model in one file: it proposes what its name says. */
+const code = (name: string): string => `export default (files) => ({ name: ${JSON.stringify(name)}, propose: () => ({ action: files.weights ? files.weights[0] : ${JSON.stringify(name)} }) });\n`;
 const guardian = { ...newIdentity(), ...newBoxKey() };
 
 function hostAt(root: string, backup = path.join(root, "backup")): HostDeclaration {
@@ -120,25 +120,26 @@ test("a model is held to the digest of its files: of what they hold and the name
 
 test("what runs is the bytes that were digested: the file changed afterwards changes nothing, and the model cannot alter what is held", async () => {
   const w = file("w.bin", new Uint8Array([1]));
-  const c = file("m.js", `let f; export default (files) => { f = files.weights; return { name: "m", expect: () => ({ value: f[0]++ }) }; };`);
+  const c = file("m.js", `let f; export default (files) => { f = files.weights; return { name: "m", propose: () => ({ action: f[0]++ }) }; };`);
   const model = await loadModel({ code: c, files: { weights: w } });
   fs.writeFileSync(w, new Uint8Array([9]));
-  const situation = {} as Parameters<Model["expect"]>[0];
-  assert.deepEqual([model.expect(situation).value, model.expect(situation).value], [1, 2], "as it was when it was loaded; its copy is its own");
+  const said = (m: Model): unknown => m.propose!({} as Context)!.action;
+  assert.deepEqual([said(model), said(model)], [1, 2], "as it was when it was loaded; its copy is its own");
   assert.deepEqual([...createMind(model).rule.thinksWith!.held!.files[1]!.content], [1]);
-  assert.throws(() => Object.assign(model, { expect: () => ({}) }), TypeError, "no other function is put in its place");
+  assert.throws(() => Object.assign(model, { propose: () => null }), TypeError, "no other function is put in its place");
   // Two agents in one process share nothing of it.
   const again = await loadModel({ code: c, files: { weights: w } });
-  assert.equal(again.expect(situation).value, 9);
-  assert.equal(model.expect(situation).value, 3);
+  assert.equal(said(again), 9);
+  assert.equal(said(model), 3);
 });
 
 test("a model is one module of its own, that makes a model", async () => {
   const at = dir();
   file("part.js", "export const x = 1;", at);
-  await assert.rejects(loadModel({ code: file("m.js", `import { x } from "./part.js"; export default () => ({ expect: () => ({ value: x }) });`, at) }), /bundled into one first/);
+  await assert.rejects(loadModel({ code: file("m.js", `import { x } from "./part.js"; export default () => ({ propose: () => x });`, at) }), /bundled into one first/);
   await assert.rejects(loadModel({ code: file("m.js", "export const model = 1;") }), /no default export/);
-  await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ name: 'x' });") }), /it has no expect/);
+  await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ name: 'x' });") }), /answers nothing a model is asked/);
+  await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ repeats: () => [], expect: () => ({}) });") }), /to expect and to learn are the mind's/);
   await assert.rejects(loadModel({ code: file("m.js", code("x")), files: { "../up": file("w", "") } }), /cannot name a file/);
   const rule = await loadRule({ code: file("r.js", "export default () => (_e, window, observed) => window.at(-1) ?? observed;") });
   assert.equal(typeof rule.thinksWith!.held!.digest, "string", "a rule for T5 is held the same way");
@@ -169,7 +170,7 @@ test("the first record names the model; the same files start again, another does
 
 test("on a store, a model that nothing fixes does not run, and nothing is written", () => {
   const root = dir();
-  assert.match(refused(root, { name: "a model written in place", expect: () => ({}) }), /"a model written in place", which nothing fixes: load it from its files/);
+  assert.match(refused(root, { name: "a model written in place", propose: () => null }), /"a model written in place", which nothing fixes: load it from its files/);
   assert.equal(logOf(root).length, 0);
 });
 

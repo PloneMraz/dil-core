@@ -46,7 +46,7 @@ function readingRule(clock: { cycle: number }, seen: Seen[]): PredictRule {
       const now = read.read(`signal-${clock.cycle}-0`, "state");
       const before = clock.cycle > 0 ? read.read(`signal-${clock.cycle - 1}-0`, "state") : undefined;
       seen.push({ cycle: clock.cycle, now, before });
-      assert.equal(read.idOf(observed), undefined, "this cycle's unit names its datum only after the pass");
+      assert.equal(read.idOf(observed), `signal-${clock.cycle}-0`, "the datum it is kept as is named, and not yet read");
     }
     return persistence(entityId, window, observed, contribute, ask, write);
   };

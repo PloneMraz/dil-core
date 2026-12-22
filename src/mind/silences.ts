@@ -4,38 +4,35 @@
  *
  * A return that differs comes to the mind as an arrival. A silence comes as
  * nothing, so the mind is told of it apart, the cycle after it was found and
- * before anything that arrives. The model is told of every one (`silent`), and
- * thinks on them (`thinkOnSilence`) within an allowance of their own, equal to
- * the one returns have: neither kind takes the other's.
+ * before anything that arrives, and its model may propose what to do on it
+ * (`proposeOnSilence`), within an allowance of their own, equal to the one
+ * returns have: neither kind takes the other's. Nothing is learned from a silence
+ * yet: the mind's guesses are of what returns (guess.ts).
  *
  * WHICH ARE THOUGHT ON. The silence of what the mind's own act was to bring
  * back is thought on every time: each act is a new asking. Any other — an entity
  * once seen that no longer comes, a region that returns nothing at all — is
  * found silent again every cycle it stays so, and is thought on once, until it
- * returns. The model is still told of it each time. Each silence told and not
- * thought on is named in the cycle's record, with why (`passedOver`).
+ * returns. Each silence told and not thought on is named in the cycle's record,
+ * with why (`passedOver`).
  *
- * A model that has neither method is not told, and the log then shows no
- * reading of a silence.
+ * A model that proposes nothing on a silence is not told, and the log then shows
+ * no reading of one.
  */
 
 import type { InfoUnit } from "../loop/types.js";
 import type { Silence, SilenceRule } from "../loop/layers/silence.js";
-import type { ExpectFn, TestFn, WriteFn } from "../loop/layers/t5.js";
+import type { ExpectFn, TestFn } from "../loop/layers/t5.js";
 import { OWN_CHANNEL } from "../loop/decisions.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
-import type { Context, Model, Proposal, Silent, Write } from "./model.js";
+import type { Model, Proposal, Silent } from "./model.js";
 
 /** What the hearing shares with the rest of the mind. */
 export interface Shared {
-  readonly writeAll: (write: WriteFn, list: readonly Write[] | undefined, kind: string) => void;
   readonly command: (proposal: Proposal, cycle: number, test: TestFn, expect: ExpectFn | undefined) => void;
   readonly valueOf: (unit: InfoUnit) => unknown;
   readonly thought: () => void;
-  readonly asked: () => void;
-  /** What memory answered since the last thought, given once. */
-  readonly takeRecalled: () => Context["recalled"];
 }
 
 export interface SilenceHearing {
@@ -74,11 +71,6 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
         },
       };
     });
-    for (const { silent } of told) {
-      shared.writeAll(means.write, model.silent?.(silent), "learned");
-      tell();
-    }
-    if (model.thinkOnSilence === undefined) return;
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(means.field, ALERTNESS)));
     // Its own act first: that is what it asked and was not answered.
     const open = [...told.filter((x) => ownAct(x.s)), ...told.filter((x) => !ownAct(x.s) && !settled.has(x.s.entity_id))];
@@ -90,20 +82,14 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
     for (const { s, silent } of open.slice(0, allowed)) {
       if (!ownAct(s)) settled.add(s.entity_id);
       shared.thought();
-      const thinking = model.thinkOnSilence({ ...silent, recalled: shared.takeRecalled() });
+      const proposal = model.proposeOnSilence!(silent);
       tell();
-      if (thinking === null) continue;
-      shared.writeAll(means.write, thinking.writes, "thought");
-      for (const cue of thinking.asks ?? []) {
-        means.ask(cue);
-        shared.asked();
-      }
-      if (thinking.command !== undefined) shared.command(thinking.command, silent.cycle, means.test, means.expect);
+      if (proposal !== null) shared.command(proposal, silent.cycle, means.test, means.expect);
     }
   };
 
   return {
-    ...(model.silent !== undefined || model.thinkOnSilence !== undefined ? { rule } : {}),
+    ...(model.proposeOnSilence !== undefined ? { rule } : {}),
     returned: (entityId, channel) => {
       settled.delete(entityId);
       settled.delete(channel === OWN_CHANNEL ? "way:keeper" : "way:outside");

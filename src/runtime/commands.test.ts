@@ -11,6 +11,7 @@ import type { HostCycleInput } from "../loop/cycle.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import { createMind } from "../mind/mind.js";
+import type { Guess, Happening } from "../mind/guess.js";
 import type { Model } from "../mind/model.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
@@ -64,9 +65,7 @@ test("the mind's commands are handed to the host, in order, beside the cycle's r
   };
   const back: unknown[] = [];
   const { daemon } = agent({
-    expect: () => ({}),
-    observe: (a) => (a.entityId !== "panel" && back.push(a.value), []),
-    propose: (x) => (x.entityId === "panel" && x.cycle === 1 ? { action: { pull: "lever" } } : null),
+    propose: (x) => (x.entityId !== "panel" && back.push(x.value), x.entityId === "panel" && x.cycle === 1 ? { action: { pull: "lever" } } : null),
   }, source);
   while (daemon.step());
   assert.deepEqual(got.map((g) => g.kind), ["respond", "respond", "respond", "respond"]);
@@ -78,7 +77,7 @@ test("a held hand is handed nothing, and what the agent addresses to its own kee
   const inputs: HostCycleInput[] = [0, 1, 2].map(() => ({ signals: [sig("panel", "on")], changes: [] }));
   const source = scriptedSource(inputs);
   const actions: unknown[] = [{ pull: "a" }, { kind: "request", what: "storage" }, { pull: "b" }];
-  const { daemon } = agent({ expect: () => ({}), propose: (x) => (x.entityId === "panel" ? { action: actions[x.cycle] } : null) }, source);
+  const { daemon } = agent({ propose: (x) => (x.entityId === "panel" ? { action: actions[x.cycle] } : null) }, source);
   daemon.step();
   daemon.step();
   assert.deepEqual(source.commanded, [{ pull: "a" }], "the request goes to the keeper alone");
@@ -91,19 +90,21 @@ test("a held hand is handed nothing, and what the agent addresses to its own kee
 test("a mismatch the mind had no thought left for is named in the cycle's record, and the scar stands all the same", () => {
   const both = (v: string): HostCycleInput => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] });
   const thoughts: string[] = [];
-  const { daemon, events } = agent({ expect: () => ({}), think: (c) => (thoughts.push(c.entityId), null) }, scriptedSource([both("x"), both("x"), both("y")]));
+  // What returns is expected to return again: learned of each in turn, one thought a cycle.
+  const steady = (h: readonly Happening[]): Guess[] => h.map(({ of }) => ({ when: [], then: { of, as: { of, back: 1 } } }));
+  const { daemon, events } = agent({ repeats: (h) => (h.at(-1)!.cycle === 4 && thoughts.push(h.at(-1)!.of), steady(h)) }, scriptedSource([both("x"), both("x"), both("x"), both("x"), both("y")]));
   while (daemon.step());
   assert.deepEqual(thoughts, ["panel"], "one thought a cycle: the first that arrived");
   const [p, ...rest] = passed(events);
   assert.deepEqual(rest, []);
-  assert.deepEqual(p, { cycle: 2, entity: "lever", of: "signal-2-1", why: "allowance" });
-  assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-2-1"), "the datum it names is the one scarred");
+  assert.deepEqual(p, { cycle: 4, entity: "lever", of: "signal-4-1", why: "allowance" });
+  assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-4-1"), "the datum it names is the one scarred");
   const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined)!;
   assert.deepEqual(deserializeEventRecord(serializeEventRecord(seal)), seal, "and the durable log keeps it");
 });
 
 test("a mind that does not think on mismatches passes none over, and says none", () => {
-  const { daemon, events } = agent({ expect: () => ({}) }, scriptedSource(["x", "x", "y"].map((v) => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] }))));
+  const { daemon, events } = agent({ propose: () => null }, scriptedSource(["x", "x", "y"].map((v) => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] }))));
   while (daemon.step());
   assert.deepEqual(passed(events), []);
 });
@@ -112,7 +113,7 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   const on = (...es: string[]): HostCycleInput => ({ signals: es.map((e) => sig(e, "x")), changes: [], present: new Set(["a", "b", "c"]) });
   const thoughts: string[] = [];
   const { daemon, events } = agent(
-    { expect: () => ({}), thinkOnSilence: (c) => (thoughts.push(c.entityId), null) },
+    { proposeOnSilence: (c) => (thoughts.push(c.entityId), null) },
     scriptedSource([on("a", "b", "c"), on("a", "b", "c"), on("c"), on("c"), on("c")]),
   );
   while (daemon.step());

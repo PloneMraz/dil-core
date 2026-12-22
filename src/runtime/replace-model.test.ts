@@ -53,16 +53,13 @@ const file = (name: string, content: string, at = dir()): string => {
 /** The one in place: it does what it is told, naming what it was told by. */
 const OBEYS = (name: string): string => `export default () => ({
   name: ${JSON.stringify(name)},
-  expect: () => ({}),
   propose: (c) => { const v = c.value?.value; return v?.do ? { action: { builtFrom: [c.unit], ...v.do } } : null; },
 });`;
-/** The one tried: it writes, asks, commands and reads at every arrival, and fails when it is told "fail". */
+/** The one tried: it suggests, commands and reads at every arrival, and fails when it is told "fail". */
 const EAGER = `export default () => ({
   name: "eager",
-  expect: (s) => { s.memory?.find({ domain: "mind" }, "looking"); s.history?.recent("looking", 1); return { value: { entity: s.entityId, value: "guessed" } }; },
-  observe: (a) => { a.window.length = 0; if (a.value?.value === "fail") throw new Error("it broke"); return [{ payload: "mine", builtFrom: [a.unit] }]; },
-  think: () => ({ asks: [{ domain: "mind" }] }),
-  propose: () => ({ action: "act on the region" }),
+  repeats: (h) => { const [was, came] = h.filter((x) => x.of === h.at(-1).of).slice(-2); return came ? [{ when: [{ of: was.of, back: 1, is: "same", to: { value: was.value } }], then: { of: came.of, value: came.value } }] : []; },
+  propose: (c) => { c.memory?.find({ domain: "region" }, "looking"); c.history?.recent("looking", 1); c.windowUnits.length = 0; if (c.value?.value === "fail") throw new Error("it broke"); return { action: "act on the region" }; },
 });`;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -279,13 +276,13 @@ test("the one tried is given what the one in place is given; what it answers goe
   life.d.close();
   const since = life.log().slice(before);
   const tried = since.filter((r): r is ModelTriedRecord => r.kind === "model-tried");
-  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { builtFrom: string[] }[]; asks?: unknown[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather")[x === "fog" ? 0 : 1]!;
-  assert.deepEqual((of("fog").expects as { value: unknown }).value, { entity: "weather", value: "guessed" });
-  assert.deepEqual([of("fog").writes!.length, of("fog").tests, of("fog").asks!.length], [1, ["act on the region"], 1]);
+  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { payload: unknown; builtFrom: string[] }[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather")[x === "fog" ? 0 : 1]!;
+  assert.deepEqual(of("fog").expects, { unforeseen: true }, "nothing the agent has learned says");
+  assert.deepEqual([of("fog").writes!.length, of("fog").writes![0]!.builtFrom.length, of("fog").tests], [1, 2, ["act on the region"]]);
   assert.equal(of("fail").failed, "it broke");
   assert.ok(tried.some((r) => (r.records ?? []).length > 0), "what it read is said of it");
   const rest = JSON.stringify(since.filter((r) => r.kind !== "model-tried"));
-  assert.ok(!rest.includes("mine") && !rest.includes("act on the region") && !rest.includes("guessed") && !rest.includes("looking"), "nothing of it is the mind's");
+  assert.ok(!rest.includes('"kind":"guess"') && !rest.includes("act on the region") && !rest.includes("unforeseen") && !rest.includes("looking"), "nothing of it is the mind's");
   assert.ok(!JSON.stringify(life.delivered).includes("act on the region"));
   // What it was handed was its own: emptying the window took nothing from the one in place.
   assert.ok(since.some((r) => r.kind === "scar" && JSON.stringify(r.event.expected).includes("fog")), "the mind goes on expecting what returned last");

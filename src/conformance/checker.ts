@@ -372,6 +372,10 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (typeof rec.datumId !== "string" || rec.datumId.length === 0) {
       return "a trace line carries no datumId";
     }
+    // An arrival nothing learned foresaw (v0.4.1 §6.6): nothing was expected, so nothing failed and no data were the expectation.
+    if (rec.activityKind === "expectation" && rec.unforeseen === true && (rec.delta !== 0 || rec.heldBy !== undefined || rec.cast !== undefined)) {
+      return "an arrival said not to have been foreseen shows an expectation: what held it, or that it failed";
+    }
     if (rec.activityKind === "entry") {
       // An entry embeds the datum as it entered (v0.4.0): its tag set is the
       // gate's, and host data admitted before any cycle bears no cycle-mark.

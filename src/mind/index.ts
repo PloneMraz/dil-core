@@ -4,22 +4,21 @@
  * the data runs by between the host and the mind. All three are parts of the
  * agent dil-core is the standard of.
  */
-export { createMind, MIND_TAGS, type Mind, type MindReport } from "./mind.js";
+export { createMind, type Mind, type MindReport } from "./mind.js";
 export {
   standingModel,
   type Model,
   type Situation,
-  type Expected,
   type Arrival,
   type Context,
-  type Write,
-  type Thinking,
+  type Time,
   type Proposal,
   type Outcome,
   type Silent,
-  type SilentContext,
-  type SilentThinking,
 } from "./model.js";
+// v0.4.1 §6.6: learning is the mind's, and so is the form of what is learned.
+export { MIND_TAGS, ModelAnswerError, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
+export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 // v0.4.1 §9: a model held to the digest of its files.
 export { holdFiles, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
-export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT } from "./decisions.js";
+export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT, GUESS_FORM, LEARNING_LAW, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";

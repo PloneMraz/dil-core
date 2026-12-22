@@ -1,0 +1,185 @@
+/**
+ * What the agent has learned, in the form its mind keeps it in: a guess, "when
+ * these things hold, this is expected of this entity" (protocol v0.4.1 §6.6,
+ * "Learning is the mind's"; Plone, 2026-12-22).
+ *
+ * The form is the mind's and not a model's. So a guess is read, applied and set
+ * beside what returned without the model that suggested it, and a model put in
+ * another's place finds everything the agent learned in a form it can use.
+ *
+ * WHAT A GUESS CAN SAY is bounded by the comparisons below: same, different,
+ * more, less, of values; before, after, of returns. They say how two things met
+ * stand to each other, and nothing of what either thing is. What cannot be said
+ * by them cannot be learned here, and a change of this form touches everything
+ * an agent has learned: it is declared (`GUESS_FORM`), and not to be changed lightly.
+ */
+
+/** One thing that returned, as the mind learns from it: of what, what value, in which cycle. */
+export interface Happening {
+  readonly of: string;
+  readonly value: unknown;
+  readonly cycle: number;
+}
+
+/** A return, by what it was of and how far back: 1 is the last of that entity before the one expected. */
+export interface Back {
+  readonly of: string;
+  readonly back: number;
+}
+
+export const VALUE_COMPARISONS = ["same", "different", "more", "less"] as const;
+export const ORDER_COMPARISONS = ["before", "after"] as const;
+
+/** One thing that must hold: a return's value beside a value or another's, or its place beside another's. */
+export type Condition =
+  | (Back & { readonly is: (typeof VALUE_COMPARISONS)[number]; readonly to: { readonly value: unknown } | Back })
+  | (Back & { readonly is: (typeof ORDER_COMPARISONS)[number]; readonly to: Back });
+
+/** What is then expected of an entity: a value; or what a return had, or that and a number more. */
+export type Then = { readonly of: string; readonly value: unknown } | { readonly of: string; readonly as: Back; readonly plus?: number };
+
+export interface Guess {
+  readonly when: readonly Condition[];
+  readonly then: Then;
+}
+
+/** Things that can stand for each other: entities, or values. */
+export interface Alike {
+  readonly things: "entities" | "values";
+  readonly alike: readonly unknown[];
+}
+
+export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const isRecord = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
+const isBack = (x: unknown): x is Back =>
+  isRecord(x) && typeof x.of === "string" && x.of.length > 0 && Number.isInteger(x.back) && (x.back as number) >= 1;
+const among = (list: readonly string[], x: unknown): boolean => typeof x === "string" && list.includes(x);
+const only = (x: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(x).every((k) => keys.includes(k));
+
+/** What is wrong with the form of a guess; null: nothing. */
+export function guessDefect(x: unknown): string | null {
+  if (!isRecord(x) || !Array.isArray(x.when) || !isRecord(x.then) || !only(x, ["when", "then"])) return "a guess says when, a list, and then, and nothing more";
+  for (const c of x.when as unknown[]) {
+    if (!isBack(c)) return "a condition names a return, by the entity it was of and how far back (1 or more)";
+    const { is, to } = c as unknown as { readonly is: unknown; readonly to: unknown };
+    if (!only(c as unknown as Record<string, unknown>, ["of", "back", "is", "to"])) return "a condition says of, back, is and to, and nothing more";
+    if (among(ORDER_COMPARISONS, is)) {
+      if (!isBack(to)) return `a return is ${String(is)} another return`;
+    } else if (!among(VALUE_COMPARISONS, is)) return `"${String(is)}" is none of the comparisons: ${[...VALUE_COMPARISONS, ...ORDER_COMPARISONS].join(", ")}`;
+    else if (!isBack(to) && !(isRecord(to) && "value" in to && only(to, ["value"]))) return "a value is compared with a value, or with another return's";
+  }
+  const then = x.then;
+  if (typeof then.of !== "string" || then.of.length === 0) return "what is expected is expected of an entity";
+  if ("value" in then ? !only(then, ["of", "value"]) : !isBack(then.as) || !only(then, ["of", "as", "plus"])) return "what is expected is a value, or what a return had";
+  if (then.plus !== undefined && !(typeof then.plus === "number" && Number.isFinite(then.plus))) return "what is added is a number";
+  return null;
+}
+
+/** What is wrong with the form of a likeness; null: nothing. */
+export function alikeDefect(x: unknown): string | null {
+  if (!isRecord(x) || !only(x, ["things", "alike"]) || (x.things !== "entities" && x.things !== "values")) return "things alike are entities, or values";
+  if (!Array.isArray(x.alike) || x.alike.length < 2) return "two things at least are alike";
+  if (x.things === "entities" && !x.alike.every((e) => typeof e === "string" && e.length > 0)) return "an entity is named by a word";
+  if (new Set(x.alike.map((v) => JSON.stringify(v))).size !== x.alike.length) return "a thing is named twice";
+  return null;
+}
+
+/** The place in what happened before of the return a term names; -1 where there is none. */
+function placeOf(before: readonly Happening[], term: Back): number {
+  let left = term.back;
+  for (let i = before.length - 1; i >= 0; i--) if (before[i]!.of === term.of && --left === 0) return i;
+  return -1;
+}
+
+/** What a guess comes to on what happened before; and the places it was read from. */
+export interface Said {
+  readonly value: unknown;
+  readonly from: readonly number[];
+}
+
+/** What a guess says will come, from what happened before it; null where it says nothing: a condition fails, or cannot be read. */
+export function apply(guess: Guess, before: readonly Happening[]): Said | null {
+  const from: number[] = [];
+  const at = (term: Back): Happening | null => {
+    const i = placeOf(before, term);
+    if (i < 0) return null;
+    if (!from.includes(i)) from.push(i);
+    return before[i]!;
+  };
+  for (const c of guess.when) {
+    const left = at(c);
+    if (left === null) return null;
+    if (c.is === "before" || c.is === "after") {
+      const right = at(c.to);
+      if (right === null || left === right) return null;
+      if ((before.indexOf(left) < before.indexOf(right)) !== (c.is === "before")) return null;
+      continue;
+    }
+    let to: unknown;
+    if ("value" in c.to) to = c.to.value;
+    else {
+      const right = at(c.to);
+      if (right === null) return null;
+      to = right.value;
+    }
+    if (c.is === "same" || c.is === "different") {
+      if (same(left.value, to) !== (c.is === "same")) return null;
+    } else {
+      // Only numbers are more or less than one another here.
+      if (typeof left.value !== "number" || typeof to !== "number") return null;
+      if (c.is === "more" ? !(left.value > to) : !(left.value < to)) return null;
+    }
+  }
+  if ("value" in guess.then) return { value: guess.then.value, from };
+  const as = at(guess.then.as);
+  if (as === null) return null;
+  if (guess.then.plus === undefined) return { value: as.value, from };
+  return typeof as.value === "number" ? { value: as.value + guess.then.plus, from } : null;
+}
+
+/** One time a guess spoke, of what happened: whether it held. */
+export interface Trial {
+  /** The place of the return it spoke of. */
+  readonly at: number;
+  readonly held: boolean;
+  /** The places it was read from. */
+  readonly from: readonly number[];
+}
+
+/** Every time a guess would have spoken in what happened, oldest first. */
+export function tryOn(guess: Guess, happened: readonly Happening[]): readonly Trial[] {
+  const out: Trial[] = [];
+  happened.forEach((h, at) => {
+    if (h.of !== guess.then.of) return;
+    const said = apply(guess, happened.slice(0, at));
+    if (said !== null) out.push({ at, held: same(said.value, h.value), from: said.from });
+  });
+  return out;
+}
+
+const swapBack = <T extends Back>(b: T, a: string, by: string): T => (b.of === a ? { ...b, of: by } : b);
+
+/** A guess with one thing alike put in another's place: an entity wherever it is named, a value wherever a condition asks for it. */
+export function inPlace(guess: Guess, things: Alike["things"], a: unknown, by: unknown): Guess {
+  if (things === "values") {
+    return { ...guess, when: guess.when.map((c) => ("value" in c.to && same(c.to.value, a) ? ({ ...c, to: { value: by } } as Condition) : c)) };
+  }
+  const [x, y] = [a as string, by as string];
+  return {
+    when: guess.when.map((c) => ({ ...swapBack(c, x, y), to: "value" in c.to ? c.to : swapBack(c.to, x, y) }) as Condition),
+    then: { ...guess.then, of: guess.then.of === x ? y : guess.then.of, ...("as" in guess.then ? { as: swapBack(guess.then.as, x, y) } : {}) } as Then,
+  };
+}
+
+/** Everything a guess names that must have been met: the entities, and the values. */
+export function namedIn(guess: Guess): { readonly entities: readonly string[]; readonly values: readonly unknown[] } {
+  const entities = [guess.then.of, ...("as" in guess.then ? [guess.then.as.of] : [])];
+  const values: unknown[] = "value" in guess.then ? [guess.then.value] : [];
+  for (const c of guess.when) {
+    entities.push(c.of);
+    if ("value" in c.to) values.push(c.to.value);
+    else entities.push(c.to.of);
+  }
+  return { entities, values };
+}

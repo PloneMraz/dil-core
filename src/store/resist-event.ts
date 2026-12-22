@@ -417,6 +417,8 @@ export interface ExpectationActivity {
   readonly heldBy?: readonly string[];
   /** The place in the log of the cast this return was compared with, where it met one that stood waiting (v0.4.0 §6.4). */
   readonly cast?: number;
+  /** Nothing the agent had learned said what would come (v0.4.1 §6.6): nothing was expected, and `delta` 0 says no more than that nothing failed. */
+  readonly unforeseen?: true;
 }
 
 /**
@@ -1480,11 +1482,13 @@ export function recordExpectation(
   t: number,
   heldBy: readonly string[] = [],
   cast?: number,
+  unforeseen = false,
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
     ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
     ...(cast !== undefined ? { cast } : {}),
+    ...(unforeseen ? { unforeseen: true as const } : {}),
   };
 }
 

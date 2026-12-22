@@ -27,7 +27,7 @@ export interface TrialAnswer {
   readonly of: string | readonly string[];
   /** The place of the record of each silence, where it was of those. */
   readonly silences?: readonly number[];
-  /** What it expected, as the content of the unit it gave. */
+  /** What it expected, as the content of the unit it gave; `{ unforeseen: true }` where nothing it holds said what would come. */
   readonly expects?: unknown;
   /** What it asked of the store, and what it would have written, commanded and cast to wait. */
   readonly asks?: readonly unknown[];
@@ -60,7 +60,7 @@ const plain = (x: unknown): unknown => {
 function asked(
   of: Pick<TrialAnswer, "of" | "silences">,
   views: TrialViews,
-  ask: (means: Means) => InfoUnit | { readonly predicted: InfoUnit } | void,
+  ask: (means: Means) => ReturnType<PredictRule> | void,
 ): TrialAnswer {
   const asks: unknown[] = [];
   const writes: unknown[] = [];
@@ -126,7 +126,8 @@ function asked(
   });
   try {
     const out = ask(means);
-    return answer(out === undefined ? {} : { expects: plain(contentOf("predicted" in out ? out.predicted : out)) });
+    if (out === undefined) return answer({});
+    return answer({ expects: "unforeseen" in out ? { unforeseen: true } : plain(contentOf("predicted" in out ? out.predicted : out)) });
   } catch (err) {
     return answer({ failed: err instanceof Error ? err.message : String(err) });
   }

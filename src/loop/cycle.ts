@@ -545,6 +545,20 @@ export function createCycle(deps: CycleDeps): Cycle {
     return own === action ? named : { ...(action as object), action: named };
   }
 
+  /** The place among the cycle's signals of each return admitted, and its datum. */
+  let arrivedAt: ReadonlyMap<number, string> = new Map();
+  /**
+   * Which datum each observation is, as soon as T3 has made the units: signal i is
+   * T3's unit i. So the mind can tell, of a return it has been shown, whether the
+   * host kept it (`StoreView.idOf`); nothing may be built from one it did not.
+   */
+  function nameUnits(units: readonly InfoUnit[]): void {
+    for (const [i, id] of arrivedAt) {
+      const unit = units[i];
+      if (unit !== undefined) unitDatum.set(unit, id);
+    }
+  }
+
   /** Cycle-0: direct hand-off — one thread of flow, the driver dispatches. */
   function passSingleThreaded(
     host: HostCycleInput,
@@ -568,6 +582,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     );
     const t3 = runLayer(layers.t3, { signals: host.signals }, field, datum);
     datum = t3.datum;
+    nameUnits(t3.output.units);
     logExit(3);
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
@@ -640,6 +655,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     channel.publish(2, t2.output);
     const t3 = runLayer(layers.t3, gatherT3(host), field, datum);
     datum = t3.datum;
+    nameUnits(t3.output.units);
     logExit(3);
     channel.publish(3, t3.output);
     const t4 = runLayer(layers.t4, gatherT4(channel), field, datum);
@@ -888,6 +904,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         admittedAt.set(i, id);
       });
       runningAdmitted = [...admittedAt.values()];
+      arrivedAt = admittedAt;
       const mineRead = new Map<string, Set<string>>();
       const mineRecords = new Map<string, number[]>();
       reads = mineRead;
@@ -937,10 +954,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const datumOf = new Map<InfoUnit, string>();
       for (const [i, id] of admittedAt) {
         const unit = pass.units[i];
-        if (unit !== undefined) {
-          datumOf.set(unit, id);
-          unitDatum.set(unit, id);
-        }
+        if (unit !== undefined) datumOf.set(unit, id);
       }
       // What came back from the store, recalled or written, is a datum too. What a
       // query brought back is a datum held, recalled: an expectation that fails on
@@ -1153,7 +1167,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         // `source === entity_id`: for a value-mismatch, the entity IS the resistance
         // source (the scar's source_id, cycle.ts collisions) — recorded explicitly.
         events.append(
-          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast),
+          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast, r.unforeseen === true),
         );
       }
       // ── Resistance readings for absences (§8, T7) ──
@@ -1186,7 +1200,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const floorBase = field.params[FIT_FLOOR_PARAM] ?? FIT_FLOOR;
       const fitFloor = floorBase + (1 - floorBase) * Math.max(0, NEUTRAL - exploration);
       const situationsNow = shiftedCount(H_COUNT, rising(exploration));
-      const material = pass.t5.results.filter((r) => r.expectation.confidence > fitFloor);
+      const material = pass.t5.results.filter((r) => r.expectation.confidence > fitFloor && r.unforeseen !== true);
       let forwardBuilt = false;
       let projectedUnits: readonly InfoUnit[] = [];
       /** The entities whose outcome the cycle datum cast: what it carries into collision. */
@@ -1211,7 +1225,8 @@ export function createCycle(deps: CycleDeps): Cycle {
 
       // ── Appraisal step (INV-8), under the cycle's field context (§8.5) ──
       const predErrs: PredErr[] = [
-        ...pass.t5.results.map((r) => r.predErr),
+        // What was not foreseen was not compared: it is no resistance, and none withheld.
+        ...pass.t5.results.filter((r) => r.unforeseen !== true).map((r) => r.predErr),
         ...pass.t7.absences,
       ];
       const appraisal = appraise({

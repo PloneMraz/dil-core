@@ -23,12 +23,12 @@ import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import { persistence, type PredictRule } from "../loop/layers/t5.js";
 import type { Silence } from "../loop/layers/silence.js";
-import { createMind } from "../mind/mind.js";
-import type { Model } from "../mind/model.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog } from "../store/event-log.js";
 import type { ExpectationActivity, LogRecord } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
+import { fixtureModel } from "../mind/fixture-model.js";
+import { createMind } from "../mind/mind.js";
 
 const hostAt = (root: string): HostDeclaration => ({
   boundary: { present: true },
@@ -48,11 +48,11 @@ const layersWith = (predict: PredictRule): Layers => ({
 const weather = (value: unknown) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value }, t: 1 }], changes: [] });
 
 /** One life of the host: up, some cycles, down. */
-function life(root: string, model: Model, values: readonly unknown[]): void {
+function life(root: string, predict: PredictRule, values: readonly unknown[]): void {
   const daemon = createDaemon({
     host: hostAt(root),
     source: scriptedSource(values.map(weather)),
-    layers: layersWith(createMind(model).rule),
+    layers: layersWith(predict),
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     initialEmission: { action: "boot" },
   });
@@ -67,7 +67,13 @@ const weatherLines = (log: readonly LogRecord[]) =>
 test("the host goes down and comes up: what was seen before is still the data it was", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-restart-units-"));
   // Built from everything it is shown, what it saw before among it.
-  const model = (): Model => ({ expect: () => ({}), think: (c) => ({ writes: [{ payload: "it changed", builtFrom: [...c.windowUnits, c.unit] }] }) });
+  const model = (): PredictRule => (id, window, observed, contribute, ask, write) => {
+    const last = window.at(-1) ?? observed;
+    if (id === "weather" && JSON.stringify(last.content) !== JSON.stringify(observed.content)) {
+      write({ payload: "it changed", open: { domain: "d", kind: "k", source: "s" }, builtFrom: [...window, observed] });
+    }
+    return persistence(id, window, observed, contribute, ask, write);
+  };
   life(root, model(), ["sun", "sun"]);
   life(root, model(), ["rain"]); // the first return of the second life differs
   life(root, model(), ["sun"]); // and the first of a third
@@ -85,6 +91,20 @@ test("the host goes down and comes up: what was seen before is still the data it
   assert.deepEqual(written.map((w) => w.builtFrom.length), [3, 4], "two observations of the life before, or three over two lives, and the one that differed");
   const c6 = checkConformance(events).results.find((r) => r.id === "6")!;
   assert.notEqual(c6.verdict, "fail", c6.detail);
+  close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test("what the agent learned is there after its host was down, whatever model thinks then", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-restart-learned-"));
+  life(root, createMind(fixtureModel()).rule, ["sun", "rain", "sun", "rain", "sun", "rain"]);
+  // It came down after rain. This model suggests nothing: what is expected now is what was learned then.
+  life(root, createMind({ repeats: () => [] }).rule, ["sun", "rain", "sun"]);
+  const { events, close } = openHostStore(hostAt(root));
+  const since = weatherLines([...events.all()]).slice(-3);
+  assert.deepEqual(since.map((l) => [l.delta, l.unforeseen ?? false]), [[0, false], [0, false], [0, false]]);
+  assert.ok(since.every((l) => l.heldBy!.length > 0), "by data of the life before");
+  assert.equal(checkConformance(events).results.filter((r) => r.verdict === "fail").length, 0);
   close();
   fs.rmSync(root, { recursive: true, force: true });
 });
