@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: cầu nối chỉ đổi dạng, không hiểu; nghĩa chỉ có ở tư duy
+**Commit:** `16064ca`
+
+Plone chỉ ra ngày 2026-12-22: luật viết trước đó trong ngày (bản "bộ đọc", mục ngay dưới) để phần đọc định nghĩa thứ nó đọc, tức là lấn sân của tư duy. Mục này thay cho mục đó.
+
+- **Cầu nối** (*bridge*, protocol §6.6, spec §6.4) thay cho "bộ đọc". Mỗi giác quan có cầu nối riêng, đặt ở T3, đổi thứ host thu được sang dạng tư duy dùng được.
+- **Ranh giới:** mọi phần cầu nối đưa ra phải chỉ lại được vào một chỗ trong dữ liệu nó nhận. Điều gì cần biết thêm về agent, về bên ngoài hay về dữ liệu khác là việc của tư duy: "tôi" là ai, "mai" là ngày nào, hai chữ có cùng chỉ một thứ không, câu nói là kể, hỏi hay nhờ.
+- **Không danh sách định nghĩa sẵn:** biết hai thứ là một phải học từ điều đã gặp, tích lũy chứ không nạp sẵn (INV-5).
+- **Dạng dữ liệu do tư duy quyết định,** nên để mở cùng với model tư duy (§12, tag I). Các yêu cầu về dạng nghĩa ở bản trước đã bỏ.
+- **Dữ liệu cầu nối nhận được phải ở lại trong kho,** vì không cầu nối nào hoàn toàn trung tính.
+- **Ngôn ngữ** là cầu nối của chữ, và là cầu nối duy nhất có thêm chiều viết. Bốn giới hạn của nó giữ nguyên.
+- **Chưa xây:** chưa có cầu nối nào trong code; README ghi rõ.
+- **Kiểm chứng:** không đổi code; 625 test qua.
+
 ### feat: mỗi giác quan có một bộ đọc trong mind, tất cả cho ra cùng một dạng nghĩa
 **Commit:** `bd72ea6`
 
