@@ -16,6 +16,14 @@
  * §4), not the self. Another model changes how well the mind thinks, not what
  * it is.
  *
+ * WHAT IS LEARNED IS THE STORE'S (protocol §6.6; Plone, 2026-12-22). A model is
+ * a way of thinking; what the agent lived through is in `[data]` and `[event]`.
+ * So what a model learns while the loop runs it says to write, and what it
+ * keeps in itself is a working copy it can make again from the store: after a
+ * restart, or in another model's place, it finds there all there is. And what it
+ * writes can be read without it. The store is open to it at every moment it is
+ * asked anything, before it expects included (`Situation.memory`, `history`).
+ *
  * The model writes nothing and asks nothing itself, and acts on nothing: it
  * says what to expect, what to write, what to ask, what to do next, and the
  * mind does it through the loop's seams — so every write, question and command
@@ -24,7 +32,7 @@
 
 import type { InfoUnit, ModField, Wait } from "../loop/types.js";
 import type { Description } from "../loop/layers/t3.js";
-import type { Exchange } from "../loop/layers/t5.js";
+import type { Exchange, RecordView, StoreView } from "../loop/layers/t5.js";
 import type { OpenTags } from "../store/tags.js";
 
 /** What is being predicted: WHICH situation, never its answer (INV-8). */
@@ -36,6 +44,15 @@ export interface Situation {
   /** The cycle, as the field carries it. */
   readonly cycle: number;
   readonly field: ModField | undefined;
+  /**
+   * The agent's memory, `[data]`, to read (§9 *Reading memory*): by id, or by
+   * what a datum is (`find`). What arrived in this cycle is not in it, so it
+   * cannot show the answer (INV-8). For this cycle only; each read is recorded.
+   * Absent where the mind's rule is run outside a cycle.
+   */
+  readonly memory?: StoreView;
+  /** The record of what happened, `[event]`, up to this cycle, to read (§9 *Reading the record*), on the same terms. */
+  readonly history?: RecordView;
 }
 
 /** What the model expects to come back. */

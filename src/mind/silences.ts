@@ -66,6 +66,8 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
           windowUnits: window,
           cycle: means.field.t,
           field: means.field,
+          ...(means.read !== undefined ? { memory: means.read } : {}),
+          ...(means.record !== undefined ? { history: means.record } : {}),
           expected: s.predicted === undefined ? undefined : shared.valueOf(s.predicted),
           cast: ownAct(s),
           record: `event:${s.scar}`,

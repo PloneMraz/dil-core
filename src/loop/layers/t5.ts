@@ -94,11 +94,21 @@ export type ExpectFn = (cast: Cast) => void;
  * is not returned — nor is anything written in the cycle, which the driver takes
  * after the pass. Each read is recorded in `[event]`, one `read` line for each
  * purpose. `idOf` names the datum an observation unit came from, so the rule can
- * read it in a later cycle by its id.
+ * read it in a later cycle by its id. `find` reads by what a datum is: every
+ * datum that carries the cue, as `ask` matches one (its open tags, and
+ * `provenance`), the latest to enter first, at most `limit`. Without it a rule
+ * that wrote none of what memory holds could not reach it: it knows no id.
  */
 export interface StoreView {
   read(datumId: string, purpose: string): TaggedDatum | undefined;
+  find(cue: Description, purpose: string, limit?: number): readonly Found[];
   idOf(unit: InfoUnit): string | undefined;
+}
+
+/** What `StoreView.find` returns: a datum as `[data]` holds it, and its id. */
+export interface Found {
+  readonly id: string;
+  readonly datum: TaggedDatum;
 }
 
 /**

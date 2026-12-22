@@ -12,8 +12,10 @@
  * WHAT IT DOES, whatever its model:
  *
  *   - **Expects** — from which situation it is (the entity, what it returned
- *     before), never from the answer: the model is not shown what came back
- *     until it has said what it expects (INV-8).
+ *     before) and from what the store holds, which is open to the model before
+ *     it expects; never from the answer: the model is not shown what came back
+ *     until it has said what it expects (INV-8), and the store's views do not
+ *     hold what arrived in the cycle.
  *   - **Looks** — the model is shown what came back, and whether the
  *     expectation held; a model that learns from every return says what to
  *     write of it.
@@ -153,7 +155,7 @@ export function createMind(model: Model = standingModel): Mind {
     },
   });
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said, expect, stood, passOver) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, read, record, said, expect, stood, passOver) => {
     // Whatever the model sends another model while it is asked, the mind tells
     // the driver, which records it exactly as sent and as returned (v0.4.1 §9).
     const tell = (): void => {
@@ -180,13 +182,15 @@ export function createMind(model: Model = standingModel): Mind {
 
     silences.returned(entityId, channelOf(observed));
 
-    // 1. Expect, from the situation alone (INV-8).
+    // 1. Expect, from the situation and what the store held before it (INV-8).
     const situation: Situation = {
       entityId,
       window: window.map(valueOf),
       windowUnits: window,
       cycle,
       field,
+      ...(read !== undefined ? { memory: read } : {}),
+      ...(record !== undefined ? { history: record } : {}),
     };
     // Where one was cast earlier for this return, that is the expectation, and
     // no other is formed beside it (§6.4).

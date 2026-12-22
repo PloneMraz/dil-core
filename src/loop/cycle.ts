@@ -73,7 +73,7 @@ import type { Appraisal, Signal, PredErr, ModField, LayerIndex, Directive, InfoU
 import type { ActivityEnvironment } from "./types.js";
 import type { Emission, ObservedChange, T2Input, T2Output } from "./layers/t2.js";
 import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } from "./layers/t3.js";
-import { answerQuery, type StoreReturn } from "./store-query.js";
+import { answerQuery, matchesCue, type StoreReturn } from "./store-query.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
 import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
 import { createRecordView, recordSeq } from "./record-view.js";
@@ -472,17 +472,31 @@ export function createCycle(deps: CycleDeps): Cycle {
   function storeView(admittedNow: ReadonlySet<string>): StoreView {
     const mine = new Map<string, Set<string>>();
     reads = mine;
+    const open = (): void => {
+      if (reads !== mine) throw new Error("the store's view is read within its cycle only");
+    };
+    const wasRead = (id: string, purpose: string): void => {
+      const ids = mine.get(purpose) ?? new Set<string>();
+      ids.add(id);
+      mine.set(purpose, ids);
+    };
     return {
       read(id: string, purpose: string): TaggedDatum | undefined {
-        if (reads !== mine) throw new Error("the store's view is read within its cycle only");
+        open();
         if (admittedNow.has(id)) return undefined;
         const held = data.get(id);
-        if (held !== undefined) {
-          const ids = mine.get(purpose) ?? new Set<string>();
-          ids.add(id);
-          mine.set(purpose, ids);
-        }
+        if (held !== undefined) wasRead(id, purpose);
         return held;
+      },
+      find(cue, purpose, limit = Infinity) {
+        open();
+        const found = data.entries()
+          .filter(([id, datum]) => !admittedNow.has(id) && matchesCue(datum, cue))
+          .reverse()
+          .slice(0, Math.max(0, limit))
+          .map(([id, datum]) => ({ id, datum }));
+        for (const { id } of found) wasRead(id, purpose);
+        return found;
       },
       idOf: (unit: InfoUnit) => unitDatum.get(unit),
     };
