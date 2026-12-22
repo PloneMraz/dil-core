@@ -164,6 +164,25 @@ test("a conversion by a converter the host did not declare is recorded as such, 
   assert.match(store(events).detail, /scribe, a converter the host had not declared/);
 });
 
+test("an agent whose converter's model is kept outside its host is told so at each start, and not otherwise (§4)", () => {
+  const told = (events: EventLog) =>
+    events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "entry" ? [r.datum.payload as { entity?: string; value?: unknown }] : []))
+      .filter((p) => p.entity === "sense:converter-outside" || p.entity === "mind:rented-model");
+  const inputs = () => cycles(said(0), said(1), said(2), said(3));
+  const events = createEventLog();
+  start(events, [FILTER, RENTED], inputs()).run();
+  const word = {
+    entity: "sense:converter-outside",
+    value: { converters: [{ id: "scribe", takes: "sound", gives: "text", model: "stt-large", channel: "hearing", to: HEARING.to }], provider: null },
+  };
+  assert.deepEqual(told(events), [word], "once, of that converter alone, and not as a model the mind thinks with");
+  start(events, [FILTER, RENTED], inputs()).run();
+  assert.deepEqual(told(events), [word, word], "and again at the next start");
+  const own = createEventLog();
+  start(own, [FILTER, SCRIBE], inputs()).run();
+  assert.deepEqual(told(own), []);
+});
+
 test("a taking in that is not soundly said is refused before the cycle begins, and nothing of it is recorded", () => {
   const bad = [
     { recording: { organ: "microphone", t: 1 }, conversions: [{ by: "scribe" }] },

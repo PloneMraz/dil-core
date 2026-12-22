@@ -422,6 +422,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let windowSaid = false;
   /** The agent was told, since this start, that it thinks through a model kept outside its host. */
   let rentedSaid = false;
+  /** And of the converters whose model is kept outside the host. */
+  let convertedOutsideSaid = false;
   const samePerson = (a: { readonly publicKey: string; readonly identity?: string }, g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
     a.publicKey === g.publicKey || (a.identity !== undefined && a.identity === g.identity?.digest);
   const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
@@ -656,6 +658,33 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       raw_payload: {
         entity: "mind:rented-model",
         value: { channels: rented.map((c) => ({ id: c.id, to: c.to })), provider: standingGuardian()?.name ?? null },
+      },
+      t: clockNow(),
+    });
+  };
+  /**
+   * And that what it reads of an organ's recordings comes through a converter
+   * whose model is kept outside its host (v0.4.1 §4; Plone, 2026-12-22): whoever
+   * keeps that model can alter what the organ took in before the mind has read
+   * any of it. Told as a rented model of the mind's is: once at each start, not
+   * into cycle-0, what the host declares and who provides, and no counsel.
+   */
+  const sayConvertedOutside = (): void => {
+    if (!cycle || convertedOutsideSaid || cycle.cycleCount() < 1) return;
+    convertedOutsideSaid = true;
+    const outside = (deps.host.converters ?? []).filter((c) => c.via !== undefined);
+    if (outside.length === 0) return;
+    ownSignals.push({
+      source_id: OWN_CHANNEL,
+      raw_payload: {
+        entity: "sense:converter-outside",
+        value: {
+          converters: outside.map((c) => ({
+            id: c.id, takes: c.takes, gives: c.gives, model: c.model.rented ?? c.model.name,
+            channel: c.via!, to: deps.host.outward.find((o) => o.id === c.via)!.to,
+          })),
+          provider: standingGuardian()?.name ?? null,
+        },
       },
       t: clockNow(),
     });
@@ -1225,6 +1254,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     termPasses();
     sayWindow();
     sayRented();
+    sayConvertedOutside();
     sayTurnedAway();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     // Silence turns no cycle of itself. Where an expectation has waited its whole
@@ -1283,6 +1313,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (gate.outcome !== "qualify") return gate;
       windowSaid = false;
       rentedSaid = false;
+      convertedOutsideSaid = false;
 
       // The host's store is opened: the protocol's store law, laid on the
       // substrate the host declares. Without a declared substrate, fall back to the in-memory fixtures —

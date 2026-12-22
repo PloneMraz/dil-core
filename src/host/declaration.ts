@@ -134,7 +134,8 @@ export interface ConverterFaculty {
   /**
    * The outward channel what it is sent leaves by, where its model runs outside
    * the host: one the host declares. Its `kind` is the host's to name; `model`
-   * is that of a model the mind thinks with, and the agent is told of those.
+   * is that of a model the mind thinks with. The agent is told of a converter
+   * that has one, at each start, apart from those.
    */
   readonly via?: string;
 }
