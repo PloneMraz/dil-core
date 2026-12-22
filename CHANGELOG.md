@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### docs: protocol v0.4.1 và đặc tả v11
+**Commit:** `31b15e7` (văn bản), `3e00b31` (tên trong code)
+
+Plone và Gem chốt qua thảo luận (2026-12-22). [DIL-en-v11.md](DIL-en-v11.md) đổi tên từ `DIL-en-v10.md`, [DIL-protocol-v0.4.1.md](DIL-protocol-v0.4.1.md) từ `DIL-protocol-v0.4.0.md`. Lên số phiên bản mới vì v0.4.0 đã phát hành kèm DOI `10.57967/hf/12218`.
+
+- **Bản thu và bản chuyển là hai thứ** (protocol §3, §4; đặc tả §3). Bản thu là dạng đầu tiên host có được từ một cơ quan cảm giác: nó là điều cơ quan đó đã thu, không phải sự thật khách quan. Bản chuyển, như một transcript, là điều model làm ra từ bản thu: nó không phải lời đã nói và không được ghi như vậy. Lọc nhiễu và cắt khoảng lặng cũng là bản chuyển. Host phải khai mọi bộ chuyển (converter); hai thứ được ghi riêng; bộ chuyển chỉ đổi dạng, không xét nghĩa; transcript tốt hơn là một bản chuyển mới, bản cũ giữ nguyên. Bản thu nên được giữ (SHOULD); nơi nào không giữ thì bản ghi phải nói rõ, vì khi đó không còn tách được lỗi của cơ quan thu với lỗi của model.
+- **"Model" có định nghĩa** (§3): một thuật toán tính đầu ra từ đầu vào, học được hay viết tay, không chỉ riêng loại nào. "LLM" không còn đại diện cho model của mind; "word for word" đổi thành "exactly as sent and as returned", vì model không nhất thiết làm việc bằng lời.
+- **World model** (protocol §9; đặc tả §6.2): mind được suy nghĩ bằng world model; điều nó tính trước là `simulated` hoặc `projected`, chờ region trả lời, không bao giờ thay cho điều region trả về.
+- **Đổi tên, không đổi nghĩa:** `OtherModel` thành `OtherConcept`, *Other-Model Synthesis* thành *Other-Concept Synthesis* (cả trong Hình 2), *model-test* thành *independence-test*. Đặc tả bỏ nghĩa "hình dung" của chữ "model" ở những chỗ khác, gồm "world-model" ở T8. "Model collapse" và các thuật ngữ sẵn có của ngành giữ nguyên.
+- **Code:** kiểu `OtherModel`, có trong API xuất ra của gói, đổi thành `OtherConcept`; chú thích đổi theo. Hành vi không đổi, 598 test qua.
+
+**Chưa dựng:** khai báo converter, hai loại bản ghi, và phép kiểm trong checker. Vì vậy `DIL_CLAIM` vẫn là `0.4.0`, và README ghi rõ phần còn nợ.
+
 ### docs: chú thích ở T5 theo cùng cách nói về model
 **Commit:** `a192408`
 
