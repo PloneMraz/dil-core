@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: mỗi giác quan có một bộ đọc trong mind, tất cả cho ra cùng một dạng nghĩa
+**Commit:** `bd72ea6`
+
+Plone hỏi các giác quan khác thì sao, và duyệt cách này ngày 2026-12-22. Luật viết trước đó trong ngày (`3ef1a8a`) chỉ nói về chữ.
+
+- **Phần đọc của mind** (protocol §6.6, spec §6.4): đổi thứ host thu được thành nghĩa để tư duy làm việc. Mỗi loại có bộ đọc riêng: chữ, hình ảnh, con số của dụng cụ đo. Bộ đọc không quyết định gì, và không đoán khi không đọc được.
+- **Việc đọc đặt ở T3,** vì T4 phải biết một nội dung nói về cái gì thì mới gắn được. Câu hỏi T3 hay T5 khép lại.
+- **Dạng của nghĩa phải:** so được từng phần, nêu nó nói về cái gì, có giá trị tính được, nói mức chắc chắn, và người ngoài đọc được từ log. Vector chỉ được giữ kèm, không phải là nghĩa. Dạng cụ thể chưa chốt (§12, tag I).
+- **Ngôn ngữ** là cầu nối giữa tư duy và chữ, dù chữ đến từ tai hay từ văn bản; chỉ phần này có thêm chiều viết. Không dùng ngôn ngữ để đọc thay các giác quan khác.
+- **Host không gọi tên thứ có trong hình** (§4): đó là đọc, việc của mind.
+- **Chưa xây:** chưa có bộ đọc nào; tên thực thể vẫn do host ghi trong dữ liệu, và T5 vẫn so cả khối. README ghi rõ.
+- **Kiểm chứng:** không đổi code; 625 test qua.
+
 ### feat: nghe và nói là của host; ngôn ngữ và tư duy là hai phần của mind
 **Commit:** `3ef1a8a`
 
