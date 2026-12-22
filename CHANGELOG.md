@@ -4,6 +4,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-12-22
+
+### docs: model thuộc về ai và chạy ở đâu là hai câu hỏi
+**Commit:** `a03b875`
+
+AGENTS và CONTEXT từng dùng "the model in the host" theo hai nghĩa ngược nhau: chỗ thì cấm đặt model trong host (ý là không giao việc suy nghĩ cho host), chỗ thì khuyên chạy model trong host (ý là chạy trên máy của host, protocol §9). Trong CONTEXT §5a, hai câu ấy chỉ cách nhau ba dòng. Giờ hai nghĩa được tách ra:
+
+- [AGENTS.md](AGENTS.md): model là của mind, không phải của host, dù chạy ở đâu; "a model inside the host" chỉ nói nơi nó chạy. Câu cấm ở "What NOT to do" đổi thành không biến việc suy nghĩ thành của host.
+- [CONTEXT.md](CONTEXT.md) §5a: thiết kế sai là thiết kế để host, thay vì mind, gọi model và dùng câu trả lời của nó. Câu dẫn protocol §9 có đủ điều kiện "wherever its means allow".
+
+Protocol và đặc tả giữ nguyên: ở đó cụm này chỉ mang nghĩa nơi chạy. Chỉ đổi văn bản, không đổi mã hay luật (Plone, 2026-12-22).
+
+---
+
 ## [Unreleased] — 2026-12-08
 
 ### docs: "an AI agent" trong dòng khai báo AI
