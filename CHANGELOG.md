@@ -6,6 +6,23 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: quy trình thay model, gồm báo cáo, hai lần đồng thuận, chạy thử và thời hạn chờ
+**Commit:** `eac709c`
+
+Bước 2 của việc thay model, Plone duyệt ngày 2026-12-22, kèm hai con số: chạy thử ít nhất một ngày và chờ một ngày sau lần đồng thuận thứ hai, đều tính theo thời gian vòng lặp chạy.
+
+- **Agent** đi từng bước bằng hành vi gửi cho keeper của nó: `report-model`, `answer-model`, `propose-model`. Mỗi bước phải nêu dữ liệu đã dẫn tới nó (`builtFrom`), thiếu thì bị từ chối.
+- **Guardian** đi từng bước ở cửa keeper (`stepOnModel`), có chữ ký và xác thực danh tính. `dil-keeper` thêm bốn lệnh: `model-digest`, `model-report`, `model-answer`, `model-propose`.
+- **Báo cáo** không có minh chứng kiểm lại được thì bị từ chối. Các bước của chính quy trình này không được tính là minh chứng. Code không đo và không phán thế nào là hỏng.
+- **Chạy thử** (`tryModel`, [src/loop/layers/trial.ts](src/loop/layers/trial.ts)): model mới nhận bản sao của những gì model cũ nhận. Câu trả lời của nó chỉ vào log, kể cả khi nó lỗi.
+- **Thay:** hết thời hạn thì commit ngay, và lần khởi động sau đó với model mới mới là lúc thay. Trước lúc ấy bên nào cũng rút lại được. Đổi guardian thì đồng thuận của người cũ mất hiệu lực.
+- **Recovery** mang về model của đúng chỗ nó quay lại, nên có thể hoàn tác một lần thay nhưng không tạo ra được lần thay nào.
+- **Backup** giữ mọi model log có nêu. Host giữ bản sao niêm phong của các model liên quan tới một lần thay, để ghi lại đủ backup khi đổi người giữ khóa.
+- **Checker** xét lại từng bước chỉ từ log ([src/conformance/named-models.ts](src/conformance/named-models.ts)), bằng cùng một phép cân với daemon ([src/runtime/replacing.ts](src/runtime/replacing.ts)).
+- **Luật được làm rõ** (protocol §9, §13): người báo cáo coi như đã đồng ý với báo cáo của mình; thời hạn chờ không tính lúc tâm trí bị dừng; việc thay diễn ra ở "một lần khởi động sau thời hạn", không bắt buộc là lần đầu tiên; đang có recovery thì vẫn rút lại đồng thuận được.
+- **Giới hạn:** code của model chạy thử có toàn quyền của host ngay từ đầu, trước khi ai đồng ý. Trạng thái riêng của nó mất khi khởi động lại, nhưng thời gian đã thử vẫn được tính. Transducer ở T3 chưa nằm trong quy trình này.
+- **Kiểm chứng:** 649 test qua, trong đó 13 test mới ([src/runtime/replace-model.test.ts](src/runtime/replace-model.test.ts)). Các test dùng model giả đơn giản, chưa thử với model tư duy nào.
+
 ### feat!: cố định model bằng digest; vòng lặp không khởi động với model khác
 **Commit:** `ade2d6d`
 
