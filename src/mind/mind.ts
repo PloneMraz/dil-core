@@ -44,7 +44,7 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 
 /** How the mind's rule names its seat in the log. */
 const MIND_SEAT_WORD = "T5's rule";
-import type { Arrival, Context, Model, Outcome, Proposal, Situation, Write } from "./model.js";
+import { standingModel, type Arrival, type Context, type Model, type Outcome, type Proposal, type Situation, type Write } from "./model.js";
 import { silenceHearing } from "./silences.js";
 
 /** The open tags every datum the mind writes carries, under the model's own. */
@@ -92,7 +92,8 @@ function predictedOf(o: Outcome, cycle: number): InfoUnit | "any" | "none" {
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-export function createMind(model: Model): Mind {
+/** The mind, thinking with the model given; with none, the place stays empty (model.ts). */
+export function createMind(model: Model = standingModel): Mind {
   let expectations = 0;
   let held = 0;
   let thoughts = 0;

@@ -1,7 +1,12 @@
 /**
- * What a model is to the mind: the part of the mind that computes. A model of any
- * kind (protocol v0.4.1 §3): a language model (`language.ts`) is one, a world
- * model or a rule written by hand (`standingModel`) as much another.
+ * What a model is to the mind: the part of the mind that computes, and the place
+ * it takes.
+ *
+ * THE PLACE IS EMPTY, AND WHAT FILLS IT IS NOT DECIDED (Plone, 2026-12-22).
+ * dil-core ships no model that thinks and favours no kind (protocol v0.4.1 §3):
+ * it says what one is asked and what it may answer (`Model`), and whoever
+ * deploys an agent chooses it. Until then `standingModel` holds the place: the
+ * loop runs, and nothing in it learns.
  *
  * Three parts, not two (CONTEXT.md §5a): the host acts on the region and carries
  * what returns inward; the mind thinks — computes, learns, enriches, expects,
@@ -156,17 +161,19 @@ export interface Model {
   /** A datum it asked to be written, with a handle, has come back: its id. */
   acknowledge?(handle: object, datumId: string): void;
   /**
-   * What it sent a model since it was last asked, and what came back, word for
-   * word, in order — given once (v0.4.0 §9). A model that thinks with nothing
-   * outside itself has none to give.
+   * What it sent a model since it was last asked, and what came back, exactly as
+   * sent and as returned, in order — given once (v0.4.1 §9). A model that thinks
+   * with nothing outside itself has none to give. One kept outside the host is
+   * sent to only by an outward channel the host declared, which the exchange
+   * names (`via`): whoever writes such a model holds it to that.
    */
   exchanged?(): readonly Exchange[];
 }
 
 /**
- * The model with nothing learned and nothing to say: the standing expectation
- * holds — an entity returns what it returned last. A mind thinking with it
- * behaves exactly as T5's reference law, `persistence`.
+ * What holds the place while it is empty: nothing learned and nothing to say, so
+ * the standing expectation holds — an entity returns what it returned last. A
+ * mind with it behaves exactly as T5's reference law, `persistence`.
  */
 export const standingModel: Model = {
   name: "the standing model: an entity returns what it returned last",

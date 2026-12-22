@@ -19,8 +19,7 @@ import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import { recordEmission, type EmissionActivity, type EntryActivity, type GapRecord, type ManifestRecord } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
-import { chat, isOutsideHost, type ModelEndpoint } from "../mind/endpoint.js";
-import type { HostDeclaration } from "../host/declaration.js";
+import { isOutsideHost, type HostDeclaration } from "../host/declaration.js";
 
 const REGION = { id: "wire", kind: "region", to: "the weather service" };
 const MODEL = { id: "model", kind: "model", to: "https://models.example/v1" };
@@ -112,18 +111,13 @@ test("an emission by a channel the host had not declared is caught from the trac
   assert.match(store6(unnamed).detail, /by no named channel/);
 });
 
-test("the mind's transport sends nothing to a model outside the host that the host did not declare", () => {
+test("an address is inside the host only on the host itself", () => {
   assert.equal(isOutsideHost("http://127.0.0.1:8080/v1"), false);
   assert.equal(isOutsideHost("http://localhost:11434/v1"), false);
   assert.equal(isOutsideHost("http://[::1]:8080/v1"), false);
   assert.equal(isOutsideHost("https://models.example/v1"), true);
   assert.equal(isOutsideHost("http://192.168.1.20:8080/v1"), true, "another machine on the network is not the host");
   assert.equal(isOutsideHost("not an address"), true);
-
-  const outside: ModelEndpoint = { url: "https://models.example/v1", model: "m" };
-  const answer = chat(outside, [{ role: "user", content: "what the store holds" }]);
-  assert.equal(answer.ok, false);
-  assert.match((answer as { error: string }).error, /^not sent: .* is no outward channel it declared/);
 });
 
 // ── What is sent a model outside the host is read from the trace too ──

@@ -13,7 +13,6 @@ import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, c
 import type { Signal } from "../loop/types.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
-import { languageModel } from "./language.js";
 import { createMind } from "./mind.js";
 import type { Arrival, Context, Model, Outcome, Silent, SilentContext } from "./model.js";
 
@@ -203,25 +202,19 @@ test("a silence not told yet is kept: across a restart, and while the mind is st
   assert.deepEqual(told.map((s) => [s.entityId, s.record]), [["lever", `event:${kept![0]!.scar}`]]);
 });
 
-test("a language model is asked on a silence, and says what its command will bring back", () => {
-  const prompts: Record<string, unknown>[] = [];
-  const model = languageModel({
-    endpoint: { url: "http://localhost/v1", model: "mock" },
-    chat: (_e, messages) => {
-      prompts.push(JSON.parse(messages[1]!.content) as Record<string, unknown>);
-      return { ok: true, text: JSON.stringify({ expect: null, command: { pull: "lever" }, outcome: { of: "lever", silence: true } }) };
-    },
+test("a silence thought on may be foreseen from then on: it comes, and is no second mismatch", () => {
+  const thoughts: SilentContext[] = [];
+  const { step, events } = world({
+    expect: () => ({}),
+    thinkOnSilence: (c) => (thoughts.push(c), { command: { action: { pull: "lever" }, expects: { of: "lever", silence: true } } }),
   });
-  const { step, events } = world(model);
   step(true, "red");
   step(true, "red");
   step(true);
   const acted = step(false);
   step(true);
-  assert.equal(prompts.length, 1, "the silence it foresaw was no second mismatch");
-  assert.equal(prompts[0]!.fell_silent, true);
-  assert.ok(!("came_back" in prompts[0]!));
-  assert.deepEqual(prompts[0]!.you_expected, lever("red"));
+  assert.equal(thoughts.length, 1, "the silence it foresaw was no second mismatch");
+  assert.deepEqual(thoughts[0]!.expected, lever("red"));
   assert.deepEqual(acted.tests, [{ pull: "lever" }]);
   assert.deepEqual(scars(events).map((s) => s.cycle), [2, 2], "one silence: the cycle's own scar, and the observation's that was expected again");
 });

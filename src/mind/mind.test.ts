@@ -16,9 +16,10 @@ import {
 import type { PredictRule } from "../loop/layers/t5.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
-import type { CycleSealActivity } from "../store/resist-event.js";
+import type { CycleSealActivity, ExchangeActivity } from "../store/resist-event.js";
 import type { ModField, Signal } from "../loop/types.js";
 import { createMind, MIND_TAGS } from "./mind.js";
+import type { Exchange } from "../loop/layers/t5.js";
 import { standingModel, type Context, type Model, type Situation } from "./model.js";
 
 /** What the region returns for the weather, as the default transducer passes it on. */
@@ -187,4 +188,59 @@ test("the model is replaceable: another model, the same mind and the same seams"
   }
   assert.equal(a.report().expectations, b.report().expectations);
   assert.notEqual(a.report().held, b.report().held, "how well it thinks differs; what it is does not");
+});
+
+test("the place of the model is empty until one is chosen: the mind stands, and the log says with what", () => {
+  const empty = createMind();
+  const { step } = loop(empty.rule);
+  step("sun");
+  step("rain");
+  step("rain");
+  const r = empty.report();
+  assert.deepEqual([r.thoughts, r.writes, r.asks, r.commands.length], [0, 0, 0, 0], "it expects, and nothing thinks");
+  assert.equal((empty.rule as { law?: string }).law, (createMind(standingModel).rule as { law?: string }).law);
+});
+
+test("what it expects is held by the thought it came from: once the thought's id is back, a failure scars it", () => {
+  const handle = {};
+  let id: string | undefined;
+  let expects = false;
+  const { step, data, events } = loop(createMind({
+    expect: () => (expects ? { value: w("rain"), heldBy: id !== undefined ? [id] : [] } : {}),
+    think: (c) => {
+      if (expects) return null;
+      expects = true;
+      return { writes: [{ payload: "it changed", builtFrom: [c.unit], handle }] };
+    },
+    acknowledge: (h, datumId) => { if (h === handle) id = datumId; },
+  }).rule);
+  step("sun");
+  step("rain"); // the standing expectation fails: it thinks, and now expects rain
+  step("rain"); // the thought comes back, with its id
+  step("sun"); // its expectation fails
+  assert.ok(id !== undefined);
+  assert.equal(data.get(id)!.fixed.provenance, "scar", "the thought the expectation came from met the mismatch");
+  assert.ok(events.all().some((e) => e.kind === "scar" && e.datumId === id), "with its own scar record");
+});
+
+test("what a model sends another and what comes back are in the log exactly, whatever form they have, a failure too", () => {
+  const link: Exchange = { to: "https://models.example/v1", model: "m", via: "model", sent: { state: [0.25, -1], step: 3 }, returned: { next: [0.5, 0] } };
+  const failed: Exchange = { ...link, returned: { ok: false, error: "refused" } };
+  const made = [link, failed];
+  let out: Exchange[] = [];
+  const { step, events } = loop(createMind({
+    expect: () => ({}),
+    think: () => (out.push(made.shift()!), null),
+    exchanged: () => { const o = out; out = []; return o; },
+  }).rule);
+  const exchanges = () => events.all().filter((r): r is ExchangeActivity => r.kind === "activity" && r.activityKind === "exchange");
+  step("sun");
+  step("sun");
+  assert.equal(exchanges().length, 0, "nothing was sent, nothing is recorded");
+  step("rain");
+  step("sun");
+  assert.deepEqual(exchanges().map((x) => [x.cycleMark, x.issuingLayer, x.via, x.sent, x.returned]), [
+    [2, 5, "model", link.sent, link.returned],
+    [3, 5, "model", failed.sent, failed.returned],
+  ]);
 });
