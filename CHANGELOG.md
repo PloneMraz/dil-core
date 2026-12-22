@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: rút một delegate thì khóa đọc và khóa sửa của người đó kết thúc ngay
+**Commit:** `c3c8fb5`
+
+Trước đây, delegate bị agent rút thì không mở kho mới được nữa, nhưng khóa đã cấp vẫn dùng được đến hết hạn. Plone duyệt sửa luật và code ngày 2026-12-22.
+
+- **Luật** (protocol §9 *Delegation*, §13 tiêu chí 6; spec v11): rút một delegate thì mọi lần mở kho theo ủy quyền đó kết thúc ngay, cả đọc lẫn sửa. Bản ghi việc rút phải nêu từng khóa đã kết thúc.
+- **Không ảnh hưởng tới consent:** nếu agent tự mở kho cho chính người đó bằng consent thì lần mở ấy vẫn còn, vì đó là một quyết định khác của agent.
+- **Code** ([src/runtime/openings.ts](src/runtime/openings.ts), [src/runtime/daemon.ts](src/runtime/daemon.ts)): bản ghi `delegation` khi rút có thêm trường `ends`. Phần đang đọc dở cũng đóng lại ngay.
+- **Bộ kiểm** ([src/conformance/taken-back.ts](src/conformance/taken-back.ts)): báo hỏng khi việc rút không nêu khóa còn hạn, hoặc nêu khóa không thuộc ủy quyền đó. Chỉ xét phần log viết theo v0.4.1.
+- **Thay đổi phá vỡ:** log v0.4.1 có từ trước, trong đó một delegate bị rút khi khóa còn hạn, sẽ không đạt §13.6.
+- **Kiểm chứng:** 671 test qua, trong đó 2 test mới ([src/runtime/opening.test.ts](src/runtime/opening.test.ts)), một test cho host dừng ở giữa.
+
 ### fix: lần mở kho vẫn còn hiệu lực sau khi host dừng rồi chạy lại
 **Commit:** `95cb4c2`
 
