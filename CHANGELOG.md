@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: bỏ hẳn LLM; chỗ của model tư duy để trống, chưa quyết định
+**Commit:** `dd91359`
+
+Plone quyết ngày 2026-12-22. Ta đã thống nhất "model" không chỉ riêng loại nào, và model tư duy không được hiểu là một LLM. Vậy mà model biết nghĩ duy nhất có sẵn trong dil-core lại là `languageModel`, và cùng ngày nó còn được mở rộng thêm (`a1fac37`).
+
+- **Đã gỡ:** `languageModel` và prompt của nó, phần gọi model qua mạng (`endpoint.ts`), các test riêng của chúng, và `scripts/smoke-language-model.mjs`.
+- **Chỗ trống** ([src/mind/model.ts](src/mind/model.ts)): `createMind()` không cần truyền model. Khi đó `standingModel` giữ chỗ: nó chờ mỗi thứ trả về như lần trước, và không học gì. Kiểu `Model` vẫn nêu model được hỏi gì và được đáp gì; ai triển khai agent thì người đó chọn.
+- **Giữ nguyên,** vì dùng cho mọi loại model: đường nghe im lặng, kỳ vọng sinh cùng hành động, bản ghi trao đổi với model, và lời báo khi model ở ngoài host.
+- **Đổi về trách nhiệm:** phần gọi model cũ tự từ chối gửi tới model ngoài host nếu host chưa khai kênh. Nay việc đó thuộc về người viết model; checker vẫn đọc được từ log, nếu model có báo lại các lần trao đổi.
+- **Phá tương thích:** gói không còn xuất `languageModel`, `parseAnswer`, `SYSTEM_PROMPT`, `chat`, `DEFAULT_TIMEOUT_MS` và các kiểu đi kèm.
+- **Tài liệu:** README, CONTEXT và AGENTS sửa theo; AGENTS cấm đưa model hay code gọi model vào chỗ này khi Plone chưa quyết. Không luật nào đổi.
+- **Kiểm chứng:** điều mà các test cũ kiểm cho mọi loại model được viết lại bằng model nhỏ, không thuộc loại nào. 623 test qua (trước là 632).
+
 ### fix: im lặng cũng để lại scar ở phía kỳ vọng
 **Commit:** `fed4878`
 
