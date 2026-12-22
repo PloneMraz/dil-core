@@ -18,8 +18,10 @@ import * as path from "node:path";
 
 import { createDaemon, type Opening } from "./daemon.js";
 import { scriptedSource } from "./host-source.js";
-import { newIdentity, signAsk, keyDigest, type Identity, type May } from "./rights.js";
-import { ASK_FRESH_MS, OPENING_MAX_TERM_MS } from "./decisions.js";
+import { declareGuardian, evidenceDigest, newIdentity, signAsk, keyDigest, type Identity, type May } from "./rights.js";
+import { ASK_FRESH_MS, OPENING_MAX_TERM_MS, REFUSAL_TERM_MS } from "./decisions.js";
+import { layoutFor } from "../store/substrate.js";
+import { readLogRecords } from "../store/event-sink.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import {
   createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8,
@@ -29,7 +31,7 @@ import { createDataStore, type DataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import { StoreClosedError } from "../store/cipher.js";
 import { rebuildData } from "../store/rebuild.js";
-import { FIXTURE_KEY } from "../store/fixture-key.js";
+import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { checkConformance } from "../conformance/checker.js";
 import type {
   CycleSealActivity, DelegationRecord, EmissionActivity, EntryActivity, OpeningRecord, RevisionActivity,
@@ -302,6 +304,141 @@ test("the right to alter is granted apart from the right to read, and an alterat
   m.step(1);
   assert.ok(m.events.all().some((r) => r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === "alteration:signal-0-0"));
   assert.deepEqual([...rebuildData(m.events.all())], m.data.entries());
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+});
+
+/** An agent on disk, brought up again and again; whoever is declared guardian may differ from one start to the next. */
+function onDisk(root: string) {
+  const time = { now: 1_000_000 };
+  const tick = { cycle: 0 };
+  let fed = 0;
+  const up = (guardian: HostDeclaration["guardian"], opts: { rule?: PredictRule; delegates?: Record<string, Identity> } = {}) => {
+    let daemon: ReturnType<typeof createDaemon> | undefined;
+    const named = fixtureDelegates({ keys: opts.delegates ?? {}, daemon: () => daemon, now: () => time.now });
+    daemon = createDaemon({
+      host: hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) }, ...(guardian !== undefined ? { guardian } : {}) }),
+      source: { next: () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: "sun" }, t: fed++ }], changes: [] }), deliver: () => undefined },
+      layers: {
+        t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
+        t5: createT5({ predict: fixtureHeld(opts.rule ?? persistence) }), t6: createT6(), t7: createT7(), t8: createT8(),
+      },
+      glob: createGlobMod({ appraisalGain: 1 }, 0),
+      initialEmission: { action: "boot" },
+      now: () => time.now,
+      onHolderNotice: named.onHolderNotice,
+    });
+    assert.equal(daemon.start().outcome, "qualify");
+    const step = (n: number): void => {
+      for (let i = 0; i < n; i++) {
+        tick.cycle = daemon!.cyclesRun();
+        time.now += 10;
+        daemon!.step();
+      }
+    };
+    step(1);
+    const ask = (who: Identity, reader: string, way: "guardianship" | "delegation" = "guardianship", may: May = "read", term = HOUR) =>
+      signAsk({ reader, way, may, until: time.now + term, t: time.now }, who.privateKey);
+    return { daemon, ask, step };
+  };
+  const log = (): EventLog => {
+    const l = createEventLog();
+    for (const r of readLogRecords(layoutFor(root).eventLog, fixtureCipher(root))) l.append(r);
+    return l;
+  };
+  return { up, log, time, tick };
+}
+
+test("an opening stands for its term though the host went down in between, and one made after it names it as ended", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-opening-restart-"));
+  try {
+    const guardian = newIdentity();
+    const keeper = fixtureGuardian("the keeper", guardian);
+    const w = onDisk(root);
+    const a = w.up(keeper);
+    const first = a.daemon.askOpening(a.ask(guardian, "the keeper"), FIXTURE_SHOWN);
+    const alter = a.daemon.askOpening(a.ask(guardian, "the keeper", "guardianship", "alter"), FIXTURE_SHOWN);
+    a.daemon.close();
+
+    // Twice down and up: what was kept beside the store says it, and the log since.
+    w.up(keeper).daemon.close();
+    const b = w.up(keeper);
+    assert.ok(b.daemon.reading(first).events.size() > 0, "the right is in the log, and its term has not passed");
+    // Altered between the last cycle and the stop: the next start runs the next cycle, and skips none.
+    b.daemon.alter(alter, "signal-0-0", { payload: { entity: "weather", value: "fog" } });
+    const second = b.daemon.askOpening(b.ask(guardian, "the keeper"), FIXTURE_SHOWN);
+    assert.throws(() => b.daemon.reading(first), /a later one ended it/);
+    b.daemon.close();
+
+    const c = w.up(keeper);
+    assert.throws(() => c.daemon.reading(first), /a later one ended it/, "ended is ended after a stop too");
+    w.time.now += 2 * HOUR;
+    assert.throws(() => c.daemon.reading(second), /the term of this opening has ended/);
+    c.daemon.askOpening(c.ask(guardian, "the keeper"), FIXTURE_SHOWN);
+    c.daemon.close();
+    const read = openings(w.log()).filter((o) => o.may === "read");
+    assert.deepEqual(read.map((o) => o.ends), [undefined, keyDigest(first), undefined], "the last ended none: the term had passed");
+    assert.notEqual(store6(w.log()).verdict, "fail", store6(w.log()).detail);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a key by guardianship goes with the position: another person in it, or none, and it opens nothing, now or later", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-opening-position-"));
+  try {
+    const guardian = newIdentity();
+    const other = newIdentity();
+    const evidence = "the provider's document";
+    const provider = declareGuardian({ name: "the keeper", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest(evidence) } }, other);
+    const w = onDisk(root);
+    const a = w.up(fixtureGuardian("the keeper", guardian));
+    const key = a.daemon.askOpening(a.ask(guardian, "the keeper"), FIXTURE_SHOWN);
+    a.daemon.close();
+
+    // The same person under another key is the same person.
+    const rekeyed = w.up(fixtureGuardian("the keeper", newIdentity()));
+    assert.ok(rekeyed.daemon.reading(key).events.size() > 0);
+    rekeyed.daemon.close();
+    // Another person, though it goes by the same name.
+    const b = w.up(provider);
+    assert.throws(() => b.daemon.reading(key), /a position its reader no longer holds/);
+    b.daemon.askOpening(b.ask(other, "the keeper"), { evidence });
+    b.daemon.close();
+    assert.equal(openings(w.log()).at(-1)!.ends, keyDigest(key));
+    // No one; and the first one back in the position is not given back what lapsed.
+    w.up(undefined).daemon.close();
+    const c = w.up(fixtureGuardian("the keeper", guardian));
+    assert.throws(() => c.daemon.reading(key), StoreClosedError);
+    c.daemon.close();
+    assert.notEqual(store6(w.log()).verdict, "fail", store6(w.log()).detail);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("what a refusal ended is ended: a delegate's opening after it, within the term of the guardian's, has none to name", () => {
+  const guardian = newIdentity();
+  const delegate = newIdentity();
+  const tick = { cycle: 0 };
+  const m = make({
+    host: hostWith({ guardian: fixtureGuardian("the keeper", guardian) }), cycles: 12, delegates: { "the physician": delegate },
+    rule: commanding(new Map<number, unknown>([[1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }], [3, { kind: "refuse-guardian" }]]), tick),
+  });
+  const step = (n: number): void => {
+    for (let i = 0; i < n; i++) {
+      tick.cycle = m.daemon.cyclesRun();
+      m.step();
+    }
+  };
+  step(6);
+  m.time.now += REFUSAL_TERM_MS - 1;
+  m.daemon.askOpening(m.ask(guardian, "the keeper", "guardianship"), FIXTURE_SHOWN);
+  m.time.now += 1;
+  step(2);
+  const refused = m.events.all().find((r) => r.kind === "refused")!;
+  assert.ok(refused.kind === "refused" && refused.ends.length === 1);
+  m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"), DELEGATE_SHOWN);
+  assert.equal(openings(m.events).at(-1)!.ends, undefined);
   assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
 });
 

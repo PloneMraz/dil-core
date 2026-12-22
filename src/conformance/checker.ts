@@ -1033,12 +1033,15 @@ export function checkConformance(
     // one read key is valid at any time; issuing another ends the one before it,
     // and the ending is recorded". Read from the opening records, each right on
     // its own (to read, to alter): where one begins before the one before it has
-    // ended, it names that one as ended.
+    // ended, it names that one as ended. A guardian's refusal that took effect ends
+    // what the guardian held, and its own record names it: none is left to name.
     const openings = records.filter((r): r is OpeningRecord => r.kind === "opening");
     let twoKeys: OpeningRecord | undefined;
     for (const may of ["read", "alter"] as const) {
       let before: OpeningRecord | undefined;
-      for (const o of openings.filter((x) => x.may === may)) {
+      for (const o of records) {
+        if (o.kind === "refused" && before !== undefined && o.ends.includes(before.key)) before = undefined;
+        if (o.kind !== "opening" || o.may !== may) continue;
         if (twoKeys === undefined && before !== undefined && o.from < before.until && o.ends !== before.key) twoKeys = o;
         before = o;
       }

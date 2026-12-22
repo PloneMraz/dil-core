@@ -40,6 +40,7 @@ import { deserializeEventRecord } from "../store/event-sink.js";
 import type { ModelInPieces } from "../store/held-model.js";
 import { newModelState, readModelRecord, type ModelState } from "../store/model-line.js";
 import { createModelDesk } from "./model-desk.js";
+import { createOpenings, type HeldOpenings } from "./openings.js";
 import { modelActText, type SignedModelAct } from "./replacing.js";
 import type { PredictRule } from "../loop/layers/t5.js";
 import { COMMIT_EVERY, MAX_SEGMENT_BYTES, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
@@ -412,8 +413,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   // ── The store's openings (v0.4.0 §9) ──
   /** Signals at the keeper's door, waiting for the next cycle: the keeper's word of what it did, and what one of the region wrote, set apart in it. */
   const ownSignals: Signal[] = [];
-  /** The one key valid for each of the two rights, with the right it goes with; null when none is. */
-  const valid: Record<May, { digest: string; reader: string; way: Way; from: number; until: number } | null> = { read: null, alter: null };
+  /** The one key valid for each of the two rights, with the right it goes with, as the log says (openings.ts). */
+  const openings = createOpenings();
   /**
    * The delegations that hold, by the log's records: whom the agent named and
    * who confirmed it (Plone, 2026-11-19) — name → the identity's public half,
@@ -564,12 +565,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         refusal, refused, epochOwed, newcomer, termBackup,
         ...(lawInForce !== undefined ? { law: lawInForce } : {}),
         model: desk.state(),
+        openings: openings.state(),
       });
     }
   };
   /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
   const readInto = (seq: number, r: LogRecord): void => {
     desk.read(seq, r);
+    openings.read(r, guardianSeen);
     if (r.kind === "delegation") {
       if (r.withdrawn) {
         delegates.delete(r.name);
@@ -813,14 +816,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     const was = refusal;
     const t = clockNow();
     // The rights it held end with it.
-    const ends: string[] = [];
-    for (const may of ["read", "alter"] as const) {
-      const v = valid[may];
-      if (v !== null && v.way === "guardianship" && v.reader === was.name) {
-        ends.push(v.digest);
-        valid[may] = null;
-      }
-    }
+    const ends = openings.ofGuardian(was.name);
     // What it held opens nothing written from here on: the store's key moves to a new epoch.
     const epoch = hostStore ? hostStore.cipher.epoch() + 1 : undefined;
     const record = recordRefused({
@@ -919,11 +915,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     }
     const readKey = newReadKey();
     const digest = keyDigest(readKey);
-    const before = valid[may];
+    const before = openings.last(may);
     // At most one key is valid at any time: issuing another ends the one before it.
-    const ends = before !== null && before.until > from ? before.digest : undefined;
-    events.append(recordOpening({ may, reader, way, ...(identityMethod !== undefined ? { identity: identityMethod } : {}), from, until, key: digest, ...(ends !== undefined ? { ends } : {}), t: from }));
-    valid[may] = { digest, reader, way, from, until };
+    const ends = before !== undefined && before.until > from ? before.digest : undefined;
+    const record = recordOpening({ may, reader, way, ...(identityMethod !== undefined ? { identity: identityMethod } : {}), from, until, key: digest, ...(ends !== undefined ? { ends } : {}), t: from });
+    events.append(record);
+    readInto(events.size() - 1, record);
     // "An opening is a signal into the loop": the keeper's word that it opened,
     // admitted through the gate as any arrival is, in the next cycle. Where the
     // opening was asked for from outside, who asked is set apart as such.
@@ -935,10 +932,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
 
   /** The right a key goes with, if it has one and its term has not passed. */
   function rightOf(may: May, key: string): { reader: string; until: number } {
-    const held = valid[may];
-    if (held === null || keyDigest(key) !== held.digest) {
+    const held = openings.last(may);
+    if (held === undefined || keyDigest(key) !== held.digest) {
       throw new StoreClosedError(`no right to ${may} goes with this key: it was never issued, or a later one ended it`);
     }
+    if (held.lapsed === true) throw new StoreClosedError("this opening went with a position its reader no longer holds, or was made before a start that ended it");
     if (clockNow() >= held.until) throw new StoreClosedError("the term of this opening has ended");
     return held;
   }
@@ -1468,6 +1466,16 @@ export function createDaemon(deps: DaemonDeps): Daemon {
             let seq = 0;
             for (const r of events.forward()) desk.read(seq++, r);
           }
+          // Kept before openings were: those whose term may not have passed, from the log.
+          if (kept!.openings !== undefined) openings.load(kept!.openings as HeldOpenings);
+          else {
+            const past: LogRecord[] = [];
+            for (const { record: r } of events.iterBack(since, since)) {
+              if (recordTime(r) < clock() - OPENING_MAX_TERM_MS) break;
+              past.unshift(r);
+            }
+            openings.loadPast(past);
+          }
           if ("guardianSeen" in kept!) {
             guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
             guardianKnown = true;
@@ -1676,8 +1684,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           scarsSinceCommit = was.scarsSinceCommit;
         }
         // A cycle the log shows any line of is not run again under the same number.
+        // What someone outside altered bears the number of the cycle to come, and is no line of it.
         let seen = -1;
         for (const { record: r } of events.iterBack(events.size(), PARTS_SCAN)) {
+          if (r.kind === "activity" && r.activityKind === "revision" && r.by !== undefined) continue;
           const c = r.kind === "scar" ? r.anchor.cycle : r.kind === "activity" ? (r.activityKind === "cycle-seal" ? r.activity.cycle : r.cycleMark) : null;
           if (typeof c === "number" && c > seen) seen = c;
         }
@@ -1983,7 +1993,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const open = <T>(read: () => T): T => (rightOf("read", readKey), read());
       // A guardian in its term reads from its taking up on (proposed by Plone's personal AI, approved by Plone, 2026-11-15):
       // weighed at each reading, so that the past opens when the term has passed.
-      const from = (): number => (valid.read?.way === "guardianship" && inTerm() ? newcomer!.seq : 0);
+      const from = (): number => (openings.last("read")?.way === "guardianship" && inTerm() ? newcomer!.seq : 0);
       // What entered `[data]` since: a datum that entered before stays closed, though it was revised since.
       let since: { from: number; size: number; ids: Set<string> } | null = null;
       const entered = (f: number): Set<string> => {
