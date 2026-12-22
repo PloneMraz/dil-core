@@ -236,7 +236,18 @@ test("recovery into another host: the agent lives on from its backup, under its 
     assert.notEqual(rec.identity, firstOfA.identity, "the secret half of the old key was lost with its host: the record carries the new one");
     assert.ok(logB.some((r) => r.kind === "gap"), "and the gap between the two hosts is in the log");
     assert.equal(verifyJsonlSink(layoutFor(rootB).eventLog, fixtureCipher(rootB)).ok, true, "one chain, across the two hosts");
-    for (const [id, datum] of dataAtLast) assert.deepEqual(dataOf(rootB).find(([k]) => k === id)?.[1], datum, `${id} came with it`);
+    const dataB = new Map(dataOf(rootB));
+    for (const [id, datum] of dataAtLast) {
+      const now = dataB.get(id)!;
+      assert.deepEqual({ ...now, fixed: { ...now.fixed, provenance: datum.fixed.provenance } }, datum, `${id} came with it`);
+      // What it expects from in its new host is what it saw in the old one, in use again: a move the log shows.
+      if (now.fixed.provenance !== datum.fixed.provenance) {
+        assert.ok(
+          logB.slice(opened.log.length).some((r) => r.kind === "activity" && r.activityKind === "provenance" && r.datumId === id && r.to === now.fixed.provenance),
+          `${id} moved, and the log says so`,
+        );
+      }
+    }
     // It goes on being backed up, from its new host, signed with its new key.
     const again = openBackup(place(rootB), [holder("the keeper", guardian)]);
     assert.equal(again.agent, opened.agent);

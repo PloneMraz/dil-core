@@ -40,7 +40,7 @@
  * the share of this cycle's entities whose return did not match.
  */
 
-import type { ContributeFn, LayerSpec, Snapshottable } from "../layer.js";
+import type { ContributeFn, HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpectation, Wait } from "../types.js";
 import type { BoundInfo } from "./t4.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
@@ -451,7 +451,7 @@ function contentEqual(a: InfoUnit, b: InfoUnit): boolean {
   return JSON.stringify(a.content) === JSON.stringify(b.content);
 }
 
-export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & Snapshottable {
+export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & Snapshottable & HoldsUnits {
   const windowSize = opts.baselineWindow ?? BASELINE_WINDOW;
   const recurrence = opts.sufficientRecurrence ?? SUFFICIENT_RECURRENCE;
   const predict = opts.predict ?? persistence;
@@ -473,6 +473,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       counts.clear();
       for (const [k, v] of s.counts) counts.set(k, v);
     },
+    heldUnits: () => windows.entries(),
     process(input, field, emit, contribute): T5Output {
       if (input.mindStopped) {
         // The mind is stopped: nothing expects. No rule is asked — not the

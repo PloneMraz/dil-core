@@ -36,7 +36,7 @@
  */
 
 import { OWN_CHANNEL, T7_ATTENTION_SPAN, T7_MIN_SEEN } from "../decisions.js";
-import type { LayerSpec, Snapshottable } from "../layer.js";
+import type { HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { InfoUnit, ModField, StandingExpectation } from "../types.js";
 import { predictedUnit } from "./t5.js";
 import { ALERTNESS, axis, castVotes, rising, share } from "../field.js";
@@ -170,7 +170,7 @@ function channelOf(unit: InfoUnit): string {
   return content !== null && typeof content === "object" && typeof content.channel === "string" ? content.channel : "";
 }
 
-export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & Snapshottable {
+export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & Snapshottable & HoldsUnits {
   const minSeen = opts.minObservationsToExpect ?? T7_MIN_SEEN;
   const baseSpan = opts.attentionSpan ?? (T7_ATTENTION_SPAN === "unbounded" ? Number.POSITIVE_INFINITY : T7_ATTENTION_SPAN);
   const expected = new Map<string, ExpectState>();
@@ -198,6 +198,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       for (const [k, v] of s.expected) expected.set(k, { ...v, lastSeen: v.lastSeen ?? 0 });
       tick = s.tick ?? 0;
     },
+    heldUnits: () => [...expected].map(([id, st]) => [id, [st.predicted]] as const),
     process(input, field: ModField, _emit, contribute): T7Output {
       tick += 1;
       // Accrue this cycle's expectations into memory.

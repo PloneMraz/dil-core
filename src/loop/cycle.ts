@@ -55,7 +55,7 @@ import type { EventLog } from "../store/event-log.js";
 import type { ContextAnchor, RecalledTags, WrittenTags } from "../store/resist-event.js";
 import type { TaggedDatum } from "../store/tags.js";
 
-import { runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
+import { holdsUnits, runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
 import { appraise } from "./appraisal.js";
 import { formatOf, takenApart, takenDefect } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
@@ -211,6 +211,15 @@ export interface DriverState {
    * those of the last expectation built of it. An entity with none is not named.
    */
   readonly demandedBy?: readonly (readonly [string, readonly string[]])[];
+  /**
+   * Which datum each unit kept from one cycle to the next came from, by who
+   * keeps it (`t5:<entity>`, `t7:<entity>`, `standing`, `silences`), in its
+   * order; null for a unit that came from none. Without it the units come back
+   * from a snapshot and their data do not: what is expected from one, and what
+   * is written from one, could not say which datum it was (§9). Absent in a
+   * snapshot taken before it was kept.
+   */
+  readonly unitData?: readonly (readonly [string, readonly (string | null)[]])[];
   /** Actions layers emitted laterally last cycle, for T2 to read (§6.4). */
   readonly lastLateral?: readonly unknown[];
   /** What the rule wrote last cycle, arriving at T1 now (v0.3.3). */
@@ -395,6 +404,27 @@ export function createCycle(deps: CycleDeps): Cycle {
    * was built from can be recorded by id (v0.3.4 §9).
    */
   const unitDatum = new WeakMap<InfoUnit, string>();
+  /** The units kept from one cycle to the next, by who keeps them. */
+  const unitsKept = function* (): Iterable<readonly [string, readonly InfoUnit[]]> {
+    for (const [key, spec] of Object.entries(layers)) {
+      if (holdsUnits(spec)) for (const [name, units] of spec.heldUnits()) yield [`${key}:${name}`, units];
+    }
+    yield ["standing", standing.flatMap((s) => (typeof s.predicted === "string" ? [] : [s.predicted]))];
+    yield ["silences", silences.flatMap((s) => (s.predicted === undefined ? [] : [s.predicted]))];
+  };
+  if (deps.resume?.unitData !== undefined) {
+    // The layers were restored before the driver: what they keep are the units
+    // of the snapshot, and each takes up the datum it came from again.
+    const kept = new Map(deps.resume.unitData);
+    for (const [name, units] of unitsKept()) {
+      const ids = kept.get(name);
+      if (ids?.length !== units.length) continue;
+      units.forEach((u, i) => {
+        const id = ids[i];
+        if (typeof id === "string") unitDatum.set(u, id);
+      });
+    }
+  }
   /**
    * The cycle's view of `[data]` for T5, and what it read, by purpose (v0.3.7
    * §9, "Reading memory"). Open for the pass only.
@@ -629,6 +659,9 @@ export function createCycle(deps: CycleDeps): Cycle {
     },
     snapshot: () => ({
       cycle,
+      unitData: [...unitsKept()]
+        .map(([name, units]) => [name, units.map((u) => unitDatum.get(u) ?? null)] as const)
+        .filter(([, ids]) => ids.some((id) => id !== null)),
       standing: standing.slice(),
       ...(silences.length > 0 ? { silences: silences.slice() } : {}),
       ...(demandedBy.size > 0 ? { demandedBy: [...demandedBy] } : {}),

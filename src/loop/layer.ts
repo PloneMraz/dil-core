@@ -139,6 +139,22 @@ export function isSnapshottable(spec: object): spec is Snapshottable {
   );
 }
 
+/**
+ * A layer that keeps units from one cycle to the next. Which datum a unit came
+ * from the driver knows by the unit itself, and a snapshot is text: what is
+ * restored is another object. The layer says which units it keeps, by names and
+ * in an order that are the same before a snapshot and after its restore, and the
+ * driver keeps their data beside it (`DriverState.unitData`).
+ */
+export interface HoldsUnits {
+  heldUnits(): Iterable<readonly [name: string, units: readonly InfoUnit[]]>;
+}
+
+/** Whether a layer spec says which units it keeps. */
+export function holdsUnits(spec: object): spec is HoldsUnits {
+  return typeof (spec as HoldsUnits).heldUnits === "function";
+}
+
 /** One action a layer emitted during its run, tagged with the layer that raised it (§6.4). */
 export interface LayerEmission {
   readonly issuingLayer: LayerIndex;
