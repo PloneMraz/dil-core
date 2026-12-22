@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### fix: lần mở kho vẫn còn hiệu lực sau khi host dừng rồi chạy lại
+**Commit:** `95cb4c2`
+
+Guardian mở kho, host dừng rồi chạy lại, guardian mở tiếp khi lần trước chưa hết hạn: log bị báo hỏng ở §13.6. Nguyên nhân là khóa đọc đang có hiệu lực chỉ nằm trong RAM. Plone duyệt sửa ngày 2026-12-22.
+
+- **Đọc lại từ log** ([src/runtime/openings.ts](src/runtime/openings.ts)): khóa cũ dùng được đến hết hạn dù host đã dừng ở giữa, và lần mở sau ghi rõ nó kết thúc khóa nào.
+- **Quyền của guardian đi theo vị trí:** nếu lúc khởi động, vị trí đó là người khác hoặc bỏ trống thì khóa cũ không mở được nữa.
+- **Kho có từ trước bản sửa này:** các khóa cũ không được khôi phục, chỉ được ghi là đã kết thúc khi có lần mở mới.
+- **Bộ kiểm §13.6** ([src/conformance/checker.ts](src/conformance/checker.ts)): khi agent từ chối guardian và việc đó đã có hiệu lực, khóa của guardian đã kết thúc. Bộ kiểm trước đây bỏ sót điều này và báo sai lần mở kho sau đó của delegate.
+- **Bỏ sót một vòng:** nếu có người sửa dữ liệu từ bên ngoài sau vòng cuối rồi host dừng, lần khởi động sau nhảy qua một số vòng và log bị hở. Đã sửa trong [src/runtime/daemon.ts](src/runtime/daemon.ts).
+- **Kiểm chứng:** 669 test qua, trong đó 3 test mới ([src/runtime/opening.test.ts](src/runtime/opening.test.ts)). Chạy ví dụ README năm lần liền trên cùng một kho, §13.6 không còn báo hỏng.
+
 ### fix!: lần đầu gặp một thứ mà kho chưa có gì về nó là một mismatch
 **Commit:** `0435149`
 
