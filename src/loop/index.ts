@@ -86,7 +86,7 @@ export type {
   Expectation,
   Sign,
   PredErr,
-  OtherModel,
+  OtherConcept,
   RelValue,
   SocialEdge,
   ModField,

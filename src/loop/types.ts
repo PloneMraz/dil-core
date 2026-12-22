@@ -147,7 +147,7 @@ export interface PredErr {
 }
 
 /** A model of an Other; lives fully under Mode-B (T6). */
-export interface OtherModel {
+export interface OtherConcept {
   readonly entity_id: string;
   readonly context_map: Readonly<Record<string, unknown>>;
   readonly independence_evidence: unknown;

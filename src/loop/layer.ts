@@ -33,7 +33,7 @@ import type { InfoUnit, ModField } from "./types.js";
  * background (the down-channel), `emit` projects OUT from it (the lateral
  * out-channel) — neither is a station on the meaning-channel (INV-3). A layer
  * calls it when its own work requires pushing to the region (a T2 probe, a T3
- * query, a T5 test, a T6 model-test — §6.4). The issuing layer is bound by
+ * query, a T5 test, a T6 independence-test — §6.4). The issuing layer is bound by
  * `runLayer` to the layer's own index; the layer never states it. Each declared
  * action is buffered and handed back to the driver, which records it as exactly
  * one activity record naming the issuing layer (§9); the layer itself never

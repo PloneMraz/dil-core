@@ -22,7 +22,7 @@ import { createDataStore } from "../store/data-store.js";
 import { createEventLog } from "../store/event-log.js";
 import { admitHostData } from "../store/tagging-gate.js";
 import { APPRAISAL_ANCHOR_ID } from "./decisions.js";
-import type { InfoUnit, ModField, OtherModel, Signal } from "./types.js";
+import type { InfoUnit, ModField, OtherConcept, Signal } from "./types.js";
 
 const field = (params: Record<string, number>): ModField => ({ params, t: 0 });
 const EMPTY = field({});
@@ -177,7 +177,7 @@ test("T7: the more alert, the longer an entity stays demanded back", () => {
 // ── T8: exploration compares Others more deeply ──
 
 test("T8: exploring, Others equal in resistance are told apart", () => {
-  const other = (id: string, envPushed: number): OtherModel => ({
+  const other = (id: string, envPushed: number): OtherConcept => ({
     entity_id: id,
     context_map: {},
     independence_evidence: { resistances: 1, envPushed },

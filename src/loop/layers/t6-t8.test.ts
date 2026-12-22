@@ -1,7 +1,7 @@
 /**
  * Smoke test — Stage 4d, layers T6, T7, T8 (protocol §6.3, §8.4).
  *
- * T6 builds OtherModels whose independence evidence accrues only under Mode-B
+ * T6 builds OtherConcepts whose independence evidence accrues only under Mode-B
  * (resistance) and degenerates under Mode-A. T7 registers absence as a signed-
  * negative PredErr. T8 builds RelValue (only when N≥2) and SocialEdge, and never
  * emits an identity (T8-INV / INV-2).
@@ -14,7 +14,7 @@ import { runLayer, validateLayerSpec } from "../layer.js";
 import { createT6, type IndependenceEvidence } from "./t6.js";
 import { createT7 } from "./t7.js";
 import { createT8 } from "./t8.js";
-import type { ModField, InfoUnit, PredErr, OtherModel } from "../types.js";
+import type { ModField, InfoUnit, PredErr, OtherConcept } from "../types.js";
 import type { T5Result } from "./t5.js";
 import { admitHostData } from "../../store/tagging-gate.js";
 
@@ -90,7 +90,7 @@ test("T7 registers no absence for an entity that did return", () => {
 
 // ── T8 ─────────────────────────────────────────────────────────────────────
 
-function other(entity_id: string, resistances: number): OtherModel {
+function other(entity_id: string, resistances: number): OtherConcept {
   return {
     entity_id,
     context_map: {},

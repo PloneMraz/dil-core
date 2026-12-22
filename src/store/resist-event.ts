@@ -325,8 +325,8 @@ export interface EmissionActivity {
 
 /**
  * An exchange with a model (v0.4.0 §9, "What leaves the store"): what the mind
- * sent a model it thinks with, and what came back, word for word. So that when
- * something went wrong it can be told whether the prompt said the wrong thing
+ * sent a model it thinks with, and what came back, exactly as it was. So that when
+ * something went wrong it can be told whether the model was told the wrong thing
  * or the model made the wrong thing of it (Plone, 2026-11-11). Recorded for a
  * model inside the host as for one outside it; where it is outside, what was
  * sent left the host, by the outward channel the host declared for it (`via`).
@@ -346,9 +346,9 @@ export interface ExchangeActivity {
   readonly model?: string;
   /** The outward channel it went by; absent for a model inside the host. */
   readonly via?: string;
-  /** What was sent, word for word. */
+  /** What was sent, exactly as it was sent. */
   readonly sent: unknown;
-  /** What came back, word for word — an answer, or why there was none. */
+  /** What came back, exactly as it came — an answer, or why there was none. */
   readonly returned: unknown;
   readonly t: number;
 }
@@ -1323,7 +1323,7 @@ export function recordCommit(restorePoint: string, place: number, cycle: number,
   return { kind: "commit", restorePoint, place, cycle, t };
 }
 
-/** Build an `exchange` line: what was sent a model and what came back, word for word. */
+/** Build an `exchange` line: what was sent a model and what came back, exactly as it was. */
 /** Build the record of what the substrate did of itself (v0.4.0 §6.5). */
 export function recordReaction(
   datumId: string,

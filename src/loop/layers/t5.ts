@@ -304,8 +304,8 @@ export type PredictRule = ((
 };
 
 /**
- * What the mind sent a model it thinks with, and what came back, word for word
- * (v0.4.0 §9, "What leaves the store"). `to` is the model's address and `model`
+ * What the mind sent a model it thinks with, and what came back, exactly as it was
+ * (v0.4.1 §9, "What leaves the store"). `to` is the model's address and `model`
  * its name there; `via` the outward channel the host declared for it, when the
  * model is outside the host. The driver records each: a layer does not write
  * the log.

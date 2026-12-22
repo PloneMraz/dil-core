@@ -840,7 +840,7 @@ export function createCycle(deps: CycleDeps): Cycle {
 
       // ── Lateral emissions raised during the pass (§6.4) ──
       // Any layer MAY have pushed a committed action to the region during its
-      // work (a T2 probe, T3 query, T5 test, T6 model-test); each is recorded as
+      // work (a T2 probe, T3 query, T5 test, T6 independence-test); each is recorded as
       // one activity record naming its issuing layer (§9), register ↔. Under the
       // minimal scripted host no layer emits (no live region to push to) — the
       // capability is afforded, not fabricated; the buffer is then empty.
@@ -871,7 +871,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       }
 
       // ── What the mind sent its model, and what came back (v0.4.0 §9) ──
-      // Word for word, one line for each: so that what a model made of what it
+      // Exactly as sent and as returned, one line for each: so that what a model made of what it
       // was told can be read beside what it was told.
       for (const x of pass.t5.exchanges ?? []) {
         events.append(recordExchange(datumId(), cycle, 5, x, now()));

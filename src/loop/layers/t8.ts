@@ -29,12 +29,12 @@
 
 import { assertCorrelational } from "../../invariants/guards.js";
 import type { LayerSpec } from "../layer.js";
-import type { OtherModel, RelValue, SocialEdge } from "../types.js";
+import type { OtherConcept, RelValue, SocialEdge } from "../types.js";
 import type { IndependenceEvidence } from "./t6.js";
 import { EXPLORATION, NEUTRAL, TRUST, axis, castVotes, share } from "../field.js";
 
 export interface T8Input {
-  readonly others: readonly OtherModel[];
+  readonly others: readonly OtherConcept[];
   readonly interactions?: readonly {
     readonly a_id: string;
     readonly b_id: string;
@@ -47,12 +47,12 @@ export interface T8Output {
   readonly socialEdges: readonly SocialEdge[];
 }
 
-function resistancesOf(other: OtherModel): number {
+function resistancesOf(other: OtherConcept): number {
   const ev = other.independence_evidence as Partial<IndependenceEvidence> | null;
   return typeof ev?.resistances === "number" ? ev.resistances : 0;
 }
 
-function pushedOf(other: OtherModel): number {
+function pushedOf(other: OtherConcept): number {
   const ev = other.independence_evidence as Partial<IndependenceEvidence> | null;
   return typeof ev?.envPushed === "number" ? ev.envPushed : 0;
 }

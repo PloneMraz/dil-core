@@ -1,5 +1,7 @@
 /**
- * What a model is to the mind: the part of the mind that computes.
+ * What a model is to the mind: the part of the mind that computes. A model of any
+ * kind (protocol v0.4.1 §3): a language model (`language.ts`) is one, a world
+ * model or a rule written by hand (`standingModel`) as much another.
  *
  * Three parts, not two (CONTEXT.md §5a): the host acts on the region and carries
  * what returns inward; the mind thinks — computes, learns, enriches, expects,

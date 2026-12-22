@@ -96,7 +96,7 @@ export function createMind(model: Model): Mind {
 
   const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said) => {
     // Whatever the model sends another model while it is asked, the mind tells
-    // the driver, which records it word for word (v0.4.0 §9).
+    // the driver, which records it exactly as sent and as returned (v0.4.1 §9).
     const tell = (): void => {
       for (const e of model.exchanged?.() ?? []) said?.(e);
     };

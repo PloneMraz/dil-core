@@ -1,11 +1,11 @@
 /**
- * T6 — Other-Model Synthesis (protocol §6.3, §8.4; stage 4d).
+ * T6 — Other-Concept Synthesis (protocol §6.3, §8.4; stage 4d).
  *
- * Builds an OtherModel per entity. It lives fully ONLY under Mode-B: the
+ * Builds an OtherConcept per entity. It lives fully ONLY under Mode-B: the
  * independence evidence — resistance the agent could not author (mismatches) and
  * env-pushed changes — accrues only when there is real external resistance.
  * Under Mode-A (self-confirmation, nothing pushes back) the evidence stays zero
- * and the model degenerates. State accrues per entity (INV-5).
+ * and the OtherConcept degenerates. State accrues per entity (INV-5).
  *
  * THE FIELD (INV-7). T6 reads `trust`: how much one resistance, or one change the
  * region pushed, counts as evidence of an independent Other — one at NEUTRAL,
@@ -14,11 +14,11 @@
  */
 
 import type { LayerSpec, Snapshottable } from "../layer.js";
-import type { OtherModel } from "../types.js";
+import type { OtherConcept } from "../types.js";
 import type { T5Result } from "./t5.js";
 import { EXPLORATION, TRUST, axis, castVotes, rising, share } from "../field.js";
 
-/** Concrete shape of OtherModel.independence_evidence (shared with T8). */
+/** Concrete shape of OtherConcept.independence_evidence (shared with T8). */
 export interface IndependenceEvidence {
   /** Mismatches the agent met but could not author (resistance). */
   readonly resistances: number;
@@ -33,7 +33,7 @@ export interface T6Input {
 }
 
 export interface T6Output {
-  readonly others: readonly OtherModel[];
+  readonly others: readonly OtherConcept[];
 }
 
 interface EntityState {
@@ -62,7 +62,7 @@ export function createT6(): LayerSpec<T6Input, T6Output> & Snapshottable {
       // How much one piece of evidence counts, read off the field.
       const weight = rising(axis(field, TRUST));
       let firstMet = 0;
-      const others = input.results.map((result): OtherModel => {
+      const others = input.results.map((result): OtherConcept => {
         const id = result.entity_id;
         if (!state.has(id)) firstMet += 1;
         const st = state.get(id) ?? { resistances: 0, envPushed: 0, observations: 0 };
