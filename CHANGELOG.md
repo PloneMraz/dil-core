@@ -6,6 +6,11 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### docs: chú thích ở T5 theo cùng cách nói về model
+**Commit:** `a192408`
+
+Chú thích ở [src/loop/layers/t5.ts](src/loop/layers/t5.ts) còn viết "Where a host puts a model", theo nghĩa vừa bỏ ở AGENTS và CONTEXT (`a03b875`). Giờ là "Where the mind thinks with a model". Chỉ đổi chú thích, không đổi mã (Plone, 2026-12-22).
+
 ### docs: model thuộc về ai và chạy ở đâu là hai câu hỏi
 **Commit:** `a03b875`
 
