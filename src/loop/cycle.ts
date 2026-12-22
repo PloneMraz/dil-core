@@ -144,12 +144,10 @@ export interface CycleDeps {
    */
   readonly reactions?: ReadonlyMap<string, { readonly via?: string }>;
   /**
-   * The converters the host declared (v0.4.1 §4), each by its name, with the
-   * outward channel what it is sent leaves by, where its model runs outside the
-   * host. A conversion the host reports by one it did not declare is recorded as
-   * not declared.
+   * The converters the host declared (v0.4.1 §4), each by its name. A conversion
+   * the host reports by one it did not declare is recorded as not declared.
    */
-  readonly converters?: ReadonlyMap<string, { readonly via?: string }>;
+  readonly converters?: ReadonlySet<string>;
   /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
   readonly requestWait?: number;
   /** How long the agent waits for the one it named a delegate to answer, in time the loop ran. Defaults to DELEGATE_WAIT_MS. */
@@ -862,8 +860,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             if (said.kind === "recording") {
               events.append(recordRecording(part.id, cycle, said.organ, said.takenAt, said.digest, now()));
             } else {
-              const known = deps.converters?.get(said.converter);
-              events.append(recordConversion(part.id, cycle, said.from, said.converter, now(), known !== undefined, known?.via));
+              events.append(recordConversion(part.id, cycle, said.from, said.converter, now(), deps.converters?.has(said.converter) === true));
             }
           }
         } else if (declared !== null) {

@@ -340,14 +340,13 @@ export type PredictRule = ((
 /**
  * What the mind sent a model it thinks with, and what came back, exactly as it was
  * (v0.4.1 §9, "What leaves the store"). `to` is the model's address and `model`
- * its name there; `via` the outward channel the host declared for it, when the
- * model is outside the host. The driver records each: a layer does not write
- * the log.
+ * its name there. The model is inside the host (§9), and so is the address: a
+ * log that shows another does not pass. The driver records each: a layer does
+ * not write the log.
  */
 export interface Exchange {
   readonly to: string;
   readonly model?: string;
-  readonly via?: string;
   readonly sent: unknown;
   readonly returned: unknown;
 }

@@ -5,7 +5,8 @@
  * THE PLACE IS EMPTY, AND WHAT FILLS IT IS NOT DECIDED (Plone, 2026-12-22).
  * dil-core ships no model that thinks and favours no kind (protocol v0.4.1 §3):
  * it says what one is asked and what it may answer (`Model`), and whoever
- * deploys an agent chooses it. Until then `standingModel` holds the place: the
+ * deploys an agent chooses it: one that runs inside the host, and whose training
+ * data has been examined and verified (§9, §11). Until then `standingModel` holds the place: the
  * loop runs, and nothing in it learns.
  *
  * Three parts, not two (CONTEXT.md §5a): the host acts on the region and carries
@@ -180,9 +181,8 @@ export interface Model {
   /**
    * What it sent a model since it was last asked, and what came back, exactly as
    * sent and as returned, in order — given once (v0.4.1 §9). A model that thinks
-   * with nothing outside itself has none to give. One kept outside the host is
-   * sent to only by an outward channel the host declared, which the exchange
-   * names (`via`): whoever writes such a model holds it to that.
+   * with nothing outside itself has none to give. What it sends to is inside the
+   * host, always (§9): whoever writes a model holds it to that.
    */
   exchanged?(): readonly Exchange[];
 }

@@ -224,7 +224,7 @@ test("what it expects is held by the thought it came from: once the thought's id
 });
 
 test("what a model sends another and what comes back are in the log exactly, whatever form they have, a failure too", () => {
-  const link: Exchange = { to: "https://models.example/v1", model: "m", via: "model", sent: { state: [0.25, -1], step: 3 }, returned: { next: [0.5, 0] } };
+  const link: Exchange = { to: "http://127.0.0.1:8080/v1", model: "m", sent: { state: [0.25, -1], step: 3 }, returned: { next: [0.5, 0] } };
   const failed: Exchange = { ...link, returned: { ok: false, error: "refused" } };
   const made = [link, failed];
   let out: Exchange[] = [];
@@ -239,8 +239,8 @@ test("what a model sends another and what comes back are in the log exactly, wha
   assert.equal(exchanges().length, 0, "nothing was sent, nothing is recorded");
   step("rain");
   step("sun");
-  assert.deepEqual(exchanges().map((x) => [x.cycleMark, x.issuingLayer, x.via, x.sent, x.returned]), [
-    [2, 5, "model", link.sent, link.returned],
-    [3, 5, "model", failed.sent, failed.returned],
+  assert.deepEqual(exchanges().map((x) => [x.cycleMark, x.issuingLayer, x.to, x.sent, x.returned]), [
+    [2, 5, link.to, link.sent, link.returned],
+    [3, 5, link.to, failed.sent, failed.returned],
   ]);
 });

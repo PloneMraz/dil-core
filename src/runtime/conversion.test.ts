@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 
 import { createDaemon, type Daemon } from "./daemon.js";
 import { collectManifest } from "./manifest.js";
-import { declareGuardian, evidenceDigest, newIdentity } from "./rights.js";
 import { scriptedSource } from "./host-source.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
@@ -22,7 +21,7 @@ import { payloadDigest } from "../store/content-diff.js";
 import { rebuildData } from "../store/rebuild.js";
 import { recordLaw } from "../store/resist-event.js";
 import type { ConversionActivity, EntryActivity, GapRecord, LogRecord, ManifestRecord, RecordingActivity } from "../store/resist-event.js";
-import { readTellings } from "../conformance/tellings.js";
+import { readLocalModels } from "../conformance/local-models.js";
 import { checkConformance } from "../conformance/checker.js";
 import { renderConformance } from "../conformance/render.js";
 import { checkPrecondition } from "../precondition/gate.js";
@@ -31,10 +30,10 @@ import type { Signal } from "../loop/types.js";
 import type { ConverterFaculty, HostDeclaration } from "../host/declaration.js";
 
 const WIRE = { id: "wire", kind: "region", to: "the network" };
-const HEARING = { id: "hearing", kind: "converter", to: "https://speech.example/v1" };
 const FILTER: ConverterFaculty = { id: "filter", takes: "sound", gives: "sound", model: { name: "band-pass", version: "2" } };
 const SCRIBE: ConverterFaculty = { id: "scribe", takes: "sound", gives: "text", model: { name: "a speech recognizer", weights: "a".repeat(64) } };
-const RENTED: ConverterFaculty = { id: "scribe", takes: "sound", gives: "text", model: { name: "a speech recognizer", rented: "stt-large" }, via: "hearing" };
+// Declared as a host might that keeps its converter's model elsewhere: the type has no place for it.
+const RENTED = { id: "scribe", takes: "sound", gives: "text", model: { name: "a speech recognizer", rented: "stt-large" }, via: "hearing" } as unknown as ConverterFaculty;
 
 const MODEL = { id: "model", kind: "model", to: "https://models.example/v1" };
 const host = (converters?: readonly ConverterFaculty[], more: Partial<HostDeclaration> = {}): HostDeclaration => ({
@@ -43,7 +42,7 @@ const host = (converters?: readonly ConverterFaculty[], more: Partial<HostDeclar
   store: { persistsAcrossCycles: true },
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
-  outward: [WIRE, HEARING],
+  outward: [WIRE],
   resilience: { wipesStateOnMismatch: false },
   ...(converters !== undefined ? { converters } : {}),
   ...more,
@@ -83,8 +82,8 @@ const altered = (events: EventLog, change: (r: LogRecord) => LogRecord | null): 
 
 test("the host declares its converters, and each start records them; one that is not wholly declared does not start the loop", () => {
   const events = createEventLog();
-  start(events, [FILTER, RENTED], cycles(said(0))).run();
-  assert.deepEqual((events.all()[0] as ManifestRecord).converters, [FILTER, RENTED]);
+  start(events, [FILTER, SCRIBE], cycles(said(0))).run();
+  assert.deepEqual((events.all()[0] as ManifestRecord).converters, [FILTER, SCRIBE]);
   start(events, [SCRIBE], cycles(said(1))).run();
   assert.deepEqual(events.all().find((r): r is GapRecord => r.kind === "gap")!.converters, [SCRIBE]);
 
@@ -96,10 +95,11 @@ test("the host declares its converters, and each start records them; one that is
   refused([SCRIBE, SCRIBE], /two converters bear one name/);
   refused([{ ...SCRIBE, takes: "" }], /what form it takes/);
   refused([{ ...SCRIBE, model: { name: "m" } }], /what fixes its model/);
-  refused([{ ...SCRIBE, model: { name: "m", version: "1", rented: "x" } }], /one of the three/);
+  refused([{ ...SCRIBE, model: { name: "m", version: "1", weights: "a".repeat(64) } }], /one of the two/);
   refused([{ ...SCRIBE, model: { name: "m", weights: "v3" } }], /sha256/);
-  refused([{ ...RENTED, via: undefined }], /rents its model outside the host/);
-  refused([{ ...SCRIBE, via: "side-door" }], /side-door, a channel the host does not declare/);
+  refused([RENTED], /has its model outside the host/);
+  refused([{ ...SCRIBE, via: "hearing" }], /has its model outside the host/);
+  refused([{ ...SCRIBE, model: { name: "m", rented: "x" } }], /has its model outside the host/);
 });
 
 test("a recording and its transcript are two data, recorded apart, and the mind reads the transcript as a conversion", () => {
@@ -112,7 +112,7 @@ test("a recording and its transcript are two data, recorded apart, and the mind 
   assert.equal(entryOf(events, "recording-0-0").datum.payload, SOUND);
   assert.equal(entryOf(events, "recording-0-0").datum.open["intake"], "recording");
   const [made] = conversions(events);
-  assert.deepEqual([made!.datumId, made!.from, made!.converter, made!.declared, made!.via], ["signal-0-0", "recording-0-0", "scribe", true, undefined]);
+  assert.deepEqual([made!.datumId, made!.from, made!.converter, made!.declared], ["signal-0-0", "recording-0-0", "scribe", true]);
   assert.equal(entryOf(events, "signal-0-0").datum.open["intake"], "conversion");
 
   // The recording is held and runs no layer; the transcript runs them all.
@@ -134,10 +134,10 @@ test("a recording and its transcript are two data, recorded apart, and the mind 
 test("a chain of converters: each step is recorded with what it was made from", () => {
   const events = createEventLog();
   const taken = { recording: { organ: "microphone", t: 1, content: SOUND }, conversions: [{ by: "filter", content: CLEAN }, { by: "scribe" }] };
-  start(events, [FILTER, RENTED], cycles(said(2, taken))).run();
-  assert.deepEqual(conversions(events).map((c) => [c.datumId, c.from, c.converter, c.via]), [
-    ["conversion-0-0-0", "recording-0-0", "filter", undefined],
-    ["signal-0-0", "conversion-0-0-0", "scribe", "hearing"],
+  start(events, [FILTER, SCRIBE], cycles(said(2, taken))).run();
+  assert.deepEqual(conversions(events).map((c) => [c.datumId, c.from, c.converter]), [
+    ["conversion-0-0-0", "recording-0-0", "filter"],
+    ["signal-0-0", "conversion-0-0-0", "scribe"],
   ]);
   assert.equal(entryOf(events, "conversion-0-0-0").datum.payload, CLEAN);
   assert.equal(store(events).verdict, "pass");
@@ -168,69 +168,33 @@ test("a conversion by a converter the host did not declare is recorded as such, 
   assert.match(store(events).detail, /scribe, a converter the host had not declared/);
 });
 
-test("an agent whose converter's model is kept outside its host is told so at each start, and not otherwise (§4)", () => {
-  const told = (events: EventLog) =>
-    events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "entry" ? [r.datum.payload as { entity?: string; value?: unknown }] : []))
-      .filter((p) => p.entity === "sense:converter-outside" || p.entity === "mind:rented-model");
-  const inputs = () => cycles(said(0), said(1), said(2), said(3));
-  const events = createEventLog();
-  start(events, [FILTER, RENTED], inputs()).run();
-  const word = {
-    entity: "sense:converter-outside",
-    value: { converters: [{ id: "scribe", takes: "sound", gives: "text", model: "stt-large", channel: "hearing", to: HEARING.to }], provider: null },
-  };
-  assert.deepEqual(told(events), [word], "once, of that converter alone, and not as a model the mind thinks with");
-  start(events, [FILTER, RENTED], inputs()).run();
-  assert.deepEqual(told(events), [word, word], "and again at the next start");
-  const own = createEventLog();
-  start(own, [FILTER, SCRIBE], inputs()).run();
-  assert.deepEqual(told(own), []);
-});
-
-test("the checker asks whether the agent was told, at each start, of what is kept outside its host (§4, §9, §13)", () => {
-  const guardian = { name: "Plone", publicKey: "key" };
-  const inputs = () => cycles(said(0), said(1), said(2));
+test("a model outside the host, the mind's or a converter's, is caught from the log, whoever wrote it (§4, §9, §13)", () => {
   const whole = createEventLog();
-  start(whole, [RENTED], inputs()).run();
-  start(whole, [RENTED], inputs()).run();
-  const c6 = checkConformance(whole).results.find((r) => r.id === "6")!;
-  assert.equal(c6.claims.find((c) => c.claim.includes("was told"))!.verdict, "pass");
+  start(whole, [SCRIBE], cycles(said(0), said(1), said(2))).run();
+  start(whole, [SCRIBE], cycles(said(3), said(4))).run();
+  assert.deepEqual(readLocalModels(whole.all()), { asked: true });
+  const claimed = checkConformance(whole).results.find((r) => r.id === "6")!.claims.find((c) => c.claim.includes("inside its host"))!;
+  assert.equal(claimed.verdict, "pass");
 
-  const isWord = (r: LogRecord, entity: string): boolean =>
-    r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === entity;
-  const reads = (log: EventLog) => readTellings(log.all());
-  const words = whole.all().filter((r) => isWord(r, "sense:converter-outside"));
-  assert.equal(words.length, 2);
-  // Not told at one of the two starts, the first or the second.
-  for (const w of words) assert.match(reads(altered(whole, (r) => (r === w ? null : r))).defect!, /the converter scribe has its model kept outside the host, by the channel hearing/);
-  // Told by one of the region in the same words, and not by the keeper.
-  const forged = altered(whole, (r) => (r === words[0] ? { ...(r as EntryActivity), datum: { ...(r as EntryActivity).datum, open: { ...(r as EntryActivity).datum.open, source: "ear" } } } : r));
-  assert.match(reads(forged).defect!, /had not been told that the converter/);
-  // Told, but not who provides: someone stood as guardian.
-  const guarded = altered(whole, (r) => (r.kind === "manifest" || r.kind === "gap" ? { ...r, guardian } : r));
-  assert.match(reads(guarded).defect!, /who provides what is kept outside its host: Plone/);
+  const starts = (r: LogRecord): boolean => r.kind === "manifest" || r.kind === "gap";
+  const atSecond = (change: object) => altered(whole, (r) => (r.kind === "gap" ? ({ ...r, ...change } as LogRecord) : r));
+  assert.match(readLocalModels(atSecond({ outward: [WIRE, MODEL] }).all()).defect!, /declares model, an outward channel to a model outside it/);
+  assert.match(readLocalModels(atSecond({ converters: [RENTED] }).all()).defect!, /the converter scribe has its model outside the host/);
+  const one = createEventLog();
+  start(one, [SCRIBE], cycles(said(0), said(1))).run();
+  const failed = store(altered(one, (r) => (r.kind === "manifest" ? { ...r, outward: [WIRE, MODEL] } : r)));
+  assert.equal(failed.verdict, "fail");
+  assert.match(failed.detail, /a model outside it/);
 
-  // A model the mind thinks with is asked for in the same way.
-  const thinking = altered(whole, (r) => (r.kind === "manifest" || r.kind === "gap" ? { ...r, outward: [...r.outward!, MODEL] } : r));
-  assert.match(reads(thinking).defect!, /thinks through a model kept outside its host, by the channel model/);
-  // And with both kept outside and someone standing as guardian, what the daemon tells is what is asked.
-  const provided = createEventLog();
-  const who = declareGuardian({ name: "the provider", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest("a document") } }, newIdentity());
-  start(provided, [RENTED], inputs(), createDataStore(), { outward: [WIRE, HEARING, MODEL], guardian: who }).run();
-  assert.deepEqual(reads(provided), { asked: true });
-  const unnamed = altered(provided, (r) => (r.kind === "manifest" ? { ...r, guardian: undefined } as unknown as LogRecord : r));
-  assert.match(reads(unnamed).defect!, /it was told the provider, and no one stood as guardian/);
-  // Under v0.4.0, whose criteria did not ask, neither is.
-  assert.deepEqual(reads(altered(thinking, (r) => (r.kind === "manifest" ? { ...r, protocol: "0.4.0", schemaVersion: 6 } : r))), { asked: false });
-});
-
-test("a start that closed no cycle after cycle-0 owes no word yet, and one with nothing outside owes none", () => {
-  const early = createEventLog();
-  start(early, [RENTED], cycles(said(0), said(1))).step();
-  assert.deepEqual(readTellings(early.all()), { asked: false });
-  const own = createEventLog();
-  start(own, [SCRIBE], cycles(said(0), said(1), said(2))).run();
-  assert.deepEqual(readTellings(own.all()), { asked: false });
+  // Under v0.4.0, which let a model be rented, it is not asked; where such a log is continued, it is asked from there on.
+  const before = altered(whole, (r) => (r.kind === "manifest" ? { ...r, protocol: "0.4.0", schemaVersion: 6, outward: [WIRE, MODEL] } : starts(r) ? { ...r, outward: [WIRE, MODEL] } as LogRecord : r));
+  assert.deepEqual(readLocalModels(before.all()), { asked: false });
+  const manifest = whole.all()[0] as ManifestRecord;
+  const gap = whole.all().find((r): r is GapRecord => r.kind === "gap")!;
+  // The start that continues it writes its gap first, and then that the law has changed.
+  const continued = (outward: GapRecord["outward"]) => [...before.all(), { ...gap, outward } as LogRecord, recordLaw("0.4.0", manifest.protocol, manifest.schemaVersion, manifest.decisions, 9)];
+  assert.deepEqual(readLocalModels(continued([WIRE])), { asked: true }, "what v0.4.0 allowed stands");
+  assert.match(readLocalModels(continued([WIRE, MODEL])).defect!, /declares model/);
 });
 
 test("a taking in that is not soundly said is refused before the cycle begins, and nothing of it is recorded", () => {
@@ -261,7 +225,6 @@ test("the checker finds what the log does not bear out", () => {
   fails((r) => (is(r, "conversion") ? null : r), /signal-0-0 entered as a conversion and no record says/);
   fails((r) => (is(r, "recording") ? null : r), /names recording-0-0 as what it was made from/);
   fails((r) => (is(r, "recording") ? { ...(r as RecordingActivity), digest: "c".repeat(64) } : r), /does not match its digest/);
-  fails((r) => (is(r, "conversion") ? { ...(r as ConversionActivity), via: "hearing" } : r), /not the channel declared for it/);
   fails((r) => (is(r, "conversion") ? { ...(r as ConversionActivity), from: { organ: "microphone", takenAt: 1, digest: "short", kept: false as const } } : r), /does not give its organ, its time and its digest/);
 });
 

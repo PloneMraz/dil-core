@@ -17,11 +17,12 @@ import {
 import { persistence, type PredictRule } from "../loop/layers/t5.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
-import { recordEmission, type EmissionActivity, type EntryActivity, type GapRecord, type ManifestRecord } from "../store/resist-event.js";
+import { recordEmission, type EmissionActivity, type GapRecord, type ManifestRecord } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
 import { isOutsideHost, type HostDeclaration } from "../host/declaration.js";
 
 const REGION = { id: "wire", kind: "region", to: "the weather service" };
+const ARCHIVE = { id: "archive", kind: "archive", to: "a place for closed stretches of the log" };
 const MODEL = { id: "model", kind: "model", to: "https://models.example/v1" };
 
 const host = (outward: HostDeclaration["outward"]): HostDeclaration => ({
@@ -76,9 +77,9 @@ test("the log's first record says what the host declared can leave it, and each 
   const manifest = events.all()[0] as ManifestRecord;
   assert.deepEqual(manifest.outward, [REGION]);
 
-  run(events, [REGION, MODEL], 2); // the host comes up again, with a model outside it
+  run(events, [REGION, ARCHIVE], 2); // the host comes up again, with another way out
   const gap = events.all().find((r): r is GapRecord => r.kind === "gap")!;
-  assert.deepEqual(gap.outward, [REGION, MODEL], "the declaration that holds from this start");
+  assert.deepEqual(gap.outward, [REGION, ARCHIVE], "the declaration that holds from this start");
 });
 
 test("an emission for the region names the channel it left by; one to the agent's own store names none", () => {
@@ -120,42 +121,47 @@ test("an address is inside the host only on the host itself", () => {
   assert.equal(isOutsideHost("not an address"), true);
 });
 
-// ── What is sent a model outside the host is read from the trace too ──
+// ── No model outside the host (v0.4.1 §9) ──
 
-import { recordExchange } from "../store/resist-event.js";
+import { checkPrecondition } from "../precondition/gate.js";
+import { deserializeEventRecord, serializeEventRecord } from "../store/event-sink.js";
+import { recordExchange, type LogRecord } from "../store/resist-event.js";
 
-test("something sent a model outside the host by a channel the host had not declared is caught from the trace", () => {
-  const sent = [{ role: "user", content: "what the store holds" }];
-  const declared = createEventLog();
-  run(declared, [REGION, MODEL], 2);
-  declared.append(recordExchange("cycle-1", 1, 5, { to: MODEL.to, model: "hosted", via: "model", sent, returned: { ok: true, text: "{}" } }, 1));
-  assert.notEqual(store6(declared).verdict, "fail", store6(declared).detail);
+const SENT = [{ role: "user", content: "what the store holds" }];
+const sentTo = (to: string, via?: string) =>
+  recordExchange("cycle-1", 1, 5, { to, model: "m", ...(via !== undefined ? { via } : {}), sent: SENT, returned: { ok: true } }, 1);
 
-  const undeclared = createEventLog();
-  run(undeclared, [REGION], 2); // the host never said it had a way out to a model
-  undeclared.append(recordExchange("cycle-1", 1, 5, { to: MODEL.to, model: "hosted", via: "model", sent, returned: { ok: true, text: "{}" } }, 1));
-  assert.equal(store6(undeclared).verdict, "fail");
-  assert.match(store6(undeclared).detail, /something left by "model", a channel the host had not declared/);
+test("a host that declares a way out to a model does not start", () => {
+  const g = checkPrecondition(host([REGION, MODEL]));
+  assert.equal(g.outcome, "non-start");
+  assert.match(g.checks.find((c) => c.id === "OUT")!.detail, /model leads to a model outside the host/);
+});
 
+test("what the mind sent a model outside the host is caught from the trace, by a named channel or none", () => {
+  for (const line of [sentTo(MODEL.to, "model"), sentTo(MODEL.to), sentTo("http://192.168.1.20:8080/v1")]) {
+    const events = createEventLog();
+    run(events, [REGION], 2);
+    events.append(line);
+    assert.equal(store6(events).verdict, "fail");
+    assert.match(checkConformance(events).results.find((r) => r.id === "6")!.claims.find((c) => c.claim.includes("inside its host"))!.verdict, /fail/);
+  }
   const inside = createEventLog();
   run(inside, [REGION], 2);
-  inside.append(recordExchange("cycle-1", 1, 5, { to: "http://127.0.0.1:8080/v1", sent, returned: { ok: true, text: "{}" } }, 1));
+  inside.append(sentTo("http://127.0.0.1:8080/v1"));
   assert.notEqual(store6(inside).verdict, "fail", "a model inside the host: nothing left it");
 });
 
-test("an agent that thinks through a model kept outside its host is told so at each start, and not otherwise (§9, §11 A rented model)", () => {
-  const told = (events: EventLog) =>
-    events.all()
-      .filter((r): r is EntryActivity => r.kind === "activity" && r.activityKind === "entry")
-      .map((r) => r.datum.payload as { entity?: string; value?: unknown })
-      .filter((p) => p.entity === "mind:rented-model");
-  const rented = createEventLog();
-  run(rented, [REGION, MODEL], 4);
-  assert.deepEqual(told(rented), [{ entity: "mind:rented-model", value: { channels: [{ id: MODEL.id, to: MODEL.to }], provider: null } }], "once, with what the host declares; no one stands as guardian, and it says so");
-  run(rented, [REGION, MODEL], 4);
-  assert.equal(told(rented).length, 2, "and again at the next start");
-  // A model in the host is no outward channel: nothing is told.
-  const own = createEventLog();
-  run(own, [REGION], 4);
-  assert.equal(told(own).length, 0);
+test("a log of v0.4.0, which let a model be rented, is still read and judged by its own law", () => {
+  const under040 = (outward: HostDeclaration["outward"]): EventLog => {
+    const whole = createEventLog();
+    run(whole, [REGION], 2);
+    const log = createEventLog();
+    for (const r of whole.all()) log.append(r.kind === "manifest" ? ({ ...r, protocol: "0.4.0", schemaVersion: 6, outward } as LogRecord) : r);
+    log.append(sentTo(MODEL.to, "model"));
+    return log;
+  };
+  assert.notEqual(store6(under040([REGION, MODEL])).verdict, "fail", store6(under040([REGION, MODEL])).detail);
+  assert.match(store6(under040([REGION])).detail, /something left by "model", a channel the host had not declared/);
+  const line = sentTo(MODEL.to, "model");
+  assert.deepEqual(deserializeEventRecord(serializeEventRecord(line)), line, "the channel it went by is kept");
 });

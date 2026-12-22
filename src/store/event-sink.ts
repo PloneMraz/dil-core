@@ -278,7 +278,6 @@ export interface SerializedConversion {
   readonly cycleMark: number;
   readonly from: string | UnkeptRecording;
   readonly converter: string;
-  readonly via?: string;
   readonly declared?: true;
   readonly t: number;
 }
@@ -431,7 +430,6 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
     case "conversion":
       return {
         form: "conversion", datumId: rec.datumId, cycleMark: rec.cycleMark, from: rec.from, converter: rec.converter,
-        ...(rec.via !== undefined ? { via: rec.via } : {}),
         ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
         t: rec.t,
       };
@@ -934,7 +932,6 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
   if (rec.form === "conversion") {
     return {
       kind: "activity", activityKind: "conversion", datumId: rec.datumId, cycleMark: rec.cycleMark, from: rec.from, converter: rec.converter,
-      ...(rec.via !== undefined ? { via: rec.via } : {}),
       ...(rec.declared !== undefined ? { declared: rec.declared } : {}),
       t: rec.t,
     };

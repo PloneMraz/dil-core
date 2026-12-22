@@ -337,8 +337,9 @@ export interface EmissionActivity {
  * sent a model it thinks with, and what came back, exactly as it was. So that when
  * something went wrong it can be told whether the model was told the wrong thing
  * or the model made the wrong thing of it (Plone, 2026-11-11). Recorded for a
- * model inside the host as for one outside it; where it is outside, what was
- * sent left the host, by the outward channel the host declared for it (`via`).
+ * model inside the host as for one outside it. A log of v0.4.0 may show one
+ * outside, with the outward channel it went by (`via`); from v0.4.1 on none may
+ * be (§9), and the checker fails a log that shows it.
  * Like an emission's, the line is the cycle datum's.
  */
 export interface ExchangeActivity {
@@ -554,8 +555,6 @@ export interface ConversionActivity {
   readonly from: string | UnkeptRecording;
   /** The converter, by the name the host declared. */
   readonly converter: string;
-  /** The outward channel declared for it, where its model runs outside the host. */
-  readonly via?: string;
   /** True where the host had declared the converter; absent where it had not. */
   readonly declared?: true;
   readonly t: number;
@@ -646,15 +645,13 @@ export interface ReactionDeclared {
 
 /**
  * A converter as the host declared it (v0.4.1 §4): its name, the form it takes
- * and the form it gives, its model by name and by what fixes it, and the outward
- * channel what it is sent leaves by, where the model runs outside the host.
+ * and the form it gives, and its model by name and by what fixes it.
  */
 export interface ConverterDeclared {
   readonly id: string;
   readonly takes: string;
   readonly gives: string;
-  readonly model: { readonly name: string; readonly weights?: string; readonly version?: string; readonly rented?: string };
-  readonly via?: string;
+  readonly model: { readonly name: string; readonly weights?: string; readonly version?: string };
 }
 
 /** An outward channel as the host declared it: its name, what it leads to, and where. */
@@ -1449,11 +1446,9 @@ export function recordConversion(
   converter: string,
   t: number,
   declared: boolean,
-  via?: string,
 ): ConversionActivity {
   return {
     kind: "activity", activityKind: "conversion", datumId, cycleMark, from, converter,
-    ...(via !== undefined ? { via } : {}),
     ...(declared ? { declared: true as const } : {}),
     t,
   };

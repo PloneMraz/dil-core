@@ -74,7 +74,6 @@ import { measureAbsorption } from "./absorption.js";
 import { openHostStore, type HostStore } from "./host-store.js";
 import { collectManifest } from "./manifest.js";
 import type { HostSource } from "./host-source.js";
-import { TOLD_CONVERTER_OUTSIDE, TOLD_RENTED_MODEL } from "./tellings.js";
 import { DIL_CLAIM, advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
 
 export interface DaemonDeps {
@@ -421,10 +420,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   let termSaid = false;
   /** The agent was told of the guardian's window, since it opened or since this start. */
   let windowSaid = false;
-  /** The agent was told, since this start, that it thinks through a model kept outside its host. */
-  let rentedSaid = false;
-  /** And of the converters whose model is kept outside the host. */
-  let convertedOutsideSaid = false;
   const samePerson = (a: { readonly publicKey: string; readonly identity?: string }, g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
     a.publicKey === g.publicKey || (a.identity !== undefined && a.identity === g.identity?.digest);
   const isRefused = (g: { readonly publicKey: string; readonly identity?: { readonly digest: string } }): boolean =>
@@ -641,54 +636,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `door:turned-away:${what}`, value: { times: t.times, why: t.why, ...outsideWord(t.by, "none") } }, t: clockNow() });
     }
     turned.clear();
-  };
-  /**
-   * The agent is told that it thinks through a model kept outside its host
-   * (v0.4.0 §9 "The model is a mechanism of the mind, wherever it runs"): once
-   * at each start that finds one declared, not into cycle-0, not each cycle.
-   * What is told is what the host declares and who provides, and no counsel:
-   * whether to ask for a model of its own is the agent's.
-   */
-  const sayRented = (): void => {
-    if (!cycle || rentedSaid || cycle.cycleCount() < 1) return;
-    rentedSaid = true;
-    const rented = deps.host.outward.filter((c) => c.kind === "model");
-    if (rented.length === 0) return;
-    ownSignals.push({
-      source_id: OWN_CHANNEL,
-      raw_payload: {
-        entity: TOLD_RENTED_MODEL,
-        value: { channels: rented.map((c) => ({ id: c.id, to: c.to })), provider: standingGuardian()?.name ?? null },
-      },
-      t: clockNow(),
-    });
-  };
-  /**
-   * And that what it reads of an organ's recordings comes through a converter
-   * whose model is kept outside its host (v0.4.1 §4; Plone, 2026-12-22): whoever
-   * keeps that model can alter what the organ took in before the mind has read
-   * any of it. Told as a rented model of the mind's is: once at each start, not
-   * into cycle-0, what the host declares and who provides, and no counsel.
-   */
-  const sayConvertedOutside = (): void => {
-    if (!cycle || convertedOutsideSaid || cycle.cycleCount() < 1) return;
-    convertedOutsideSaid = true;
-    const outside = (deps.host.converters ?? []).filter((c) => c.via !== undefined);
-    if (outside.length === 0) return;
-    ownSignals.push({
-      source_id: OWN_CHANNEL,
-      raw_payload: {
-        entity: TOLD_CONVERTER_OUTSIDE,
-        value: {
-          converters: outside.map((c) => ({
-            id: c.id, takes: c.takes, gives: c.gives, model: c.model.rented ?? c.model.name,
-            channel: c.via!, to: deps.host.outward.find((o) => o.id === c.via)!.to,
-          })),
-          provider: standingGuardian()?.name ?? null,
-        },
-      },
-      t: clockNow(),
-    });
   };
   /**
    * Before a refusal takes effect, an agent that would be left with no one to
@@ -1254,8 +1201,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     sayTerm();
     termPasses();
     sayWindow();
-    sayRented();
-    sayConvertedOutside();
     sayTurnedAway();
     const sensed = partRuns.sensing ? deps.source.next() : null;
     // Silence turns no cycle of itself. Where an expectation has waited its whole
@@ -1313,8 +1258,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const gate = checkPrecondition(deps.host);
       if (gate.outcome !== "qualify") return gate;
       windowSaid = false;
-      rentedSaid = false;
-      convertedOutsideSaid = false;
 
       // The host's store is opened: the protocol's store law, laid on the
       // substrate the host declares. Without a declared substrate, fall back to the in-memory fixtures —
@@ -1350,7 +1293,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // And what its substrate does of itself (v0.4.0 §6.5): declared like its channels, and recorded with them.
       const reactions = (deps.host.reactions ?? []).map((r) => ({ id: r.id, to: r.to, ...(r.via !== undefined ? { via: r.via } : {}) }));
       // And what changes the form of what its organs take in, before the mind reads it (v0.4.1 §4).
-      const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model }, ...(c.via !== undefined ? { via: c.via } : {}) }));
+      const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model } }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.
@@ -1666,7 +1609,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // guardian who stands, or the position where no one does.
         provider: () => standingGuardian()?.name ?? "the guardian's position",
         reactions: new Map(reactions.map((r) => [r.id, r.via !== undefined ? { via: r.via } : {}])),
-        converters: new Map(converters.map((c) => [c.id, c.via !== undefined ? { via: c.via } : {}])),
+        converters: new Set(converters.map((c) => c.id)),
       });
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files

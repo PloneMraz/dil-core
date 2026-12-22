@@ -43,8 +43,7 @@ export function readConversions(records: readonly LogRecord[]): ConversionReadin
   let asked = schema >= RECORDED_APART_SINCE;
   // What the host declares, from the last start before each place. Undefined on
   // a log with no declaration (a fixture): who declared what is then not asked.
-  let converters: Map<string, string | undefined> | undefined;
-  let outward = new Set<string>();
+  let converters: Set<string> | undefined;
   /** Entered as one of the two, and not yet said to be so by a record of its own. */
   const awaiting = new Map<string, { readonly as: string; readonly payload: unknown; readonly cycle: number | null }>();
   /** What a conversion may name: recordings and conversions the log has said are such. */
@@ -58,8 +57,7 @@ export function readConversions(records: readonly LogRecord[]): ConversionReadin
       continue;
     }
     if (r.kind === "manifest" || r.kind === "gap") {
-      converters = new Map((r.converters ?? []).map((c) => [c.id, c.via]));
-      outward = new Set((r.outward ?? []).map((c) => c.id));
+      converters = new Set((r.converters ?? []).map((c) => c.id));
       continue;
     }
     if (schema < RECORDED_APART_SINCE || r.kind !== "activity") continue;
@@ -86,12 +84,7 @@ export function readConversions(records: readonly LogRecord[]): ConversionReadin
       ) {
         return defect(`the conversion ${r.datumId} was made of a recording that was not kept, and does not give its organ, its time and its digest, and say it was not kept`);
       }
-      if (converters !== undefined) {
-        if (!converters.has(r.converter)) return defect(`the conversion ${r.datumId} was made by ${r.converter}, a converter the host had not declared`);
-        if (converters.get(r.converter) !== r.via || (r.via !== undefined && !outward.has(r.via))) {
-          return defect(`what ${r.converter} was sent for ${r.datumId} left by ${r.via ?? "no named channel"}, not the channel declared for it`);
-        }
-      }
+      if (converters !== undefined && !converters.has(r.converter)) return defect(`the conversion ${r.datumId} was made by ${r.converter}, a converter the host had not declared`);
       awaiting.delete(r.datumId);
       known.add(r.datumId);
     } else if (r.activityKind === "cycle-seal") {

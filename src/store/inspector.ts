@@ -135,7 +135,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       case "recording":
         return `  #${i}  [recording] ${r.datumId} what ${r.organ} took in at ${clock(r.takenAt)}, sha256 ${r.digest.slice(0, 12)}… (c${r.cycleMark}) ${clock(r.t)}`;
       case "conversion":
-        return `  #${i}  [conversion] ${r.datumId} made by ${r.converter}${r.declared ? "" : " (not declared)"}${r.via !== undefined ? ` via ${r.via}` : ""} from ${typeof r.from === "string" ? r.from : `a recording of ${r.from.organ}, not kept`} (c${r.cycleMark}) ${clock(r.t)}`;
+        return `  #${i}  [conversion] ${r.datumId} made by ${r.converter}${r.declared ? "" : " (not declared)"} from ${typeof r.from === "string" ? r.from : `a recording of ${r.from.organ}, not kept`} (c${r.cycleMark}) ${clock(r.t)}`;
       case "cast":
         return `  #${i}  [cast] ${r.datumId} expects ${typeof r.predicted === "string" ? r.predicted : preview(r.predicted)} of ${r.of} within ${r.wait.cycles !== undefined ? `${r.wait.cycles} cycle(s)` : `${r.wait.ms} ms`}${r.emission !== undefined ? `, born with #${r.emission}` : ""}${r.revises !== undefined ? `, revising #${r.revises}` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
       case "exchange":

@@ -124,37 +124,29 @@ export interface ConverterFaculty {
    * The model that does the work — an algorithm of any kind, a rule written by
    * hand among them — by its name, and by the one thing that fixes which it is:
    * `weights`, the sha256 (hex) of its weights; `version`, that of a rule
-   * written by hand; `rented`, the name its service gives a model rented
-   * outside the host, whose weights the host cannot see.
+   * written by hand. It runs inside the host (§4): there is no way to declare
+   * one that does not.
    */
   readonly model: {
     readonly name: string;
     readonly weights?: string;
     readonly version?: string;
-    readonly rented?: string;
   };
-  /**
-   * The outward channel what it is sent leaves by, where its model runs outside
-   * the host: one the host declares. Its `kind` is the host's to name; `model`
-   * is that of a model the mind thinks with. The agent is told of a converter
-   * that has one, at each start, apart from those.
-   */
-  readonly via?: string;
 }
 
 /**
  * A way by which content can leave the host (protocol v0.4.0 §4, §9 "What leaves
  * the store"): "the host MUST declare every outward channel it has, every way
- * by which content can leave it, the endpoint of a model the mind runs on among
- * them when that model is outside the host."
+ * by which content can leave it". None may lead to a model (v0.4.1 §4, §9): what
+ * the agent thinks and senses with runs inside the host.
  */
 export interface OutwardChannel {
   /** The name the log knows it by: an emission that leaves by it says so. */
   readonly id: string;
   /**
    * What it leads to: `region`, the field the agent acts on (where its
-   * emissions go); `model`, the endpoint of a model the mind runs on, outside
-   * the host; or what else the host names.
+   * emissions go); or what else the host names. `model`, the endpoint of a
+   * model outside the host, is refused at the gate (v0.4.1 §9).
    */
   readonly kind: string;
   /** Where it leads, as the host names it: a description, or an address. */
