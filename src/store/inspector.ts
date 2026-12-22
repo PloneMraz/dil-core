@@ -74,7 +74,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       return `  #${i}  [opening] to ${r.reader}, to ${r.may}, by ${r.way}, from ${clock(r.from)} until ${clock(r.until)}${r.ends !== undefined ? " (ending the one before)" : ""} ${clock(r.t)}`;
     }
     if (r.kind === "delegation") {
-      return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "named"} ${r.name}: ${r.may.join(", ") || "-"}${r.withdrawn ? "" : ", awaiting its confirmation"} (c${r.cycle}) ${clock(r.t)}`;
+      return `  #${i}  [delegation] ${r.withdrawn ? "withdrawn from" : "named"} ${r.name}: ${r.may.join(", ") || "-"}${r.withdrawn ? (r.ends !== undefined ? `, ending ${r.ends.length} opening(s) made under it` : "") : ", awaiting its confirmation"} (c${r.cycle}) ${clock(r.t)}`;
     }
     if (r.kind === "delegate-answer") {
       const what = r.answer === "confirm" ? "confirms" : r.answer === "decline" ? "declines" : "gives up";

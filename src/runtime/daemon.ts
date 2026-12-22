@@ -934,7 +934,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   function rightOf(may: May, key: string): { reader: string; until: number } {
     const held = openings.last(may);
     if (held === undefined || keyDigest(key) !== held.digest) {
-      throw new StoreClosedError(`no right to ${may} goes with this key: it was never issued, or a later one ended it`);
+      throw new StoreClosedError(`no right to ${may} goes with this key: it was never issued, or a later one ended it, or it ended with the position it was issued under`);
     }
     if (held.lapsed === true) throw new StoreClosedError("this opening went with a position its reader no longer holds, or was made before a start that ended it");
     if (clockNow() >= held.until) throw new StoreClosedError("the term of this opening has ended");
@@ -1111,9 +1111,13 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           refuse(a.kind, "", "it names nothing the keeper can act on");
           return;
         }
-        events.append(recordDelegation({ name, publicKey: (held ?? waiting)!.publicKey, may: [], withdrawn: true, cycle: cycle.cycleCount() - 1, t: clockNow() }));
-        delegates.delete(name);
-        named.delete(name);
+        // What was opened under it ends with it, and the record names what it ended (Plone, 2026-12-22).
+        const t = clockNow();
+        const record = recordDelegation({
+          name, publicKey: (held ?? waiting)!.publicKey, may: [], withdrawn: true, ends: openings.ofDelegate(name, t), cycle: cycle.cycleCount() - 1, t,
+        });
+        events.append(record);
+        readInto(events.size() - 1, record);
         const naming = held?.naming ?? waiting!.seq;
         deps.onHolderNotice?.({ to: name, role: "delegate", kind: "withdrawn", naming });
         if (held !== undefined) tellGuardianOfDelegate("delegate-ended", name, held, "withdrawn");

@@ -442,6 +442,99 @@ test("what a refusal ended is ended: a delegate's opening after it, within the t
   assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
 });
 
+test("taking a delegation back ends at once what was opened under it, to read and to alter, and the record names what it ended (v0.4.1 §9)", () => {
+  const delegate = newIdentity();
+  const tick = { cycle: 0 };
+  const m = make({
+    cycles: 12, delegates: { "the physician": delegate },
+    rule: commanding(new Map<number, unknown>([
+      [1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read", "alter"] }],
+      [4, { kind: "withdraw", name: "the physician" }],
+      [6, { kind: "open-store", reader: "the physician", until: 1_000_000 + HOUR }],
+      [7, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }],
+      [9, { kind: "withdraw", name: "the physician" }],
+    ]), tick),
+  });
+  const step = (n: number): void => {
+    for (let i = 0; i < n; i++) {
+      tick.cycle = m.daemon.cyclesRun();
+      m.step();
+    }
+  };
+  const taken = () => m.events.all().filter((r): r is DelegationRecord => r.kind === "delegation" && r.withdrawn === true);
+  step(3);
+  const read = m.daemon.askOpening(m.ask(delegate, "the physician", "delegation"), DELEGATE_SHOWN);
+  const alter = m.daemon.askOpening(m.ask(delegate, "the physician", "delegation", "alter"), DELEGATE_SHOWN);
+  const reading = m.daemon.reading(read);
+  assert.ok(reading.events.size() > 0);
+  step(2); // at cycle 4 the agent takes it back
+  assert.deepEqual(taken()[0]!.ends, [keyDigest(read), keyDigest(alter)]);
+  assert.throws(() => m.daemon.reading(read), /ended with the position it was issued under/);
+  assert.throws(() => reading.events.all(), StoreClosedError, "what was open already closes too");
+  assert.throws(() => m.daemon.alter(alter, "signal-0-0", { payload: { entity: "weather", value: "fog" } }), StoreClosedError);
+
+  // What the agent opened to the same reader by consent is another act of its own: taking a delegation back leaves it.
+  step(5);
+  assert.equal(m.opened.length, 1);
+  assert.equal(openings(m.events).at(-1)!.ends, undefined, "the key it would have ended was ended already");
+  assert.equal(taken().length, 2);
+  assert.equal(taken()[1]!.ends, undefined);
+  assert.ok(m.daemon.reading(m.opened[0]!.readKey).events.size() > 0);
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+
+  // Read from the trace: a taking back that does not say what it ended, or names what did not stand under it, is caught.
+  const forged = (ends: readonly string[] | undefined): EventLog => {
+    const log = createEventLog();
+    for (const r of m.events.all()) log.append(r === taken()[0] ? { ...taken()[0]!, ends } as DelegationRecord : r);
+    return log;
+  };
+  assert.match(store6(forged(undefined)).detail, /its key to read was valid, and the record does not name it as ended/);
+  assert.match(store6(forged([keyDigest(read), keyDigest(alter), keyDigest("another")])).detail, /did not stand under it/);
+});
+
+test("a delegation taken back ends a key issued before the host went down, and it stays ended after the next start", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-opening-taken-back-"));
+  try {
+    const delegate = newIdentity();
+    const host = hostWith({ store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: fixtureBackup(root) } });
+    const tick = { cycle: 0 };
+    const time = { now: 1_000_000 };
+    const up = (at: Map<number, unknown>) => {
+      let daemon: ReturnType<typeof createDaemon> | undefined;
+      const named = fixtureDelegates({ keys: { "the physician": delegate }, daemon: () => daemon, now: () => time.now });
+      const d = (daemon = createDaemon({
+        host, now: () => time.now, onHolderNotice: named.onHolderNotice,
+        source: scriptedSource(Array.from({ length: 4 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i }, t: i }], changes: [] }))),
+        layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: fixtureHeld(commanding(at, tick)) }), t6: createT6(), t7: createT7(), t8: createT8() },
+        glob: createGlobMod({ appraisalGain: 1 }, 0),
+        initialEmission: { action: "boot" },
+      }));
+      assert.equal(d.start().outcome, "qualify");
+      return { d, step: (n: number): void => { for (let i = 0; i < n; i++) { tick.cycle = d.cyclesRun(); time.now += 10; d.step(); } } };
+    };
+    const a = up(new Map<number, unknown>([[1, { kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may: ["read"] }]]));
+    a.step(3);
+    const key = a.d.askOpening(signAsk({ reader: "the physician", way: "delegation", may: "read", until: time.now + HOUR, t: time.now }, delegate.privateKey), DELEGATE_SHOWN);
+    a.d.close();
+    const at = a.d.cyclesRun();
+
+    const b = up(new Map<number, unknown>([[at + 1, { kind: "withdraw", name: "the physician" }]]));
+    assert.ok(b.d.reading(key).events.size() > 0, "it stands across the stop");
+    b.step(3);
+    assert.throws(() => b.d.reading(key), StoreClosedError);
+    b.d.close();
+    const c = up(new Map());
+    assert.throws(() => c.d.reading(key), StoreClosedError);
+    c.d.close();
+    const log = createEventLog();
+    for (const r of readLogRecords(layoutFor(root).eventLog, fixtureCipher(root))) log.append(r);
+    assert.deepEqual(log.all().filter((r): r is DelegationRecord => r.kind === "delegation").map((r) => r.ends), [undefined, [keyDigest(key)]]);
+    assert.notEqual(store6(log).verdict, "fail", store6(log).detail);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a delegation the agent made is still there after the host went down and came up", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-rights-"));
   try {

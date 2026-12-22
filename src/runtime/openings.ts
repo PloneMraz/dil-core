@@ -12,6 +12,9 @@
  * A right by guardianship goes with the position. Where another person is declared
  * in it at a start, or none, the gap says so, and the key of the one before opens
  * nothing more; the next opening within its term still names it as ended.
+ *
+ * A right by delegation ends when the agent takes the delegation back, and the
+ * record of that names the key it ends (v0.4.1 §9; Plone, 2026-12-22).
  */
 
 import type { GuardianDeclared, LogRecord } from "../store/resist-event.js";
@@ -47,6 +50,8 @@ export interface Openings {
   last(may: May): Held | undefined;
   /** The keys last issued by guardianship to this name: what a refusal that takes effect ends. */
   ofGuardian(name: string): readonly string[];
+  /** The keys by delegation to this name whose term has not passed: what taking the delegation back ends. */
+  ofDelegate(name: string, now: number): readonly string[];
   state(): HeldOpenings;
   load(kept: HeldOpenings): void;
   /** Openings of a log kept before they were: a start then took every right away. They are only named as ended. */
@@ -63,6 +68,8 @@ export function createOpenings(): Openings {
       held = { ...held, [r.may]: { digest: r.key, reader: r.reader, way: r.way, from: r.from, until: r.until, ...(by !== undefined ? { by } : {}) } };
     } else if (r.kind === "refused") {
       for (const may of RIGHTS) if (held[may] !== undefined && r.ends.includes(held[may].digest)) held = { ...held, [may]: undefined };
+    } else if (r.kind === "delegation" && r.withdrawn) {
+      for (const may of RIGHTS) if (held[may]?.way === "delegation" && held[may].reader === r.name) held = { ...held, [may]: undefined };
     } else if (r.kind === "gap") {
       for (const may of RIGHTS) {
         const h = held[may];
@@ -70,14 +77,16 @@ export function createOpenings(): Openings {
       }
     }
   };
+  const by = (way: Way, name: string): Held[] =>
+    RIGHTS.flatMap((may) => {
+      const h = held[may];
+      return h !== undefined && h.way === way && h.reader === name ? [h] : [];
+    });
   return {
     read,
     last: (may) => held[may],
-    ofGuardian: (name) =>
-      RIGHTS.flatMap((may) => {
-        const h = held[may];
-        return h !== undefined && h.way === "guardianship" && h.reader === name ? [h.digest] : [];
-      }),
+    ofGuardian: (name) => by("guardianship", name).map((h) => h.digest),
+    ofDelegate: (name, now) => by("delegation", name).filter((h) => h.until > now).map((h) => h.digest),
     state: () => held,
     load: (kept) => void (held = { ...kept }),
     loadPast(records) {

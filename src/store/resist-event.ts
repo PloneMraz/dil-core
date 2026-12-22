@@ -857,7 +857,9 @@ export interface OpeningRecord {
  * `[event]` log." Who, by the public half of their identity; what they may do;
  * until when, if it ends. `withdrawn` on a later record takes it back. It is a
  * naming: it gives no right and holds no key until the one named confirms it
- * (`delegate-answer`; Plone, 2026-11-19).
+ * (`delegate-answer`; Plone, 2026-11-19). `ends` on the record that takes it
+ * back: the digests of the keys issued under it whose term had not passed, which
+ * open nothing from here on (v0.4.1 §9; Plone, 2026-12-22).
  */
 export interface DelegationRecord {
   readonly kind: "delegation";
@@ -868,6 +870,7 @@ export interface DelegationRecord {
   readonly may: readonly string[];
   readonly until?: number;
   readonly withdrawn?: true;
+  readonly ends?: readonly string[];
   /** The cycle in which the agent made it. */
   readonly cycle: number;
   readonly t: number;
@@ -1381,6 +1384,7 @@ export function recordDelegation(d: Omit<DelegationRecord, "kind">): DelegationR
     may: [...d.may],
     ...(d.until !== undefined ? { until: d.until } : {}),
     ...(d.withdrawn ? { withdrawn: true as const } : {}),
+    ...(d.ends !== undefined && d.ends.length > 0 ? { ends: [...d.ends] } : {}),
     cycle: d.cycle, t: d.t,
   };
 }
