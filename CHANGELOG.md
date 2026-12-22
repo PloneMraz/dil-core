@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: cố định model bằng digest; vòng lặp không khởi động với model khác
+**Commit:** `ade2d6d`
+
+Bước 1 của việc thay model, Plone duyệt ngày 2026-12-22. Bước này giữ model đứng yên. Quy trình thay (báo cáo, hai lần đồng thuận, chạy thử, thời hạn chờ) chưa có code.
+
+- **Nạp từ tệp:** `loadModel` (và `loadRule` cho quy tắc của T5) đọc tệp, tự tính digest, rồi chạy đúng những byte vừa đọc ([src/mind/load.ts](src/mind/load.ts), [src/store/held-model.ts](src/store/held-model.ts)). Code của model phải gói trong một tệp.
+- **Log:** mỗi lần khởi động ghi trường `models`, gồm tên, digest và từng tệp; hoặc ghi danh sách rỗng khi chưa có model.
+- **Từ chối:** model khác, thiếu model, hoặc trên kho thật mà model không có digest thì vòng lặp không khởi động. Lần thử sai để lại bản ghi `turned-away` nếu log đã có, và agent được báo ở lần khởi động kế tiếp.
+- **Chỗ trống:** agent khởi đầu không có model thì được đặt model đầu tiên một lần. Recovery về trước lúc đó không mở lại chỗ trống, nếu không thì recovery thành đường vòng để chọn model. Điều này đã thêm vào luật (protocol §9, spec §9).
+- **Backup** giữ tệp model, chia mảnh 16 MiB, niêm phong như các phần khác. `dil-keeper open-backup` ghi chúng ra. Recovery sang host khác kiểm model trước khi nhận log.
+- **Checker** thêm một phép kiểm ở tiêu chí 6 ([src/conformance/named-models.ts](src/conformance/named-models.ts)).
+- **Phá tương thích:** trên kho thật, model hoặc quy tắc T5 truyền vào dưới dạng đối tượng thì không khởi động được nữa. Log v0.4.1 thử nghiệm viết trước thay đổi này không có `models` nên không đạt tiêu chí 6. Log v0.4.0 vẫn được xét theo luật của nó.
+- **Giới hạn:** digest chỉ phủ các tệp được khai. Code của model tự mở tệp khác thì không phát hiện được. Transducer ở T3, chỗ của cầu nối sau này, chưa được ghi digest. Ai sửa được chính dil-core trên máy thì gỡ được phép chặn.
+- **Kiểm chứng:** 636 test qua, trong đó 8 test mới ([src/runtime/model.test.ts](src/runtime/model.test.ts)).
+
 ### feat: thay model phải có báo cáo hỏng và sự đồng thuận của cả agent lẫn guardian
 **Commit:** `c1123d7`
 
