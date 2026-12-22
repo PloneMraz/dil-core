@@ -6,6 +6,16 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: host được trao lệnh của mind, và log nêu mismatch nào chưa được nghĩ tới
+**Commit:** `566d364`
+
+Plone duyệt ngày 2026-12-22. Hai điểm còn lại trong bốn điểm thấy được khi soạn thiết kế đo giá trị của mismatch.
+
+- **Lệnh của mind tới tay host** ([src/runtime/host-source.ts](src/runtime/host-source.ts)): `deliver(response, commands)` trao thêm các hành động mind ra lệnh trong chu kỳ, theo thứ tự. Trước đó `deliver` chỉ có hành động khép chu kỳ (`respond`), còn lệnh thật nằm ở `daemon.lastResult().tests`, trong khi log đã ghi là lệnh ấy đi ra region. Khi effector dừng thì không trao gì; việc gửi người giữ cửa không nằm trong đó. Host viết theo kiểu cũ vẫn chạy như trước. `scriptedSource` có thêm `commanded`.
+- **Mismatch chưa được nghĩ tới** ([src/store/resist-event.ts](src/store/resist-event.ts)): mind nghĩ một số lần có hạn mỗi chu kỳ. Bản ghi đóng chu kỳ nay có `passedOver`, nêu từng mismatch hay lần im lặng mà mind được báo nhưng không nghĩ tới, trỏ tới datum hoặc bản ghi scar, kèm lý do: hết lượt (`allowance`), hoặc im lặng kéo dài đã nghĩ lúc mới bắt đầu (`thought-on-before`). Chu kỳ không bỏ qua gì thì bản ghi giống hệt trước.
+- **Không đổi:** số lượt nghĩ vẫn là 1, và mismatch nào được nghĩ tới vẫn theo thứ tự tín hiệu host đưa vào. Không luật nào đổi, và checker chưa xét `passedOver`.
+- **Kiểm chứng:** thêm 5 test, 627 test qua.
+
 ### feat: sự im lặng tới được mind, và model nói được hành động của nó sẽ mang gì về
 **Commit:** `a1fac37`
 
