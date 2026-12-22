@@ -22,8 +22,12 @@
  *     itself, says what to write and what to ask its memory. What memory
  *     answers reaches the model the next time it thinks — asked for, never
  *     poured in.
- *   - **Commands** — what the model proposes, pushed as T5's test. The mind does
- *     not score its command (INV-8); the region's return does.
+ *   - **Hears silence** — what did not come reaches the mind the cycle after it
+ *     was found (loop/layers/silence.ts): the model is told of every one, and
+ *     thinks on it as on a return that differs.
+ *   - **Commands** — what the model proposes, pushed as T5's test, with what the
+ *     model expects it to bring back where it says (§6.4). The mind does not
+ *     score its command (INV-8); the region's return does.
  *
  * Every write records what it was built from (v0.3.4). A unit names its datum
  * only where the host admitted it as one: a write built from a return the host
@@ -31,7 +35,7 @@
  */
 
 import type { InfoUnit } from "../loop/types.js";
-import { namedRule, type Expecting, type PredictRule, type WriteRequest } from "../loop/layers/t5.js";
+import { namedRule, type Expecting, type ExpectFn, type PredictRule, type TestFn, type WriteFn, type WriteRequest } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import type { OpenTags } from "../store/tags.js";
@@ -39,7 +43,8 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 
 /** How the mind's rule names its seat in the log. */
 const MIND_SEAT_WORD = "T5's rule";
-import type { Arrival, Context, Model, Proposal, Situation, Write } from "./model.js";
+import type { Arrival, Context, Model, Outcome, Proposal, Situation, Write } from "./model.js";
+import { silenceHearing } from "./silences.js";
 
 /** The open tags every datum the mind writes carries, under the model's own. */
 export const MIND_TAGS: OpenTags = { domain: "mind", source: "mind" };
@@ -77,6 +82,13 @@ function channelOf(unit: InfoUnit): unknown {
   return c !== null && typeof c === "object" ? c.channel : undefined;
 }
 
+/** The unit an outcome predicts, or `any`, or `none`: it says its value, and not by which channel it will come. */
+function predictedOf(o: Outcome, cycle: number): InfoUnit | "any" | "none" {
+  if (o.silence) return "none";
+  if (o.value === undefined) return "any";
+  return { content: { value: o.value }, ref_frame: { boundLayer: 5, ref: "the mind's cast" }, t: cycle };
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 export function createMind(model: Model): Mind {
@@ -94,7 +106,52 @@ export function createMind(model: Model): Mind {
   // What it wrote with a model's handle, until the write comes back with its id.
   let awaited: { readonly payload: string; readonly handle: object }[] = [];
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said) => {
+  const writeAll = (write: WriteFn, list: readonly Write[] | undefined, kind: string): void => {
+    for (const w of list ?? []) {
+      const request: WriteRequest = {
+        payload: w.payload,
+        open: { ...MIND_TAGS, kind, ...(w.tags ?? {}) },
+        builtFrom: w.builtFrom,
+      };
+      write(request);
+      writes += 1;
+      if (w.handle !== undefined) awaited.push({ payload: JSON.stringify(w.payload), handle: w.handle });
+    }
+  };
+  // What the model proposes, commanded: with its expectation in the same act
+  // where the model says one, and otherwise with the least, which the driver holds.
+  const command = (proposal: Proposal, cycle: number, test: TestFn, expect: ExpectFn | undefined): void => {
+    const o = proposal.expects;
+    if (o !== undefined && expect !== undefined) {
+      expect({
+        of: o.of,
+        predicted: predictedOf(o, cycle),
+        with: proposal.action,
+        ...(o.wait !== undefined ? { wait: o.wait } : {}),
+        ...(o.heldBy !== undefined ? { heldBy: o.heldBy } : {}),
+        ...(o.builtFrom !== undefined ? { builtFrom: o.builtFrom } : {}),
+      });
+    } else test(proposal.action);
+    commands.push({ cycle, proposal });
+  };
+  const silences = silenceHearing(model, {
+    writeAll,
+    command,
+    valueOf,
+    thought: () => {
+      thoughts += 1;
+    },
+    asked: () => {
+      asks += 1;
+    },
+    takeRecalled: () => {
+      const r = recalled;
+      recalled = [];
+      return r;
+    },
+  });
+
+  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said, expect, stood) => {
     // Whatever the model sends another model while it is asked, the mind tells
     // the driver, which records it exactly as sent and as returned (v0.4.1 §9).
     const tell = (): void => {
@@ -119,18 +176,7 @@ export function createMind(model: Model): Mind {
       return standing;
     }
 
-    const writeAll = (list: readonly Write[] | undefined, kind: string) => {
-      for (const w of list ?? []) {
-        const request: WriteRequest = {
-          payload: w.payload,
-          open: { ...MIND_TAGS, kind, ...(w.tags ?? {}) },
-          builtFrom: w.builtFrom,
-        };
-        write(request);
-        writes += 1;
-        if (w.handle !== undefined) awaited.push({ payload: JSON.stringify(w.payload), handle: w.handle });
-      }
-    };
+    silences.returned(entityId, channelOf(observed));
 
     // 1. Expect, from the situation alone (INV-8).
     const situation: Situation = {
@@ -140,11 +186,14 @@ export function createMind(model: Model): Mind {
       cycle,
       field,
     };
-    const expected = model.expect(situation);
+    // Where one was cast earlier for this return, that is the expectation, and
+    // no other is formed beside it (§6.4).
+    const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
+    const expected = stood === undefined ? model.expect(situation) : {};
     tell();
     expectations += 1;
     const byModel = expected.value !== undefined;
-    const predicted = byModel ? withValue(observed, expected.value) : standing;
+    const predicted = stood !== undefined && typeof stood !== "string" ? stood : byModel ? withValue(observed, expected.value) : standing;
     const out: InfoUnit | Expecting =
       byModel && expected.heldBy !== undefined
         ? { predicted, heldBy: expected.heldBy }
@@ -152,10 +201,10 @@ export function createMind(model: Model): Mind {
 
     // 2. Look.
     const value = valueOf(observed);
-    const hit = same(valueOf(predicted), value);
+    const hit = cast === "any" || (cast !== "silence" && same(valueOf(predicted), value));
     if (hit) held += 1;
-    const arrival: Arrival = { ...situation, value, unit: observed, held: hit, expected: valueOf(predicted) };
-    writeAll(model.observe?.(arrival), "learned");
+    const arrival: Arrival = { ...situation, value, unit: observed, held: hit, expected: cast === "any" || cast === "silence" ? undefined : valueOf(predicted), ...(cast !== undefined ? { cast } : {}) };
+    writeAll(write, model.observe?.(arrival), "learned");
     tell();
 
     // 3. Think, on an expectation that failed — as often a cycle as alertness allows.
@@ -172,7 +221,7 @@ export function createMind(model: Model): Mind {
       tell();
       recalled = [];
       if (thinking !== null) {
-        writeAll(thinking.writes, "thought");
+        writeAll(write, thinking.writes, "thought");
         for (const cue of thinking.asks ?? []) {
           ask(cue);
           asks += 1;
@@ -184,15 +233,17 @@ export function createMind(model: Model): Mind {
     const proposal = model.propose?.(context) ?? null;
     tell();
     if (proposal !== null && test !== undefined) {
-      test(proposal.action);
-      commands.push({ cycle, proposal });
+      command(proposal, cycle, test, expect);
     }
     return out;
   };
 
   return {
     // Declared by what it is: the mind, and the model it thinks with (Plone, 2026-11-19).
-    rule: namedRule(`the mind (${MIND_SEAT_WORD}), thinking with ${model.name ?? "a model that gives itself no name"}`, rule),
+    rule: namedRule(
+      `the mind (${MIND_SEAT_WORD}), thinking with ${model.name ?? "a model that gives itself no name"}`,
+      silences.rule !== undefined ? Object.assign(rule, { onSilence: silences.rule }) : rule,
+    ),
     report: () => ({ expectations, held, thoughts, writes, asks, commands: [...commands] }),
   };
 }

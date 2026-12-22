@@ -10,6 +10,8 @@ export const MIND_THOUGHTS_PER_CYCLE = 1;
  * and one thought a cycle is the least that lets every cycle's collision reach
  * it. The field's alertness shifts it (loop/decisions.ts FIELD_READING_LAW):
  * rounded, 1 at NEUTRAL and below, 2 at full alertness. Tunable, NOT derived.
+ * The silences of the cycle before have as many of their own, so that neither
+ * kind of collision takes the other's (mind/silences.ts).
  */
 
 /** DECIDE@IMPL — where the mind sits. */

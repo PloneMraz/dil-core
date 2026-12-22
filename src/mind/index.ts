@@ -15,6 +15,10 @@ export {
   type Write,
   type Thinking,
   type Proposal,
+  type Outcome,
+  type Silent,
+  type SilentContext,
+  type SilentThinking,
 } from "./model.js";
 export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT } from "./decisions.js";
 export {

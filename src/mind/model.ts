@@ -17,7 +17,7 @@
  * is the mind's, and in `[event]`.
  */
 
-import type { InfoUnit, ModField } from "../loop/types.js";
+import type { InfoUnit, ModField, Wait } from "../loop/types.js";
 import type { Description } from "../loop/layers/t3.js";
 import type { Exchange } from "../loop/layers/t5.js";
 import type { OpenTags } from "../store/tags.js";
@@ -47,7 +47,27 @@ export interface Arrival extends Situation {
   readonly unit: InfoUnit;
   /** Whether the expectation held. */
   readonly held: boolean;
+  /** The value expected; undefined where a cast expected only that something return, or silence. */
   readonly expected: unknown;
+  /**
+   * Present where the return was compared with an expectation cast earlier for
+   * it (`Proposal.expects`, §6.4) and not with what the model expects now: what
+   * that one was. `silence`: nothing was expected to come, and this came.
+   */
+  readonly cast?: "value" | "any" | "silence";
+}
+
+/**
+ * What did not come (§6.4, "silence collides"). The cycle before found it, and
+ * the mind is told of it before anything that arrives in this one.
+ */
+export interface Silent extends Situation {
+  /** The value expected; undefined where it was only that something return. `entityId` is `way:outside` where that was the least expectation of an action. */
+  readonly expected: unknown;
+  /** Whether it was an expectation the mind cast that failed (`Proposal.expects`). */
+  readonly cast: boolean;
+  /** The record of its scar, as `event:<seq>`: what a datum written from it was built from. */
+  readonly record: string;
 }
 
 /** A datum the model asks the mind to write, anew. */
@@ -79,10 +99,43 @@ export interface Thinking {
   readonly asks?: readonly Description[];
 }
 
+/** What the mind hands the model to think from, on a silence. */
+export interface SilentContext extends Silent {
+  /** What memory answered, as `Context.recalled`. */
+  readonly recalled: Context["recalled"];
+}
+
+/** What came of thinking on a silence: with what to do, since nothing may arrive to propose on. */
+export interface SilentThinking extends Thinking {
+  readonly command?: Proposal;
+}
+
+/**
+ * What the model expects its action to bring back (§6.4, "Action and expectation
+ * are born together"). With neither `value` nor `silence`: that this entity
+ * returns something.
+ */
+export interface Outcome {
+  /** The entity the return is expected of. */
+  readonly of: string;
+  /** The value expected, in the form `Arrival.value` has. */
+  readonly value?: unknown;
+  /** Nothing is expected to come: then a return is the mismatch. */
+  readonly silence?: true;
+  /** How long it is waited for; the loop's declared default where not said. */
+  readonly wait?: Wait;
+  /** Which data the expectation is, as `Expected.heldBy`. */
+  readonly heldBy?: readonly (InfoUnit | string)[];
+  /** What it was built from beside the action: units or datum ids. */
+  readonly builtFrom?: readonly (InfoUnit | string)[];
+}
+
 /** What the model proposes the host do next. */
 export interface Proposal {
   readonly action: unknown;
   readonly why?: string;
+  /** What it will bring back. Absent: the loop holds the least one, that something returns. */
+  readonly expects?: Outcome;
 }
 
 export interface Model {
@@ -94,6 +147,10 @@ export interface Model {
   observe?(arrival: Arrival): readonly Write[];
   /** Revise itself on an expectation that failed. */
   think?(context: Context): Thinking | null;
+  /** What did not come: every silence, as `observe` is shown every return. */
+  silent?(silence: Silent): readonly Write[];
+  /** Revise itself on a silence, as `think` does on a return that differs. */
+  thinkOnSilence?(context: SilentContext): SilentThinking | null;
   /** What to do next; null: nothing to command. */
   propose?(context: Context): Proposal | null;
   /** A datum it asked to be written, with a handle, has come back: its id. */

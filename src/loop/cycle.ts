@@ -78,7 +78,8 @@ import type { T4Input, T4Output } from "./layers/t4.js";
 import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
 import { createRecordView, recordSeq } from "./record-view.js";
 import type { T6Input, T6Output } from "./layers/t6.js";
-import type { T7Input, T7Output } from "./layers/t7.js";
+import type { AbsenceReading, T7Input, T7Output } from "./layers/t7.js";
+import { SILENCE_PURPOSE, type Silence } from "./layers/silence.js";
 import type { T8Input, T8Output } from "./layers/t8.js";
 
 /** The eight layer specs the driver runs (created once; they accrue state). */
@@ -203,6 +204,8 @@ export interface DriverState {
   readonly recalled?: readonly string[];
   /** The expectations that stand, waiting for their return (v0.4.0 §6.4). */
   readonly standing?: readonly StandingExpectation[];
+  /** What was found silent and has not been told to the mind yet (§6.4, layers/silence.ts). */
+  readonly silences?: readonly Silence[];
   /** Actions layers emitted laterally last cycle, for T2 to read (§6.4). */
   readonly lastLateral?: readonly unknown[];
   /** What the rule wrote last cycle, arriving at T1 now (v0.3.3). */
@@ -338,6 +341,9 @@ export function createCycle(deps: CycleDeps): Cycle {
    * for a way, at a time.
    */
   let standing: StandingExpectation[] = [...(deps.resume?.standing ?? [])];
+  /** What the last cycle found silent, for the mind to hear in this one; and what this one hands it. */
+  let silences: Silence[] = [...(deps.resume?.silences ?? [])];
+  let silencesNow: readonly Silence[] = [];
   /** When the last cycle of this run began: the time between two cycles is time the loop ran. A stop is not. */
   let lastRunAt: number | null = null;
   /** This cycle: what T5 compares a return with, and what T7 finds its wait has passed for. */
@@ -351,6 +357,8 @@ export function createCycle(deps: CycleDeps): Cycle {
    */
   const absenceSource = (a: { readonly entity_id: string; readonly source?: string }): string =>
     a.source ?? (a.entity_id === "way:keeper" ? "keeper" : "region");
+  /** The entities a cast stands for this cycle. */
+  const awaitedNow = (): ReadonlySet<string> => new Set(standingNow.flatMap((s) => ("entity" in s.of ? [s.of.entity] : [])));
   const waited = (s: StandingExpectation): boolean =>
     s.wait.ms !== undefined ? s.ranMs >= s.wait.ms : s.ranCycles >= (s.wait.cycles ?? EXPECTATION_WAIT_CYCLES);
   /**
@@ -497,7 +505,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -515,6 +523,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         ...(noReturnOwed ? { noReturnOwed } : {}),
         ...(noReturnOwed && ofItself !== undefined ? { ofItself } : {}),
         due: dueNow,
+        awaited: awaitedNow(),
         ...(t5.output.met !== undefined ? { met: t5.output.met } : {}),
       },
       field,
@@ -570,7 +579,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -579,7 +588,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t6.datum;
     logExit(6);
     channel.publish(6, t6.output);
-    const t7 = runLayer(layers.t7, { ...gatherT7(channel, host, unasked, noReturnOwed, ofItself), due: dueNow, ...(t5.output.met !== undefined ? { met: t5.output.met } : {}) }, field, datum);
+    const t7 = runLayer(layers.t7, { ...gatherT7(channel, host, unasked, noReturnOwed, ofItself), due: dueNow, awaited: awaitedNow(), ...(t5.output.met !== undefined ? { met: t5.output.met } : {}) }, field, datum);
     datum = t7.datum;
     logExit(7);
     channel.publish(7, t7.output);
@@ -613,6 +622,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     snapshot: () => ({
       cycle,
       standing: standing.slice(),
+      ...(silences.length > 0 ? { silences: silences.slice() } : {}),
       lastEmission,
       pendingReturns: [...pending],
       recalled: [...recalled],
@@ -663,6 +673,10 @@ export function createCycle(deps: CycleDeps): Cycle {
           dueNow = standing.filter(waited).filter((s) => !(sensingStopped && !s.keeper)).map((s) => ({ ...s, returned: came(s) }));
         }
       }
+      // What the last cycle found silent is told to the mind now; with the mind
+      // stopped it waits until the mind runs again.
+      silencesNow = mindStopped ? [] : silences;
+      if (!mindStopped) silences = [];
       const field = glob.current();
       // What the log held when the cycle began: the record T5 may read (v0.3.9).
       const before = events.size();
@@ -895,7 +909,11 @@ export function createCycle(deps: CycleDeps): Cycle {
       // ── What T5 read of `[event]` (v0.3.9 §9, "Reading the record") ──
       // One line for each purpose, naming the records read by their place in the
       // chain, in the order first read. Closed with the pass, as the store's is.
-      const cycleRecordReads = recordReads;
+      // A silence it was told of is a record it read (layers/silence.ts).
+      const cycleRecordReads: Map<string, number[]> | null = recordReads;
+      if (pass.t5.heard !== undefined && pass.t5.heard.length > 0) {
+        cycleRecordReads?.set(SILENCE_PURPOSE, [...new Set([...(cycleRecordReads.get(SILENCE_PURPOSE) ?? []), ...pass.t5.heard])]);
+      }
       recordReads = null;
       record = undefined;
       for (const [purpose, seqs] of cycleRecordReads ?? []) {
@@ -1131,7 +1149,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // ── Collisions that hold → scars in [event] ──
       // Each collision is sourced: a value-mismatch by the entity that resisted,
       // an absence by the region. The source set drives diversity monitoring.
-      const collisions: { source_id: string; e: PredErr; held: readonly string[] }[] = [
+      const collisions: { source_id: string; e: PredErr; held: readonly string[]; silent?: AbsenceReading }[] = [
         ...pass.t5.results
           .filter((r) => r.predErr.delta > 0)
           // The expecting side is scarred only against what the region returned:
@@ -1143,7 +1161,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             e: r.predErr,
             held: r.predErr.observed !== null && datumOf.has(r.predErr.observed) ? heldOf.get(r) ?? [] : [],
           })),
-        ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: [] as readonly string[] })),
+        ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: [] as readonly string[], silent: e })),
       ];
       const anchor: ContextAnchor = {
         depth: CONTEXT_ANCHOR_DEPTH,
@@ -1175,7 +1193,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             recordProvenance(datumId(), cycle, forwardBuilt ? "projected" : "running", "scar", now()),
           );
         }
-        for (const { source_id, e, held: heldIds } of collisions) {
+        for (const { source_id, e, held: heldIds, silent } of collisions) {
           // What collided is the return the expectation was compared against:
           // that datum moves to `scar` (§9 `running → scar`), and the record
           // embeds and names it. Where there is no such return, the cycle
@@ -1187,6 +1205,13 @@ export function createCycle(deps: CycleDeps): Cycle {
             collided = toScar(held, true);
             data.put(collidedId, collided);
             events.append(recordProvenance(collidedId, cycle, held.fixed.provenance, "scar", now()));
+          }
+          if (silent !== undefined) {
+            silences.push({
+              entity_id: silent.entity_id, cycle, scar: events.size(),
+              ...(silent.any ? {} : { predicted: silent.predicted }),
+              ...(silent.cast !== undefined ? { cast: silent.cast } : {}),
+            });
           }
           events.append(
             recordScar(

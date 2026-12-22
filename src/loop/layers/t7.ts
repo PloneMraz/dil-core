@@ -84,6 +84,12 @@ export interface T7Input {
    * not come is an absence, unless silence is what it predicted.
    */
   readonly due?: readonly (StandingExpectation & { readonly returned: boolean })[];
+  /**
+   * The entities an expectation cast to wait stands for this cycle (v0.4.0
+   * §6.4). "At most one expectation stands for an entity at a time": the cast is
+   * that one, and what T7 remembers of the entity demands nothing beside it.
+   */
+  readonly awaited?: ReadonlySet<string>;
   /** The casts T5 compared a return with this cycle: they are met, not due. */
   readonly met?: readonly number[];
 }
@@ -109,6 +115,8 @@ export interface AbsenceReading {
   readonly cast?: number;
   /** Who owed the return, where the cast said. */
   readonly source?: string;
+  /** True where the cast expected only that something return. */
+  readonly any?: true;
 }
 
 export interface T7Output {
@@ -211,10 +219,16 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // action went out, or from what was taken in, and its wait has passed.
       const lapsed: number[] = [];
       const waited: AbsenceReading[] = [];
+      // Of the entities a cast demanded of the region: how many were owed now, and how many fell silent.
+      let owed = 0;
+      let missed = 0;
       for (const d of input.due ?? []) {
         if (input.met?.includes(d.id) || d.returned) continue;
         lapsed.push(d.id);
+        const demanded = "entity" in d.of && !d.keeper;
+        if (demanded) owed += 1;
         if (d.predicted === "none") continue; // silence is what it predicted: it matched
+        if (demanded) missed += 1;
         const of = "entity" in d.of ? d.of.entity : `way:${d.of.way}`;
         waited.push({
           entity_id: of,
@@ -226,6 +240,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           signed: "-",
           cast: d.id,
           ...(d.source !== undefined ? { source: d.source } : {}),
+          ...(d.predicted === "any" ? { any: true as const } : {}),
         });
       }
       const done = lapsed.length > 0 ? { lapsed } : {};
@@ -256,6 +271,9 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         if (channelOf(st.predicted) === OWN_CHANNEL) continue;
         // Its channel answers the agent's emissions, and none went out: it owes nothing.
         if (input.noReturnOwed && !input.ofItself!.has(channelOf(st.predicted))) continue;
+        // A cast stands for it and it did not return: the cast says what its
+        // silence is — awaited still, predicted, or an absence already counted.
+        if (input.awaited?.has(id) && !input.observed.has(id)) continue;
         attended += 1;
         if (input.observed.has(id)) continue;
 
@@ -270,12 +288,12 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         });
       }
       // Its vote: how much of what the loop was attending to fell silent.
-      castVotes(contribute, { [ALERTNESS]: share(absences.length, attended) });
+      castVotes(contribute, { [ALERTNESS]: share(absences.length + missed, attended + owed) });
       // That something returns is the least an action expects. Where something
       // more particular fell silent this cycle, that says it, and the least
       // one adds nothing to it.
       const least = (a: AbsenceReading): boolean => a.entity_id === "way:outside";
-      return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length > 0))], ...done };
+      return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length + missed > 0))], ...done };
     },
     // INV-4: the predicted unit of each absence is an InfoUnit.
     infoUnits: (out) => out.absences.map((a) => a.predicted),
