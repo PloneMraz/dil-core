@@ -121,7 +121,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     }
     switch (r.activityKind) {
       case "cycle-seal":
-        return `  #${i}  ${displayName(r.datum)}_[cycle-seal]  cycle=${r.activity.cycle} flow=${r.activity.flow} observed=${r.activity.observed.join(",") || "-"} scars=${r.activity.scars}`;
+        return `  #${i}  ${displayName(r.datum)}_[cycle-seal]  cycle=${r.activity.cycle} flow=${r.activity.flow} observed=${r.activity.observed.join(",") || "-"} scars=${r.activity.scars}${r.activity.passedOver !== undefined ? ` not thought on=${r.activity.passedOver.map((p) => p.of ?? p.entity).join(",")}` : ""}`;
       case "layer-exit":
         return `  #${i}  [layer-exit] ${r.datumId} @T${r.layer} (c${r.cycleMark}) ${clock(r.t)}`;
       case "provenance":

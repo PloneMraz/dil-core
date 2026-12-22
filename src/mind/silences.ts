@@ -12,7 +12,8 @@
  * back is thought on every time: each act is a new asking. Any other — an entity
  * once seen that no longer comes, a region that returns nothing at all — is
  * found silent again every cycle it stays so, and is thought on once, until it
- * returns. The model is still told of it each time.
+ * returns. The model is still told of it each time. Each silence told and not
+ * thought on is named in the cycle's record, with why (`passedOver`).
  *
  * A model that has neither method is not told, and the log then shows no
  * reading of a silence.
@@ -79,6 +80,11 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(means.field, ALERTNESS)));
     // Its own act first: that is what it asked and was not answered.
     const open = [...told.filter((x) => ownAct(x.s)), ...told.filter((x) => !ownAct(x.s) && !settled.has(x.s.entity_id))];
+    for (const { s } of told) {
+      const at = open.findIndex((x) => x.s === s);
+      if (at < 0) means.passOver({ entity_id: s.entity_id, scar: s.scar, why: "thought-on-before" });
+      else if (at >= allowed) means.passOver({ entity_id: s.entity_id, scar: s.scar, why: "allowance" });
+    }
     for (const { s, silent } of open.slice(0, allowed)) {
       if (!ownAct(s)) settled.add(s.entity_id);
       shared.thought();

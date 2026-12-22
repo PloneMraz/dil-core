@@ -276,7 +276,8 @@ export interface CycleResult {
   readonly collisionSources: readonly string[];
   /**
    * The actions T5 pushed to the region as tests this cycle (§6.4), in order.
-   * dil-core has no effectors to carry them out; a host that has them does.
+   * dil-core has no effectors to carry them out; a host that has them does: the
+   * daemon hands them to it (`HostSource.deliver`).
    */
   readonly tests: readonly unknown[];
 }
@@ -1364,6 +1365,13 @@ export function createCycle(deps: CycleDeps): Cycle {
         }
       }
 
+      // The collisions the mind was told of and did not think on, each by the
+      // datum that collided or the record of the silence.
+      const passedOver = (pass.t5.passedOver ?? []).map((p) => {
+        const of = p.scar !== undefined ? `event:${p.scar}` : p.unit !== undefined ? unitDatum.get(p.unit) : undefined;
+        return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why };
+      });
+
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
       // Trace, not experience: it never becomes a scar. It keeps the audit
       // trail complete across quiet stretches (E4) — one record per cycle.
@@ -1377,6 +1385,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             emitted: response?.action ?? null,
             observed: pass.t5.results.map((r) => r.entity_id),
             scars,
+            ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

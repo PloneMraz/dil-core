@@ -82,7 +82,7 @@ export interface CastMade extends Cast {
   readonly emitted?: RegionTest;
 }
 
-/** Casting an expectation to wait for its return: the last parameter of `PredictRule`. */
+/** Casting an expectation to wait for its return. */
 export type ExpectFn = (cast: Cast) => void;
 
 /**
@@ -165,6 +165,8 @@ export interface T5Output {
   readonly casts?: readonly CastMade[];
   /** The casts whose return came this cycle, by the place of their record. */
   readonly met?: readonly number[];
+  /** The collisions the rule was told of and did not think on, as it said (`PassOver`). */
+  readonly passedOver?: readonly PassOver[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
 }
@@ -295,6 +297,10 @@ export function lawOf(rule: PredictRule | undefined): string {
  * not used: the expectation was already made, and the rule must know which it
  * was to know whether it failed.
  *
+ * And it receives `passOver`, to say which collision it was told of and did not
+ * think on. A rule that thinks a bounded number of times a cycle leaves some,
+ * and the scar alone does not tell which: the cycle's record then says it.
+ *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
  * of the rule itself could carry it (`silence.ts`).
@@ -313,6 +319,7 @@ export type PredictRule = ((
   said?: ExchangeFn,
   expect?: ExpectFn,
   stood?: Predicted,
+  passOver?: PassOverFn,
 ) => InfoUnit | Expecting) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
@@ -335,8 +342,20 @@ export interface Exchange {
   readonly returned: unknown;
 }
 
-/** The rule's telling of an exchange with its model: the last parameter of `PredictRule`. */
+/** The rule's telling of an exchange with its model. */
 export type ExchangeFn = (exchange: Exchange) => void;
+
+/** A collision the mind was told of and did not think on: a return (`unit`), or a silence (`scar`, the place of its record). */
+export interface PassOver {
+  readonly entity_id: string;
+  readonly unit?: InfoUnit;
+  readonly scar?: number;
+  /** Its thoughts of the cycle were spent; or a silence that goes on, thought on when it began. */
+  readonly why: "allowance" | "thought-on-before";
+}
+
+/** The rule's saying so: the last parameter of `PredictRule`. */
+export type PassOverFn = (passed: PassOver) => void;
 
 /** An action pushed to the region to test an expectation (§6.4). It emits nothing else. */
 export type TestFn = (action: unknown) => void;
@@ -502,10 +521,14 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       const met: number[] = [];
       // What the cycle before found silent, told before anything that arrived.
       const heard: number[] = [];
+      const passedOver: PassOver[] = [];
+      const passOver: PassOverFn = (p) => {
+        passedOver.push(p);
+      };
       if (predict.onSilence !== undefined && input.silences !== undefined && input.silences.length > 0) {
         for (const s of input.silences) heard.push(s.scar);
         predict.onSilence(input.silences, {
-          contribute, ask, write, test, field, said, expect,
+          contribute, ask, write, test, field, said, expect, passOver,
           ...(input.view !== undefined ? { read: input.view } : {}),
           ...(input.record !== undefined ? { record: input.record } : {}),
           window: (entityId) => (windows.get(entityId) ?? []).slice(-windowNow),
@@ -528,7 +551,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver);
         const confidence = Math.min(1, count / recurrence);
         if (stood !== undefined && awaited !== undefined && "entity" in stood.of) {
           met.push(stood.id);
@@ -597,6 +620,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(casts.length > 0 ? { casts } : {}),
         ...(met.length > 0 ? { met } : {}),
         ...(heard.length > 0 ? { heard } : {}),
+        ...(passedOver.length > 0 ? { passedOver } : {}),
       };
     },
     // INV-4: predicted and observed are InfoUnits leaving the layer.

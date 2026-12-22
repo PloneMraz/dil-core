@@ -42,6 +42,8 @@ export {
   persistence,
   type PredictRule,
   type AskFn,
+  type PassOver,
+  type PassOverFn,
   type WriteFn,
   type WriteRequest,
   type T5Result,

@@ -1281,7 +1281,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (commits || shipping !== null) writeMarker();
     }
     // What the mind did not command, or the effector could not carry, is not delivered.
-    if (result.response !== null && !result.withheld) deps.source.deliver(result.response);
+    if (result.response !== null && !result.withheld) deps.source.deliver(result.response, result.tests);
     diversity.observe(result.collisionSources);
     last = result;
     totalScars += result.scars;

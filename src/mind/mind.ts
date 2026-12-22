@@ -18,7 +18,8 @@
  *     expectation held; a model that learns from every return says what to
  *     write of it.
  *   - **Thinks** on an expectation that failed, as many times a cycle as its
- *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL): the model revises
+ *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL); one it was told of
+ *     and did not think on is named in the cycle's record. The model revises
  *     itself, says what to write and what to ask its memory. What memory
  *     answers reaches the model the next time it thinks — asked for, never
  *     poured in.
@@ -151,7 +152,7 @@ export function createMind(model: Model): Mind {
     },
   });
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said, expect, stood) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, ask, write, test, field, _read, _record, said, expect, stood, passOver) => {
     // Whatever the model sends another model while it is asked, the mind tells
     // the driver, which records it exactly as sent and as returned (v0.4.1 §9).
     const tell = (): void => {
@@ -227,6 +228,8 @@ export function createMind(model: Model): Mind {
           asks += 1;
         }
       }
+    } else if (!hit && model.think !== undefined) {
+      passOver?.({ entity_id: entityId, unit: observed, why: "allowance" });
     }
 
     // 4. Command: what the model proposes, pushed as T5's test (§6.4).
