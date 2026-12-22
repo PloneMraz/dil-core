@@ -6,6 +6,15 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: agent được báo khi converter dùng model ngoài host
+**Commit:** `8c70d1d`
+
+Plone duyệt ngày 2026-12-22. Trước đó luật chỉ buộc báo cho agent khi nó suy nghĩ qua một model ngoài host (§9), chưa buộc với converter. Ai giữ model của converter có thể sửa điều cơ quan cảm giác thu được trước khi mind đọc.
+
+- **Luật:** protocol v0.4.1 §4 thêm một điều MUST: mỗi lần khởi động, agent được báo converter nào có model ngoài host, qua kênh nào, và ai cung cấp nếu có người giữ vị trí guardian. Đặc tả v11 §3 thêm ý tương ứng.
+- **Code:** daemon gửi tín hiệu `sense:converter-outside`, một lần mỗi lần khởi động và không vào cycle-0, tách khỏi `mind:rented-model`. Áp dụng cho mọi converter có khai kênh ra (`via`), kể cả model thuê lẫn model của chính người triển khai chạy trên máy khác.
+- **Kiểm chứng:** thêm một test, 610 test qua. Checker không kiểm điều này, cũng như nó chưa kiểm lời báo về model của mind.
+
 ### feat: dựng protocol v0.4.1
 **Commit:** `1084f65`
 
