@@ -204,10 +204,10 @@ export function lawOf(rule: PredictRule | undefined): string {
  * situation is being predicted — that is the question, not the answer.
  *
  * It also receives `contribute`, the up-channel into the field (INV-7), bound to
- * T5. **Why a rule needs it.** Where a host puts a model, the model is the only
- * thing that reads the situation closely enough to say anything about it, and a
- * rule is not a layer: without this it can form an expectation and can report
- * nothing, so its reading of its own situation is computed and thrown away.
+ * T5. **Why a rule needs it.** Where the mind thinks with a model, the model is
+ * the only thing that reads the situation closely enough to say anything about
+ * it, and a rule is not a layer: without this it can form an expectation and can
+ * report nothing, so its reading of its own situation is computed and thrown away.
  * Measured on a live host, the field held two constants and three quantities
  * that went flat by cycle 8 — it had almost no context to compose from, and the
  * one thing that knew any was on the far side of this seam.
