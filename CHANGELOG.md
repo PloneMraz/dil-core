@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: thay model phải có báo cáo hỏng và sự đồng thuận của cả agent lẫn guardian
+**Commit:** `c1123d7`
+
+Plone quyết ngày 2026-12-22. Guardian thiết lập model đầu tiên. Từ đó về sau không bên nào thay model một mình được, vì từ bên ngoài không thể xác định chắc chắn guardian muốn sửa hay muốn biến đổi agent, cũng như agent tự muốn thay hay do nghe lời người khác. Mới là luật, chưa có code.
+
+- **Quy trình** (protocol §9 *Replacing the model*, spec §9): báo cáo hỏng kèm minh chứng kiểm lại được; cả hai đồng ý là hỏng; đề xuất model mới và chạy thử bên cạnh model cũ; cả hai đồng ý thay; hết thời hạn chờ mới thay. Im lặng không phải là đồng ý. Mọi bước đều được ghi, kể cả lời từ chối.
+- **"Hỏng" chưa được định nghĩa**, và luật cấm tự đặt ra thước đo cho nó. Có model tốt hơn không phải là lý do để thay.
+- **Khi không đủ đồng thuận:** không có guardian, agent không trả lời được, hoặc hai bên không đồng ý thì model giữ nguyên. Vòng lặp không chạy nổi với model đó thì dừng, kho giữ nguyên.
+- **Digest:** log ghi digest của từng model ngay từ bản ghi đầu tiên. Mỗi lần khởi động phải tự tính lại, lệch thì không chạy. Chép lại đúng tệp cũ không phải là thay. Backup phải giữ cả model.
+- **Recovery** trả lại model của thời điểm được khôi phục, không được chọn model khác.
+- **Giới hạn** (§11): ai sửa được chính phần mềm trên máy thì gỡ được các phép chặn này. Luật khuyên giữ đầu log ở bên ngoài và, nếu có điều kiện, buộc khóa của kho vào phần cứng.
+- **Chưa có code:** README *Deferred* ghi rõ. Checker chưa kiểm phần này.
+
 ### feat!: bỏ model thuê ngoài; mọi model phải chạy trong host
 **Commit:** `ebc7722`
 
