@@ -6,6 +6,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: việc học là của mind, model chỉ tính toán
+**Commit:** `70602db`
+
+Plone duyệt bản nháp ngày 2026-12-22. Lý do của Plone: thay model thì cách agent học bằng trải nghiệm không được đổi theo, và một model học bằng thưởng/phạt sẽ mâu thuẫn với dil-core.
+
+- **Phỏng đoán nằm trong kho** ([src/mind/guess.ts](src/mind/guess.ts)): "khi [các điều kiện] thì chờ [vật nào, giá trị gì]", kèm số lần đúng/sai và dữ liệu đã dẫn tới nó. Điều kiện dùng sáu phép so: giống, khác, lớn hơn, nhỏ hơn, trước, sau. Dạng này là của mind, nên model nào đến sau cũng dùng được.
+- **Mind học** ([src/mind/learning.ts](src/mind/learning.ts)): chờ theo phỏng đoán gần đây đúng thường xuyên nhất, để điều trả về cho biết đúng hay sai, và hỏi model khi sai hoặc khi chưa biết. Phỏng đoán gần đây sai nhiều hơn đúng thì được để riêng, không xóa.
+- **Model chỉ còn ba câu để trả lời khi học:** điều gì lặp lại (`repeats`), lần đúng khác lần sai ở đâu (`differs`), thứ nào thay được cho nhau (`alike`). Gợi ý chỉ được nhận khi khớp với điều đã xảy ra và không nêu thứ agent chưa gặp.
+- **"Chưa biết"** được ghi vào log (`unforeseen`), không tính là đúng cũng không tính là sai.
+- **Luật** (protocol §6.6, spec §6.4, thêm tag J): model không được tự học khi vòng lặp chạy; không thưởng/phạt; số đếm chỉ để chọn tin phỏng đoán nào, không để chọn làm gì.
+- **Thay đổi phá vỡ:** `Model` bỏ `expect`, `observe`, `think`, `silent`, `thinkOnSilence`, `acknowledge`; `loadModel` từ chối model còn tự mong đợi hoặc tự học. Hành động vẫn do model đề xuất (`propose`, `proposeOnSilence`) và mind ra lệnh.
+- **Các số tự chọn, chỉnh được, không suy ra từ đâu** ([src/mind/decisions.ts](src/mind/decisions.ts)): xét 16 lần gần nhất, nhận gợi ý theo 4 lần gần nhất, cho model xem 64 điều gần nhất, mỗi lần nghĩ nhận tối đa 8 gợi ý.
+- **Giới hạn:** số phải khớp tuyệt đối; chưa học từ sự im lặng; thứ không đoán được đứng đầu danh sách có thể chiếm lượt nghĩ của thứ khác; log dài thêm theo mỗi lần một phỏng đoán được xét; model đề xuất hành động vẫn đọc được kho, kể cả số đếm.
+- **Chỗ code chưa theo luật, có từ trước:** protocol §5 nói rằng thứ mà kho chưa có gì về nó mà vẫn đến thì là một mismatch. Code chưa làm vậy, và README ghi rõ điều này.
+- **Kiểm chứng:** 659 test qua. Phần học được thử với vài quy tắc cố định viết cho test, chưa thử với model tư duy nào.
+
 ### feat: quy trình thay model, gồm báo cáo, hai lần đồng thuận, chạy thử và thời hạn chờ
 **Commit:** `eac709c`
 
