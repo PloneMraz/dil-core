@@ -24,6 +24,7 @@ import { assertMeaningChannelOrder, assertReferred } from "../invariants/guards.
 import { stampLayer } from "../store/data-store.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { TaggedDatum } from "../store/tags.js";
+import type { Thinker } from "../store/held-model.js";
 import type { InfoUnit, ModField } from "./types.js";
 
 /**
@@ -105,6 +106,11 @@ export interface LayerSpec<In, Out> {
    * not only what the decisions file would have.
    */
   readonly inEffect?: Readonly<Record<string, number | string>>;
+  /**
+   * On the layer where the mind sits: the model it thinks with, and what that is
+   * held to (v0.4.1 §9, "Replacing the model"); null where the place is empty.
+   */
+  readonly thinksWith?: Thinker | null;
 }
 
 /**

@@ -20,4 +20,6 @@ export {
   type SilentContext,
   type SilentThinking,
 } from "./model.js";
+// v0.4.1 §9: a model held to the digest of its files.
+export { loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
 export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT } from "./decisions.js";

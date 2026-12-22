@@ -10,7 +10,8 @@
  * This file is the backup's parts and their sealing; the daemon decides when a
  * part is made and for whom (daemon.ts).
  *
- *   - A PART is one file: a stretch of the log, or a restore point. Its header,
+ *   - A PART is one file: a stretch of the log, a restore point, or a piece of a
+ *     file of a model the log names (v0.4.1 §9). Its header,
  *     in the clear, names the agent by its first record and the place in the log
  *     the part was made at; its body is sealed; the whole is signed with the
  *     agent's identity key, so that no one else makes a part of this agent's
@@ -188,13 +189,15 @@ export interface Holder {
 export interface PartHeader {
   /** The agent, by the hash of the first record of its log. */
   readonly agent: string;
-  readonly kind: "log" | "point";
+  readonly kind: "log" | "point" | "model";
   /** The place in the log the part was made at: how many records the log held. */
   readonly place: number;
   /** A stretch of the log: the first record it holds. */
   readonly from?: number;
   /** A restore point: its content address. */
   readonly point?: string;
+  /** A piece of a model's file: the model by its digest, the file by its name, and which piece of how many. */
+  readonly model?: { readonly digest: string; readonly file: string; readonly index: number; readonly piece: number; readonly pieces: number };
   /** How many of its holders must open it together. */
   readonly together: number;
   /**
@@ -248,7 +251,7 @@ const signedText = (header: PartHeader, digest: string): string => canonical({ h
  */
 export function makePart(
   header: Omit<PartHeader, "together" | "deflated">,
-  text: string,
+  text: string | Uint8Array,
   to: { readonly holders: readonly Holder[]; readonly together: number; readonly trustKey?: Uint8Array },
   agent: { sign(text: string): string },
 ): Part {
@@ -258,7 +261,7 @@ export function makePart(
     throw new BackupError(`${together} of ${holders.length} holders cannot be asked to open it together`);
   }
   if (holders.length === 0 && to.trustKey === undefined) throw new BackupError("no one holds a key to the backup, and the host holds none in trust");
-  const plain = Buffer.from(text, "utf8");
+  const plain = typeof text === "string" ? Buffer.from(text, "utf8") : Buffer.from(text.buffer, text.byteOffset, text.byteLength);
   const squeezed = deflateRawSync(plain);
   const deflated = squeezed.length < plain.length;
   const full: PartHeader = { ...header, together, ...(deflated ? { deflated: true as const } : {}) };
@@ -293,10 +296,18 @@ export function partIsOf(part: Part, agentPublicKey: string): boolean {
  * sealed to be opened by together — or with the key held in trust. Throws when
  * they do not open it.
  */
-export function openPart(
-  part: Part,
-  by: { readonly holders?: readonly { readonly name: string; readonly boxPrivateKey: string }[]; readonly trustKey?: Uint8Array },
-): string {
+export function openPart(part: Part, by: Openers): string {
+  return openPartBytes(part, by).toString("utf8");
+}
+
+/** Who opens a part: the private halves of its holders' keys, or the key held in trust. */
+export interface Openers {
+  readonly holders?: readonly { readonly name: string; readonly boxPrivateKey: string }[];
+  readonly trustKey?: Uint8Array;
+}
+
+/** The same, for a part that holds bytes and not a text: a piece of a model's file. */
+export function openPartBytes(part: Part, by: Openers): Buffer {
   const aad = canonical(part.header as unknown as Json);
   let key: Buffer;
   if (part.trust !== undefined) {
@@ -324,7 +335,7 @@ export function openPart(
   const opened = gcmOpen(key, Buffer.from(part.body, "base64"), aad);
   const plain = part.header.deflated ? inflateRawSync(opened) : opened;
   if (sha256(plain) !== part.digest) throw new BackupError("the part does not hold what its digest names");
-  return plain.toString("utf8");
+  return plain;
 }
 
 /**
@@ -332,8 +343,13 @@ export function openPart(
  * what it is, and where in the log. `stream`: "e", the backup; "t", the parts
  * written beside it for a guardian in its term, which begin at its taking up.
  */
-export function partName(epoch: number, header: Pick<PartHeader, "kind" | "place" | "from" | "point">, stream: "e" | "t" = "e"): string {
+export function partName(epoch: number, header: Pick<PartHeader, "kind" | "place" | "from" | "point" | "model">, stream: "e" | "t" = "e"): string {
   const n = (v: number) => String(v).padStart(12, "0");
+  // Not by its place: a piece made before a stop is found again by the start after it.
+  if (header.kind === "model") {
+    const m = header.model!;
+    return `${stream}${String(epoch).padStart(4, "0")}-model-${m.digest.slice(0, 16)}-${m.index}-${n(m.piece)}.part`;
+  }
   return header.kind === "log"
     ? `${stream}${String(epoch).padStart(4, "0")}-log-${n(header.from ?? 0)}-${n(header.place)}.part`
     : `${stream}${String(epoch).padStart(4, "0")}-point-${n(header.place)}-${(header.point ?? "").slice(0, 16)}.part`;

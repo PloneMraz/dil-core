@@ -174,7 +174,7 @@ test("a start on a log that already holds records leaves a gap: from its last re
     const second = readLogRecords(layoutFor(root).eventLog, fixtureCipher(root));
     const gaps = second.filter((r): r is GapRecord => r.kind === "gap");
     const { inEffect, ...said } = gaps[0]!;
-    assert.deepEqual([said], [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }, { id: "dil", returnsOfItself: true, door: true }] }]);
+    assert.deepEqual([said], [{ kind: "gap", lastAt, startedAt: 50_000, outward: [{ id: "out", kind: "region", to: "the region" }], channels: [{ id: "ch", returnsOfItself: false }, { id: "dil", returnsOfItself: true, door: true }], models: [] }]);
     assert.equal(gaps.length, 1);
     assert.equal(inEffect?.COMMIT_EVERY, COMMIT_EVERY, "and the values the start runs under (Plone, 2026-11-19)");
     assert.equal(second[first.length], gaps[0], "it is the first thing the start writes");

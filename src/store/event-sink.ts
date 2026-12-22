@@ -26,6 +26,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind, OutwardDeclared, ReactionDeclared,
   ConverterDeclared,
+  ModelDeclared,
   LawRecord,
   UnkeptRecording, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
   CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, WithdrawalRecord, ArchiveRecord,
@@ -204,6 +205,7 @@ export interface SerializedManifest {
   readonly guardian?: GuardianDeclared;
   readonly reactions?: readonly ReactionDeclared[];
   readonly converters?: readonly ConverterDeclared[];
+  readonly models?: readonly ModelDeclared[];
   readonly identity?: string;
 }
 
@@ -231,6 +233,7 @@ export interface SerializedGap {
   readonly guardian?: GuardianDeclared;
   readonly reactions?: readonly ReactionDeclared[];
   readonly converters?: readonly ConverterDeclared[];
+  readonly models?: readonly ModelDeclared[];
   readonly inEffect?: Readonly<Record<string, number | string>>;
 }
 
@@ -367,6 +370,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
       ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
+      ...(rec.models !== undefined ? { models: rec.models } : {}),
       ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }
@@ -382,6 +386,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
       ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
+      ...(rec.models !== undefined ? { models: rec.models } : {}),
       ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
@@ -866,6 +871,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
       ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
+      ...(rec.models !== undefined ? { models: rec.models } : {}),
       ...(rec.inEffect !== undefined ? { inEffect: rec.inEffect } : {}),
     };
   }
@@ -1049,6 +1055,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.guardian !== undefined ? { guardian: rec.guardian } : {}),
       ...(rec.reactions !== undefined ? { reactions: rec.reactions } : {}),
       ...(rec.converters !== undefined ? { converters: rec.converters } : {}),
+      ...(rec.models !== undefined ? { models: rec.models } : {}),
       ...(rec.identity !== undefined ? { identity: rec.identity } : {}),
     };
   }

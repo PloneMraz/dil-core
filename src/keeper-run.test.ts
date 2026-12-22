@@ -6,6 +6,7 @@
  */
 
 import { test } from "node:test";
+import { fixtureHeld } from "./mind/fixture-held.js";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -67,7 +68,7 @@ function world() {
     const d = createDaemon({
       host: extra.host ?? host,
       source: scriptedSource(Array.from({ length: cycles }, () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: fed++ % 2 ? "rain" : "sun" }, t: fed }], changes: [] }))),
-      layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(extra.rule ? { predict: extra.rule } : {}), t6: createT6(), t7: createT7(), t8: createT8() },
+      layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: fixtureHeld(extra.rule ?? persistence) }), t6: createT6(), t7: createT7(), t8: createT8() },
       glob: createGlobMod({ appraisalGain: 1 }, 0),
       initialEmission: { action: "boot" },
       commitEvery: 4,

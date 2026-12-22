@@ -27,7 +27,8 @@
  *                                  as guardian, while the loop is not running, read the store's files with
  *                                  the copy of its key kept for you
  *   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
- *                                  open the backup: the log, and every restore point, into <dir>
+ *                                  open the backup: the log, every restore point, and the files of the
+ *                                  models the log names, into <dir>
  *   order <order-file> --agent <hash> --point <hash> --into place|host --reason <text> --rests <n,n…> [--urgent] --holder <name>=<keys>
  *                                  write an order of recovery, signed
  *   sign <order-file> --holder <name>=<keys>
@@ -45,10 +46,11 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import { newIdentity, signAsk, declareGuardian, evidenceDigest, signDelegateAnswer, signObjection, type DelegationTerms } from "./runtime/rights.js";
 import { dirBackupPlace } from "./runtime/backup.js";
 import { newBoxKey } from "./store/box.js";
-import { openBackup, orderDigest, signOrder, signWithdrawal, type OpenedPoint, type RecoveryOrder, type SignedOrder } from "./runtime/recovery.js";
+import { openBackup, orderDigest, signOrder, signWithdrawal, type OpenedModelFile, type OpenedPoint, type RecoveryOrder, type SignedOrder } from "./runtime/recovery.js";
 import type { ChainedEventLine } from "./store/hash-chain.js";
 import { run as dil } from "./cli-run.js";
 
@@ -142,6 +144,25 @@ function readNaming(file: string): { to: string; naming: number; terms: Delegati
 function writePrivate(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text, { mode: 0o600, flag: "wx" });
+}
+
+/** Write a model's file out of the backup piece by piece, and check it against the digest the log names. */
+function writeModelFile(file: string, held: OpenedModelFile): void {
+  const hash = createHash("sha256");
+  const fd = fs.openSync(file, "wx", 0o600);
+  try {
+    for (const piece of held.pieces()) {
+      hash.update(piece);
+      let at = 0;
+      while (at < piece.length) at += fs.writeSync(fd, piece, at);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  if (hash.digest("hex") !== held.digest) {
+    fs.rmSync(file);
+    throw new Error(`the model's file ${held.name} in the backup is not the one the log names`);
+  }
 }
 
 /** Run one invocation; returns the exit code. */
@@ -246,10 +267,18 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
           const m = JSON.parse(p.marker) as { eventCount: number; cycle: number };
           points.push({ hash, place: m.eventCount, cycle: m.cycle });
         }
+        // The models the log names (v0.4.1 §9): the host an agent is recovered into loads the same one, and no other.
+        const models: { digest: string; dir: string; files: string[] }[] = [];
+        for (const [digest, files] of opened.models) {
+          const dir = path.join(into, "models", digest);
+          fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+          for (const f of files) writeModelFile(path.join(dir, f.name), f);
+          models.push({ digest, dir, files: files.map((f) => f.name) });
+        }
         writePrivate(path.join(into, "agent.txt"), opened.agent + "\n");
         points.sort((a, b) => a.place - b.place);
         // A guardian in its term holds the log from its taking up on (`from`), and no more of it.
-        out.write(JSON.stringify({ agent: opened.agent, records: opened.log.length, ...(opened.from > 0 ? { from: opened.from } : {}), points }, null, 2) + "\n");
+        out.write(JSON.stringify({ agent: opened.agent, records: opened.log.length, ...(opened.from > 0 ? { from: opened.from } : {}), points, models, ...(opened.missingModels.length > 0 ? { missingModels: opened.missingModels } : {}) }, null, 2) + "\n");
         return 0;
       }
       case "order": {

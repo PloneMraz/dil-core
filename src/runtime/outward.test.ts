@@ -6,6 +6,7 @@
  */
 
 import { test } from "node:test";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import assert from "node:assert/strict";
 
 import { createDaemon } from "./daemon.js";
@@ -56,7 +57,7 @@ function run(events: EventLog, declared: HostDeclaration["outward"], cycles: num
     }))),
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5({ predict: askingOnce() }), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5({ predict: fixtureHeld(askingOnce()) }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     data: createDataStore(),

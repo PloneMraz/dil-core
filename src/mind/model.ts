@@ -9,6 +9,9 @@
  * data has been examined and verified (§9, §11). Until then `standingModel` holds the place: the
  * loop runs, and nothing in it learns.
  *
+ * On a store it is given as files (`loadModel`, load.ts): the log names it by their
+ * digest, and the loop starts with no other (§9, "Replacing the model").
+ *
  * Three parts, not two (CONTEXT.md §5a): the host acts on the region and carries
  * what returns inward; the mind thinks — computes, learns, enriches, expects,
  * builds forward, constructs behaviour, commands; DIL is the mechanism the data

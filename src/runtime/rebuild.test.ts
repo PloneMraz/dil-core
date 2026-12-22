@@ -7,6 +7,7 @@
  */
 
 import { fixtureBackup } from "./fixture-backup.js";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -91,7 +92,7 @@ function runOnDisk(root: string, cycles: number, before = 0): void {
     source: scriptedSource(inputs),
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5({ predict: writingMind() }), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5({ predict: fixtureHeld(writingMind()) }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     initialEmission: { action: "boot" },

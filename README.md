@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges and its §9 on replacing the model (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **628 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges and the steps by which a model is replaced (§9) (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **636 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -53,6 +53,23 @@ dil-core ships no model for the mind to think with. Whoever deploys an agent pro
 - **Its training data has been examined and verified.** Everything the agent remembers is read through its model. If the model was taught that a mother is an enemy, by accident or on purpose, true memories of her kindness will be read as a trap, and no experience corrects it, because no experience reaches the weights. There is no sure way to find what was planted in a model, or to take it out, and running it on your own machine does not help. The code cannot check this rule. It is yours to keep.
 
 **The author of dil-core, Huỳnh Mai Phúc (Plone Mraz), opposes the use of a rented model, and of any model whose training data has not been examined and verified.** If you use one knowingly, you must understand the consequences, which have been stated here in advance. They fall to you, who chose the model, and your agent bears them. dil-core does not protect it from them.
+
+The model is given as files, and the log holds it to them:
+
+```ts
+import { createMind, createT5, loadModel } from "dil-core";
+
+// model.mjs is one module, whose default export makes the model from its other files:
+//   export default (files) => ({ name: "…", expect: (situation) => …, think: … })
+const model = await loadModel({ code: "./model/model.mjs", files: { weights: "./model/weights.bin" } });
+const t5 = createT5({ predict: createMind(model).rule }); // in the layers of the daemon, below
+```
+
+- The log's first record names the model by the digest of these files. From then on the loop does not start with any other, whoever asks. Where the files lie does not matter, and putting back a damaged file from a copy is not a change.
+- An agent may start with no model and be given its first one later. That can be done once.
+- The code must be one file: bundle it first if it is several. **Declare every file the model needs.** The digest covers only these, and nothing stops a model's code from opening another file by itself.
+- The backup keeps the files. `dil-keeper open-backup` writes them out, under `models/<digest>/`, for a recovery into another host.
+- Replacing a model that is in place is not built yet (*Deferred*, below), so choose it with care.
 
 ## Architecture — four concentric rings
 
@@ -224,7 +241,7 @@ dil-keeper read verify <store-root> ~/.dil/keys.json      # as guardian, the loo
 dil-keeper ask ~/.dil/keys.json --reader "the keeper" --way guardianship --minutes 30   # a signed ask, for askOpening
 dil-keeper confirm ~/.dil/keys.json --naming ./naming.json --identity-method "identity document" --identity-evidence ./my-id.jpg   # as one the agent named: confirm the naming the host carried to you, for answerDelegation
 dil-keeper object ~/.dil/keys.json --name "the keeper" --delegate "the physician" --naming 41 --word "…"   # as guardian: object to a delegation, for objectToDelegation; it changes no right
-dil-keeper open-backup <backup-dir> --holder "the keeper=$HOME/.dil/keys.json" --out ./opened
+dil-keeper open-backup <backup-dir> --holder "the keeper=$HOME/.dil/keys.json" --out ./opened   # the log, the restore points, and the files of the model
 dil-keeper order ./order.json --agent <hash> --point <hash> --into place --reason "…" --rests 3,7 --holder "the keeper=$HOME/.dil/keys.json"
 dil-keeper sign ./order.json --holder "the physician=$HOME/.dil/keys.json"   # where several must sign together
 ```
@@ -296,7 +313,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 **v0.4.1, unbuilt: thought's bridges, language among them (§6.6).** The protocol has a part of the mind, a bridge, change what each sense brings into the form thought works on, at T3, without understanding it; meaning is thought's alone; and language, the bridge for words, also words a command that is to be said, within bounds kept by code. None of this is built. T3 has the place for it, a transducer for each channel, and the default one passes the payload on as it came, so what a thing is of is still named by the host in the payload. That is right for an instrument that measures one declared thing, and not for an image or a sentence. The form a bridge gives is thought's to fix, so it waits for the model thought uses, which is not decided (tag I). Of §6.6, one thing is built: the store is open to the mind's model before it expects, so what one model learned another finds. That a model keeps nothing it learned to itself, and writes nothing that only it can read, is for whoever writes the model to see to; nothing in the code holds it to that. The conformance checker asks nothing about §6.6 yet, so a report that passes says nothing of it. On the way out (§4), a converter that speaks is declared in `host.converters` like one that hears; the emission records the words the mind commanded, and what the mouth made of them leaves no record of its own.
 
-**v0.4.1, unbuilt: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only where it is reported broken, on evidence that can be checked, and where the agent and the guardian both agree, first that it is broken and then on what replaces it; what *broken* means the protocol leaves undefined. None of this is built. The log names the mind's model only by the name it gives itself, no digest is computed at a start, the backup does not hold the model, and nothing in the code yet stops a host from starting the loop with another. The conformance checker does not ask for it, so a report that passes says nothing of it.
+**v0.4.1, half built: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only where it is reported broken, on evidence that can be checked, and where the agent and the guardian both agree, first that it is broken and then on what replaces it; what *broken* means the protocol leaves undefined. What is built is what holds a model in place. It is loaded from its files (`loadModel`), each start names it in the log by the digest of the bytes that run, a start with another model does not run, the backup keeps the files, and the conformance checker reads all of this from the log. What is not built is the replacement itself: the report, the two agreements, the trial and the term. Until they are, a model once in place on a store cannot be replaced at all. This holds for the model the mind thinks with; a transducer given to T3, where a bridge will stand, is not yet named by a digest.
 
 **v0.4.1, built.** [`DIL-protocol-v0.4.1.md`](DIL-protocol-v0.4.1.md) (§3, §4, §9, §13; parent spec [`DIL-en-v11.md`](DIL-en-v11.md)) adds, first, that what a sense organ recorded and what a converter made of it (a transcript, for one) are recorded apart, and every converter is declared; and that every model the agent runs is inside its host. **Built:** the host's declaration of its converters (`host.converters`: the form each takes and gives, its model by name and by the digest of its weights or the version of its rule), checked at the gate (`OUT`) and recorded at each start; the same gate refusing an outward channel to a model and a converter whose model is outside the host; a signal that says how it was taken in (`Signal.taken`: the organ, the time, the recording or its digest, and each converter it passed through), from which the driver records a `recording` and each `conversion`, every one a datum of its own that enters through the tagging-gate; T3 typing a conversion as one; the checker's reading of them for criterion 6, and of whether any model the agent runs is outside its host, by what the host declared and by where what the mind sent a model went; and a store of v0.4.0 continued, its log carrying a `law` record from which on v0.4.1 judges. The rest of v0.4.1 is wording and names (*model* defined, `OtherModel` renamed `OtherConcept`), and the code follows it. **Left to a deployment:** the organs and the converters themselves, and saying truly which signal is a conversion: a transcript the host passes off as what its organ took in leaves nothing in the log to show it.
 

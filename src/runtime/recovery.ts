@@ -19,7 +19,9 @@
 import { createHash, createPrivateKey, sign } from "node:crypto";
 import { canonical, type Json } from "../store/content-diff.js";
 import { hashChainEntry, type ChainedEventLine } from "../store/hash-chain.js";
-import { BackupError, isSignedBy, openPart, partIsOf, type BackupPlace, type Part } from "./backup.js";
+import { digestOfBytes, modelDigest, type ModelFileNamed } from "../store/held-model.js";
+import type { ModelDeclared } from "../store/resist-event.js";
+import { BackupError, isSignedBy, openPart, openPartBytes, partIsOf, type BackupPlace, type Part } from "./backup.js";
 
 /** What an order says. */
 export interface RecoveryOrder {
@@ -103,6 +105,26 @@ export interface OpenedBackup {
   readonly from: number;
   /** The restore points it holds, by content address. */
   readonly points: ReadonlyMap<string, OpenedPoint>;
+  /**
+   * The models the log names (v0.4.1 §9), by digest: each file as the log names
+   * it, and its content piece by piece, since it may be larger than memory.
+   */
+  readonly models: ReadonlyMap<string, readonly OpenedModelFile[]>;
+  /** The models the log names of which the backup does not hold every piece: a stop before all of it was written. */
+  readonly missingModels: readonly string[];
+}
+
+/** A file of a model as the backup holds it. */
+export interface OpenedModelFile extends ModelFileNamed {
+  /** Its content, in order. Whoever puts it together checks it against `digest`. */
+  pieces(): Iterable<Uint8Array>;
+}
+
+/** The whole of a model's file from the backup, held to the digest the log names. */
+export function wholeOf(file: OpenedModelFile): Uint8Array {
+  const whole = Buffer.concat([...file.pieces()]);
+  if (whole.length !== file.bytes || digestOfBytes(whole) !== file.digest) throw new BackupError(`the model's file ${file.name} in the backup is not the one the log names`);
+  return whole;
 }
 
 /**
@@ -121,7 +143,11 @@ export function openBackup(
   place: BackupPlace,
   holders: readonly { readonly name: string; readonly boxPrivateKey: string }[],
 ): OpenedBackup {
-  const parts = place.list().filter((n) => n.endsWith(".part")).map((name) => ({ name, part: JSON.parse(Buffer.from(place.read(name)).toString("utf8")) as Part }));
+  const names = place.list().filter((n) => n.endsWith(".part"));
+  const isModel = (name: string): boolean => /^[et]\d+-model-/.test(name);
+  const partAt = (name: string): Part => JSON.parse(Buffer.from(place.read(name)).toString("utf8")) as Part;
+  // A model's pieces are read one at a time, when they are asked for.
+  const parts = names.filter((n) => !isModel(n)).map((name) => ({ name, part: partAt(name) }));
   if (parts.length === 0) throw new BackupError("the place holds no part");
   const setOf = (name: string): string => /^([et]\d+)-/.exec(name)?.[1] ?? "";
   const epochOf = (set: string): number => Number(set.slice(1));
@@ -165,16 +191,44 @@ export function openBackup(
     // The keys the agent has signed with: the first record's, and each a recovery
     // into another host brought ("from that record on the agent signs with it").
     const identities = [identity, ...lines.map((l) => (l.record as { form?: string; identity?: unknown })).filter((r) => r.form === "recovery" && typeof r.identity === "string").map((r) => r.identity as string)];
-    for (const p of mine) {
-      if (p.part.header.agent !== agent || !identities.some((k) => partIsOf(p.part, k))) {
-        throw new BackupError(`part ${p.name} is not of the agent whose log this is`);
+    const ofTheAgent = (name: string, part: Part): Part => {
+      if (part.header.agent !== agent || !identities.some((k) => partIsOf(part, k))) {
+        throw new BackupError(`part ${name} is not of the agent whose log this is`);
+      }
+      return part;
+    };
+    for (const p of mine) ofTheAgent(p.name, p.part);
+    const pieces = new Map<string, string>();
+    for (const name of names) {
+      if (!isModel(name) || setOf(name) !== set) continue;
+      const m = ofTheAgent(name, partAt(name)).header.model;
+      if (m !== undefined) pieces.set(`${m.digest}/${m.file}/${m.piece}/${m.pieces}`, name);
+    }
+    const models = new Map<string, readonly OpenedModelFile[]>();
+    const missingModels: string[] = [];
+    for (const { record } of lines) {
+      for (const { digest, files } of (record as { models?: readonly ModelDeclared[] }).models ?? []) {
+        if (digest === undefined || files === undefined || models.has(digest) || missingModels.includes(digest)) continue;
+        if (modelDigest(files) !== digest) throw new BackupError(`the log names a model by ${digest}, which does not stand for the files it names`);
+        const found = files.map((f): (OpenedModelFile & { readonly whole: boolean }) => {
+          const own = [...pieces].filter(([k]) => k.startsWith(`${digest}/${f.name}/`)).map(([k, name]) => ({ name, piece: Number(k.split("/")[2]), of: Number(k.split("/")[3]) })).sort((a, b) => a.piece - b.piece);
+          return {
+            name: f.name, digest: f.digest, bytes: f.bytes,
+            whole: own.length > 0 && own.every((p, i) => p.piece === i && p.of === own.length),
+            *pieces() {
+              for (const p of own) yield openPartBytes(ofTheAgent(p.name, partAt(p.name)), { holders });
+            },
+          };
+        });
+        if (found.every((f) => f.whole)) models.set(digest, found);
+        else missingModels.push(digest);
       }
     }
     const points = new Map<string, OpenedPoint>();
     for (const p of mine.filter((x) => x.part.header.kind === "point")) {
       points.set(p.part.header.point!, JSON.parse(openPart(p.part, { holders })) as OpenedPoint);
     }
-    return { agent, log: lines, from, points };
+    return { agent, log: lines, from, points, models, missingModels };
   }
   throw new BackupError("no set of parts in the place opens to these holders and reaches back to the first record");
 }

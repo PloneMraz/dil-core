@@ -12,6 +12,9 @@
  * parts it made for the old one; and the key held in trust, if there was one,
  * is kept no longer.
  *
+ * With the log go the models it names (v0.4.1 §9, "the backup MUST hold every
+ * model the log names"): once for each set of holders, in pieces.
+ *
  * A guardian in its term (proposed by Plone's personal AI, approved by Plone, 2026-11-15) is not among the holders of the
  * backup: the past is not yet its to open. Beside the backup a second stream is
  * written for it, with the other holders, from the record of its taking up on
@@ -23,8 +26,9 @@
 import { randomBytes } from "node:crypto";
 import { canonical, type Json } from "../store/content-diff.js";
 import type { ChainedEventLine } from "../store/hash-chain.js";
-import { makePart, partName, type Holder } from "./backup.js";
-import { BACKUP_PART_RECORDS } from "./decisions.js";
+import { digestOfBytes, type HeldModel } from "../store/held-model.js";
+import { BackupError, makePart, partName, type Holder } from "./backup.js";
+import { BACKUP_MODEL_PIECE, BACKUP_PART_RECORDS } from "./decisions.js";
 
 /** What the daemon keeps, beside the store and sealed, of where the backup stands. */
 export interface BackupState {
@@ -36,6 +40,8 @@ export interface BackupState {
   head: string | null;
   /** The set of holders this epoch is for, as one text. */
   holdersKey: string;
+  /** The models this epoch's parts hold, by digest. */
+  models?: string[];
   /** The key held in trust while no one holds a key (base64); absent otherwise. */
   trust?: string;
   /** Whether the agent has been told, this time, that no one holds a key. */
@@ -53,6 +59,8 @@ export interface ShipDeps {
   readonly lines: (from: number) => Iterable<ChainedEventLine>;
   readonly holders: () => { readonly holders: readonly Holder[]; readonly together: number };
   readonly state: BackupState;
+  /** The models the log names and the mind runs with (v0.4.1 §9). */
+  readonly models?: () => readonly HeldModel[];
   /** Tell the agent that no one holds a key to its backup. */
   readonly onVacancy: () => void;
   /** The place in the log this stream begins at; 0, the whole log, when absent. */
@@ -83,6 +91,7 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
     if (state.holdersKey !== "") state.epoch += 1;
     state.holdersKey = key;
     state.shipped = base;
+    state.models = [];
     if (holders.length > 0) {
       // "The host hands over what it held and keeps none of it."
       delete state.trust;
@@ -101,7 +110,7 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
     together: Math.max(1, Math.min(together, holders.length)),
     ...(holders.length === 0 ? { trustKey: Buffer.from(state.trust!, "base64") } : {}),
   };
-  const add = (header: Parameters<typeof partName>[1] & { agent: string }, text: string): void => {
+  const add = (header: Parameters<typeof partName>[1] & { agent: string }, text: string | Uint8Array): void => {
     const name = partName(state.epoch, header, stream);
     // A part that reached the place before the daemon could note it is there already.
     if (deps.place.has(name)) return;
@@ -123,6 +132,20 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
   }
   flush();
   state.shipped = from;
+  const place = from;
+  for (const m of deps.models?.() ?? []) {
+    if (state.models?.includes(m.digest)) continue;
+    m.files.forEach((f, index) => {
+      // What the backup holds under a digest is what the digest is of.
+      if (digestOfBytes(f.content) !== f.digest) throw new BackupError(`the model's file ${f.name} was altered in memory since it was loaded`);
+      const pieces = Math.max(1, Math.ceil(f.content.length / BACKUP_MODEL_PIECE));
+      for (let piece = 0; piece < pieces; piece++) {
+        const at = piece * BACKUP_MODEL_PIECE;
+        add({ agent, kind: "model", place, model: { digest: m.digest, file: f.name, index, piece, pieces } }, f.content.subarray(at, at + BACKUP_MODEL_PIECE));
+      }
+    });
+    state.models = [...(state.models ?? []), m.digest];
+  }
   if (point !== undefined) {
     add({ agent, kind: "point", place: point.place, point: point.hash }, JSON.stringify({ marker: point.marker, state: point.state }));
     if (stream === "e") state.head = point.hash;

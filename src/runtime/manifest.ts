@@ -18,7 +18,7 @@
  * of a probe's marker.
  */
 
-import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared, type ConverterDeclared } from "../store/resist-event.js";
+import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared, type ConverterDeclared, type ModelDeclared } from "../store/resist-event.js";
 import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
@@ -89,7 +89,7 @@ import { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT } from "../mind/decisions.js";
 import { PROBEABLE_CONDITIONS, E3_PROBE_DESIGN, E4_PROBE_DESIGN } from "../precondition/decisions.js";
 import {
   MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES, OPENING_MAX_TERM_MS, ASK_FRESH_MS, HOLD_TERM_MS,
-  OBJECTION_WORD_MAX, BACKUP_PART_RECORDS, REFUSAL_TERM_MS, NEWCOMER_TERM_MS,
+  OBJECTION_WORD_MAX, BACKUP_PART_RECORDS, BACKUP_MODEL_PIECE, REFUSAL_TERM_MS, NEWCOMER_TERM_MS,
 } from "./decisions.js";
 import { CONFORMANCE_DIVERSITY_WINDOW, CONFORMANCE_MIN_DISTINCT_SOURCES } from "../conformance/decisions.js";
 
@@ -104,6 +104,7 @@ export function collectManifest(
   /** The declared values the run starts under where its builder set them otherwise (`DaemonDeps`, the layers, the field, the monitor). */
   inEffect?: Readonly<Record<string, number | string>>,
   converters?: readonly ConverterDeclared[],
+  models?: readonly ModelDeclared[],
 ): ManifestRecord {
   const decisions: Record<string, Record<string, unknown> | unknown> = {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
@@ -138,7 +139,7 @@ export function collectManifest(
     commit: { COMMIT_EVERY, COMMIT_CADENCE, DATA_COPY_EVERY, SNAPSHOTS_RETAINED, MIN_SNAPSHOTS_RETAINED },
     opening: { OPENING_MAX_TERM_MS, ASK_FRESH_MS },
     delegation: { OBJECTION_WORD_MAX },
-    backup: { BACKUP_PART_RECORDS },
+    backup: { BACKUP_PART_RECORDS, BACKUP_MODEL_PIECE },
     recovery: { HOLD_TERM_MS },
   };
   // What governed the run, and not only what the decisions files would have
@@ -155,7 +156,7 @@ export function collectManifest(
     }
     if (Object.keys(overridden).length > 0) decisions.overridden = overridden;
   }
-  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions, converters);
+  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions, converters, models);
 }
 
 /** Where in the manifest each value a builder may set otherwise is declared. */

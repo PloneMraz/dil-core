@@ -48,6 +48,7 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 const MIND_SEAT_WORD = "T5's rule";
 import { standingModel, type Arrival, type Context, type Model, type Outcome, type Proposal, type Situation, type Write } from "./model.js";
 import { silenceHearing } from "./silences.js";
+import { heldOf } from "./load.js";
 
 /** The open tags every datum the mind writes carries, under the model's own. */
 export const MIND_TAGS: OpenTags = { domain: "mind", source: "mind" };
@@ -96,6 +97,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 /** The mind, thinking with the model given; with none, the place stays empty (model.ts). */
 export function createMind(model: Model = standingModel): Mind {
+  const name = model.name ?? "a model that gives itself no name";
+  const files = heldOf(model);
   let expectations = 0;
   let held = 0;
   let thoughts = 0;
@@ -248,9 +251,13 @@ export function createMind(model: Model = standingModel): Mind {
 
   return {
     // Declared by what it is: the mind, and the model it thinks with (Plone, 2026-11-19).
-    rule: namedRule(
-      `the mind (${MIND_SEAT_WORD}), thinking with ${model.name ?? "a model that gives itself no name"}`,
-      silences.rule !== undefined ? Object.assign(rule, { onSilence: silences.rule }) : rule,
+    // And what that model is held to (v0.4.1 §9): the standing one is this codebase's, and holds an empty place.
+    rule: Object.assign(
+      namedRule(
+        `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
+        silences.rule !== undefined ? Object.assign(rule, { onSilence: silences.rule }) : rule,
+      ),
+      { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),
     report: () => ({ expectations, held, thoughts, writes, asks, commands: [...commands] }),
   };

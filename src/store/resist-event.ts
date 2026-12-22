@@ -13,6 +13,7 @@
 import type { CONTEXT_ANCHOR_DEPTH } from "./decisions.js";
 import type { TaggedDatum, Provenance, FixedTags, OpenTags } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
+import type { ModelFileNamed } from "./held-model.js";
 import { contentDigest, contentOf, diffContent, digestOf, type ContentChange } from "./content-diff.js";
 
 /** The kind of mismatch a ResistEvent registers. */
@@ -611,6 +612,8 @@ export interface ManifestRecord {
   readonly reactions?: readonly ReactionDeclared[];
   /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
   readonly converters?: readonly ConverterDeclared[];
+  /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
+  readonly models?: readonly ModelDeclared[];
   /**
    * The public half of the agent's identity key (v0.4.0 §9): "at cycle-0 the
    * host makes an identity key … whose public half that record carries, so that
@@ -652,6 +655,19 @@ export interface ConverterDeclared {
   readonly takes: string;
   readonly gives: string;
   readonly model: { readonly name: string; readonly weights?: string; readonly version?: string };
+}
+
+/**
+ * A model the mind thinks with (v0.4.1 §9, "Replacing the model"): the place it
+ * stands in, its name, and the digest of the files it was loaded from, each with
+ * its own digest and length, so that a reader can compute the whole again
+ * (held-model.ts). Without a digest nothing fixes it: a fixture with no store.
+ */
+export interface ModelDeclared {
+  readonly place: "thought";
+  readonly name: string;
+  readonly digest?: string;
+  readonly files?: readonly ModelFileNamed[];
 }
 
 /** An outward channel as the host declared it: its name, what it leads to, and where. */
@@ -938,6 +954,8 @@ export interface GapRecord {
   readonly reactions?: readonly ReactionDeclared[];
   /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
   readonly converters?: readonly ConverterDeclared[];
+  /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
+  readonly models?: readonly ModelDeclared[];
   /**
    * The declared values this start runs under, where a deployment may set them
    * otherwise than the decisions files (Plone, 2026-11-19): they hold from here.
@@ -1411,6 +1429,7 @@ export function recordManifest(
   identity?: string,
   reactions?: readonly ReactionDeclared[],
   converters?: readonly ConverterDeclared[],
+  models?: readonly ModelDeclared[],
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
@@ -1420,6 +1439,7 @@ export function recordManifest(
     ...(identity !== undefined ? { identity } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
+    ...(models !== undefined ? { models } : {}),
   };
 }
 
@@ -1524,6 +1544,7 @@ export function recordGap(
   reactions?: readonly ReactionDeclared[],
   inEffect?: Readonly<Record<string, number | string>>,
   converters?: readonly ConverterDeclared[],
+  models?: readonly ModelDeclared[],
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
@@ -1532,6 +1553,7 @@ export function recordGap(
     ...(guardian !== undefined ? { guardian } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
+    ...(models !== undefined ? { models } : {}),
     ...(inEffect !== undefined ? { inEffect: { ...inEffect } } : {}),
   };
 }

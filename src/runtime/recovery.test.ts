@@ -8,6 +8,7 @@
  */
 
 import { test } from "node:test";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -72,7 +73,7 @@ function daemonAt(host: HostDeclaration, cycles: number, extra: { rule?: Predict
     }))),
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5(extra.rule ? { predict: extra.rule } : {}), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5({ predict: fixtureHeld(extra.rule ?? persistence) }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     initialEmission: { action: "boot" },
@@ -432,7 +433,7 @@ test("a new set of holders gets the whole log again, read through the archives i
       host,
       onHolderNotice: confirming.onHolderNotice,
       source: scriptedSource(Array.from({ length: 90 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i % 3 }, t: i }], changes: [] }))),
-      layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8() },
+      layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: fixtureHeld(rule) }), t6: createT6(), t7: createT7(), t8: createT8() },
       glob: createGlobMod({ appraisalGain: 1 }, 0),
       initialEmission: { action: "boot" },
       commitEvery: 2,

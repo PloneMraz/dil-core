@@ -47,6 +47,7 @@ import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { Silence, SilenceRule } from "./silence.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
+import type { Thinker } from "../../store/held-model.js";
 import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, SUFFICIENT_RECURRENCE } from "../decisions.js";
 import { ALERTNESS, EXPLORATION, axis, castVotes, falling, shiftedCount } from "../field.js";
 
@@ -197,7 +198,12 @@ export interface T5Options {
 /** A rule that says what it is: the words the log declares it by (`lawOf`). */
 export function namedRule(law: string, rule: PredictRule): PredictRule {
   const named: PredictRule = (...args) => rule(...args);
-  return Object.assign(named, { law }, rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {});
+  return Object.assign(
+    named,
+    { law },
+    rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {},
+    rule.thinksWith !== undefined ? { thinksWith: rule.thinksWith } : {},
+  );
 }
 
 /**
@@ -209,6 +215,16 @@ export function namedRule(law: string, rule: PredictRule): PredictRule {
 export function lawOf(rule: PredictRule | undefined): string {
   if (rule === undefined || rule === persistence) return EXPECTATION_UPDATE_LAW;
   return typeof rule.law === "string" && rule.law.length > 0 ? rule.law : "a rule its builder gave and did not name (T5Options.law, namedRule)";
+}
+
+/**
+ * What thinks where a rule stands (v0.4.1 §9, "Replacing the model"): null where
+ * the place is empty and this codebase's own standing law holds it; what the rule
+ * says it thinks with; and otherwise the rule itself, which nothing fixes.
+ */
+export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
+  if (rule === undefined || rule === persistence) return null;
+  return rule.thinksWith !== undefined ? rule.thinksWith : { name: lawOf(rule) };
 }
 
 /**
@@ -335,6 +351,8 @@ export type PredictRule = ((
   readonly law?: string;
   /** Told of what the cycle before found silent; absent: the rule does not hear silences. */
   readonly onSilence?: SilenceRule;
+  /** The model it thinks with, and what that is held to; null: none, the place is empty (v0.4.1 §9). */
+  readonly thinksWith?: Thinker | null;
 };
 
 /**
@@ -473,6 +491,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
     index: 5,
     consumes: [4],
     inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence, EXPECTATION_UPDATE_LAW: opts.law ?? lawOf(opts.predict) },
+    thinksWith: thinkerOf(opts.predict),
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ windows: [...windows.entries()], counts: [...counts.entries()] }),
     restore(state: unknown): void {

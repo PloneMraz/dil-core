@@ -6,6 +6,7 @@
  */
 
 import { fixtureBackup } from "./fixture-backup.js";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import { FIXTURE_KEY } from "../store/fixture-key.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -41,7 +42,7 @@ const hostAt = (root: string): HostDeclaration => ({
 
 const layersWith = (predict: PredictRule): Layers => ({
   t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-  t5: createT5({ predict }), t6: createT6(), t7: createT7(), t8: createT8(),
+  t5: createT5({ predict: fixtureHeld(predict) }), t6: createT6(), t7: createT7(), t8: createT8(),
 });
 
 const weather = (value: unknown) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value }, t: 1 }], changes: [] });

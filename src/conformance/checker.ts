@@ -25,6 +25,7 @@
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
 import { readLocalModels } from "./local-models.js";
+import { readNamedModels } from "./named-models.js";
 import type { EventLog } from "../store/event-log.js";
 import type {
   EventRecord,
@@ -1002,6 +1003,11 @@ export function checkConformance(
     const localModelClaims: ClaimCheck[] = localModels.asked
       ? [claim("every model the agent runs, one its mind thinks with or a converter's, is inside its host: the host declares none outside it, and nothing recorded as sent to one left it (§4, §9, v0.4.1)", "trace", localModels.defect !== undefined ? "fail" : "pass")]
       : [];
+    // v0.4.1 §9, "Replacing the model": the model is fixed in the log.
+    const namedModels = readNamedModels(records);
+    const namedModelClaims: ClaimCheck[] = namedModels.asked
+      ? [claim("each start names what the mind thinks with by the digest of its files, or that nothing stands there, and once a model stood there no start ran another (§9, v0.4.1)", "trace", namedModels.defect !== undefined ? "fail" : "pass")]
+      : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
@@ -1236,6 +1242,7 @@ export function checkConformance(
       ...outwardClaims,
       ...conversionClaims,
       ...localModelClaims,
+      ...namedModelClaims,
       ...openingClaims,
       ...recoveryClaims,
       ...delegationClaims,
@@ -1282,6 +1289,8 @@ export function checkConformance(
                 ? `${conversions.defect} (§4, v0.4.1)`
               : localModels.defect !== undefined
                 ? `${localModels.defect} (§4, §9, v0.4.1)`
+              : namedModels.defect !== undefined
+                ? `${namedModels.defect} (§9, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : unheldInSilence

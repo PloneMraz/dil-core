@@ -8,6 +8,7 @@
  */
 
 import { test } from "node:test";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -71,7 +72,7 @@ function world(name: string) {
       source: { next: () => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: fed++ % 2 ? "rain" : "sun" }, t: fed }], changes: [] }), deliver: () => {} },
       layers: {
         t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-        t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8(),
+        t5: createT5({ predict: fixtureHeld(rule) }), t6: createT6(), t7: createT7(), t8: createT8(),
       },
       glob: createGlobMod({ appraisalGain: 1 }, 0),
       initialEmission: { action: "boot" },

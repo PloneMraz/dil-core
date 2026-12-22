@@ -14,6 +14,7 @@
 
 import type { DataStore } from "./data-store.js";
 import type { EventLog } from "./event-log.js";
+import type { ModelDeclared } from "./resist-event.js";
 import { displayName, eventDisplayName } from "./display-name.js";
 
 /** Render an epoch-ms timestamp as HH:mm:ss UTC (the wall-clock of the event). */
@@ -21,6 +22,13 @@ function clock(ts: number): string {
   const d = new Date(ts);
   const p = (n: number): string => String(n).padStart(2, "0");
   return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+}
+
+/** What a start names in thought's place (v0.4.1 §9); nothing on a log written before. */
+function thinking(models: readonly ModelDeclared[] | undefined): string {
+  if (models === undefined) return "";
+  if (models.length === 0) return " · no model in thought's place";
+  return models.map((m) => ` · thinks with ${m.name}, ${m.digest !== undefined ? `sha256 ${m.digest.slice(0, 12)}…` : "held to nothing"}`).join("");
 }
 
 /** A short, safe one-line preview of an arbitrary payload value. */
@@ -111,13 +119,13 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       return `  #${i}  [part] ${r.part} ${r.running ? "runs" : "stopped"} from cycle ${r.cycle} ${clock(r.t)}`;
     }
     if (r.kind === "gap") {
-      return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}`;
+      return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}${thinking(r.models)}`;
     }
     if (r.kind === "law") {
       return `  #${i}  [law] judged by protocol ${r.protocol} (schema ${r.schemaVersion}) from here on, by ${r.from} before ${clock(r.t)}`;
     }
     if (r.kind === "manifest") {
-      return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}`;
+      return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}${thinking(r.models)}`;
     }
     switch (r.activityKind) {
       case "cycle-seal":

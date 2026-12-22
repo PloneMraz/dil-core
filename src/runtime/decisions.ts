@@ -84,6 +84,14 @@ export const BACKUP_PART_RECORDS = 4096;
  * loop's lines. A bound on one part, not on the backup.
  */
 
+/** DECIDE@IMPL — how many bytes of a model's file one part of the backup holds, at most (v0.4.1 §9). */
+export const BACKUP_MODEL_PIECE = 16 * 1024 * 1024;
+/**
+ * Rationale (tunable, NOT derived): as above, a part is held in memory while it
+ * is made and opened, and a model's weights may be many times what one text can
+ * hold. A bound on one part, not on the model.
+ */
+
 /** v0.4.0 §9: "At most three keys open it at any time: one the guardian's, and up to two held by delegates the agent named." */
 export const MAX_RECOVER_DELEGATES = 2;
 

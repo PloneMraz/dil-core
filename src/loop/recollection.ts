@@ -48,7 +48,7 @@
  */
 
 import type { InfoUnit } from "./types.js";
-import { lawOf, namedRule, persistence, type Expecting, type PredictRule, type RecordView } from "./layers/t5.js";
+import { lawOf, namedRule, persistence, thinkerOf, type Expecting, type PredictRule, type RecordView } from "./layers/t5.js";
 
 /** The reference frame a recalled unit is referred to (INV-4: non-null). */
 export const RECOLLECTION_LAYER = 5 as const;
@@ -114,10 +114,12 @@ export function recall(
  * cycle — the fallback answers.
  */
 export function recollecting(fallback: PredictRule = persistence, opts: RecollectionOptions = {}): PredictRule {
-  return namedRule(
+  const rule = namedRule(
     `recollection: what the record holds of the situation, else ${lawOf(fallback)}`,
     (entityId, window, observed, contribute, ask, write, test, field, read, record) =>
       (record ? recall(record, entityId, observed, opts) : null) ??
       fallback(entityId, window, observed, contribute, ask, write, test, field, read, record),
   );
+  // This codebase's own law, and whatever the fallback thinks with (v0.4.1 §9).
+  return Object.assign(rule, { thinksWith: thinkerOf(fallback) });
 }

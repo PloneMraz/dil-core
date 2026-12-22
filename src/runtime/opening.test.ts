@@ -9,6 +9,7 @@
  */
 
 import { fixtureBackup } from "./fixture-backup.js";
+import { fixtureHeld } from "../mind/fixture-held.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
@@ -82,7 +83,7 @@ function make(opts: { host?: HostDeclaration; rule?: PredictRule; cycles?: numbe
     source,
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5(opts.rule ? { predict: opts.rule } : {}), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5({ predict: fixtureHeld(opts.rule ?? persistence) }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     data,
@@ -319,7 +320,7 @@ test("a delegation the agent made is still there after the host went down and ca
         source: scriptedSource(Array.from({ length: 3 }, (_, i) => ({ signals: [{ source_id: "ch", raw_payload: { entity: "weather", value: i }, t: i }], changes: [] }))),
         layers: {
           t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-          t5: createT5(rule ? { predict: rule } : {}), t6: createT6(), t7: createT7(), t8: createT8(),
+          t5: createT5({ predict: fixtureHeld(rule ?? persistence) }), t6: createT6(), t7: createT7(), t8: createT8(),
         },
         glob: createGlobMod({ appraisalGain: 1 }, 0),
         initialEmission: { action: "boot" },
