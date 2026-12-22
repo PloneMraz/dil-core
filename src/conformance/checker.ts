@@ -24,6 +24,7 @@
 
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
+import { readTellings } from "./tellings.js";
 import type { EventLog } from "../store/event-log.js";
 import type {
   EventRecord,
@@ -980,6 +981,11 @@ export function checkConformance(
     const conversionClaims: ClaimCheck[] = conversions.asked
       ? [claim("every recording names its organ, its time and its digest, and every conversion what it was made from and a converter the host had declared, and, where the recording was not kept, the recording's organ, time and digest, and that it was not (§4, v0.4.1)", "trace", conversions.defect !== undefined ? "fail" : "pass")]
       : [];
+    // v0.4.1 §4, §9: what of its thinking and its senses runs outside its host, the agent was told.
+    const tellings = readTellings(records);
+    const tellingClaims: ClaimCheck[] = tellings.asked
+      ? [claim("at each start the agent was told of every model it thinks through, and of every converter's, kept outside its host: by which channel, and who provides it where someone stood as guardian (§4, §9, v0.4.1)", "trace", tellings.defect !== undefined ? "fail" : "pass")]
+      : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
@@ -1213,6 +1219,7 @@ export function checkConformance(
       ...contentClaims,
       ...outwardClaims,
       ...conversionClaims,
+      ...tellingClaims,
       ...openingClaims,
       ...recoveryClaims,
       ...delegationClaims,
@@ -1257,6 +1264,8 @@ export function checkConformance(
                 ? `at cycle ${undeclared.cycle} something left ${undeclared.via === undefined ? "by no named channel" : `by "${undeclared.via}", a channel the host had not declared`} (§9, v0.4.0)`
               : conversions.defect !== undefined
                 ? `${conversions.defect} (§4, v0.4.1)`
+              : tellings.defect !== undefined
+                ? `${tellings.defect} (§4, §9, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",

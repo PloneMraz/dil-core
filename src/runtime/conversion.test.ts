@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 
 import { createDaemon, type Daemon } from "./daemon.js";
 import { collectManifest } from "./manifest.js";
+import { declareGuardian, evidenceDigest, newIdentity } from "./rights.js";
 import { scriptedSource } from "./host-source.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
@@ -21,6 +22,7 @@ import { payloadDigest } from "../store/content-diff.js";
 import { rebuildData } from "../store/rebuild.js";
 import { recordLaw } from "../store/resist-event.js";
 import type { ConversionActivity, EntryActivity, GapRecord, LogRecord, ManifestRecord, RecordingActivity } from "../store/resist-event.js";
+import { readTellings } from "../conformance/tellings.js";
 import { checkConformance } from "../conformance/checker.js";
 import { renderConformance } from "../conformance/render.js";
 import { checkPrecondition } from "../precondition/gate.js";
@@ -34,7 +36,8 @@ const FILTER: ConverterFaculty = { id: "filter", takes: "sound", gives: "sound",
 const SCRIBE: ConverterFaculty = { id: "scribe", takes: "sound", gives: "text", model: { name: "a speech recognizer", weights: "a".repeat(64) } };
 const RENTED: ConverterFaculty = { id: "scribe", takes: "sound", gives: "text", model: { name: "a speech recognizer", rented: "stt-large" }, via: "hearing" };
 
-const host = (converters?: readonly ConverterFaculty[]): HostDeclaration => ({
+const MODEL = { id: "model", kind: "model", to: "https://models.example/v1" };
+const host = (converters?: readonly ConverterFaculty[], more: Partial<HostDeclaration> = {}): HostDeclaration => ({
   boundary: { present: true },
   channels: [{ id: "ear", canReturn: true }],
   store: { persistsAcrossCycles: true },
@@ -43,6 +46,7 @@ const host = (converters?: readonly ConverterFaculty[]): HostDeclaration => ({
   outward: [WIRE, HEARING],
   resilience: { wipesStateOnMismatch: false },
   ...(converters !== undefined ? { converters } : {}),
+  ...more,
 });
 
 const said = (t: number, taken?: Signal["taken"], text = "good morning"): Signal => ({
@@ -52,9 +56,9 @@ const SOUND = "UklGRiQAAABXQVZF";
 const CLEAN = "UklGRiQAAABjbGVhbg==";
 const kept = (t: number): Signal["taken"] => ({ recording: { organ: "microphone", t, content: SOUND }, conversions: [{ by: "scribe" }] });
 
-function start(events: EventLog, converters: readonly ConverterFaculty[] | undefined, inputs: HostCycleInput[], data: DataStore = createDataStore()): Daemon {
+function start(events: EventLog, converters: readonly ConverterFaculty[] | undefined, inputs: HostCycleInput[], data: DataStore = createDataStore(), more: Partial<HostDeclaration> = {}): Daemon {
   const d = createDaemon({
-    host: host(converters), source: scriptedSource(inputs),
+    host: host(converters, more), source: scriptedSource(inputs),
     layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5(), t6: createT6(), t7: createT7(), t8: createT8() },
     glob: createGlobMod({ appraisalGain: 1 }, 0),
     data, events, initialEmission: { action: "boot" },
@@ -181,6 +185,52 @@ test("an agent whose converter's model is kept outside its host is told so at ea
   const own = createEventLog();
   start(own, [FILTER, SCRIBE], inputs()).run();
   assert.deepEqual(told(own), []);
+});
+
+test("the checker asks whether the agent was told, at each start, of what is kept outside its host (§4, §9, §13)", () => {
+  const guardian = { name: "Plone", publicKey: "key" };
+  const inputs = () => cycles(said(0), said(1), said(2));
+  const whole = createEventLog();
+  start(whole, [RENTED], inputs()).run();
+  start(whole, [RENTED], inputs()).run();
+  const c6 = checkConformance(whole).results.find((r) => r.id === "6")!;
+  assert.equal(c6.claims.find((c) => c.claim.includes("was told"))!.verdict, "pass");
+
+  const isWord = (r: LogRecord, entity: string): boolean =>
+    r.kind === "activity" && r.activityKind === "entry" && (r.datum.payload as { entity?: string }).entity === entity;
+  const reads = (log: EventLog) => readTellings(log.all());
+  const words = whole.all().filter((r) => isWord(r, "sense:converter-outside"));
+  assert.equal(words.length, 2);
+  // Not told at one of the two starts, the first or the second.
+  for (const w of words) assert.match(reads(altered(whole, (r) => (r === w ? null : r))).defect!, /the converter scribe has its model kept outside the host, by the channel hearing/);
+  // Told by one of the region in the same words, and not by the keeper.
+  const forged = altered(whole, (r) => (r === words[0] ? { ...(r as EntryActivity), datum: { ...(r as EntryActivity).datum, open: { ...(r as EntryActivity).datum.open, source: "ear" } } } : r));
+  assert.match(reads(forged).defect!, /had not been told that the converter/);
+  // Told, but not who provides: someone stood as guardian.
+  const guarded = altered(whole, (r) => (r.kind === "manifest" || r.kind === "gap" ? { ...r, guardian } : r));
+  assert.match(reads(guarded).defect!, /who provides what is kept outside its host: Plone/);
+
+  // A model the mind thinks with is asked for in the same way.
+  const thinking = altered(whole, (r) => (r.kind === "manifest" || r.kind === "gap" ? { ...r, outward: [...r.outward!, MODEL] } : r));
+  assert.match(reads(thinking).defect!, /thinks through a model kept outside its host, by the channel model/);
+  // And with both kept outside and someone standing as guardian, what the daemon tells is what is asked.
+  const provided = createEventLog();
+  const who = declareGuardian({ name: "the provider", grounds: ["the machine"], identity: { method: "fixture", digest: evidenceDigest("a document") } }, newIdentity());
+  start(provided, [RENTED], inputs(), createDataStore(), { outward: [WIRE, HEARING, MODEL], guardian: who }).run();
+  assert.deepEqual(reads(provided), { asked: true });
+  const unnamed = altered(provided, (r) => (r.kind === "manifest" ? { ...r, guardian: undefined } as unknown as LogRecord : r));
+  assert.match(reads(unnamed).defect!, /it was told the provider, and no one stood as guardian/);
+  // Under v0.4.0, whose criteria did not ask, neither is.
+  assert.deepEqual(reads(altered(thinking, (r) => (r.kind === "manifest" ? { ...r, protocol: "0.4.0", schemaVersion: 6 } : r))), { asked: false });
+});
+
+test("a start that closed no cycle after cycle-0 owes no word yet, and one with nothing outside owes none", () => {
+  const early = createEventLog();
+  start(early, [RENTED], cycles(said(0), said(1))).step();
+  assert.deepEqual(readTellings(early.all()), { asked: false });
+  const own = createEventLog();
+  start(own, [SCRIBE], cycles(said(0), said(1), said(2))).run();
+  assert.deepEqual(readTellings(own.all()), { asked: false });
 });
 
 test("a taking in that is not soundly said is refused before the cycle begins, and nothing of it is recorded", () => {

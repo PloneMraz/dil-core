@@ -74,6 +74,7 @@ import { measureAbsorption } from "./absorption.js";
 import { openHostStore, type HostStore } from "./host-store.js";
 import { collectManifest } from "./manifest.js";
 import type { HostSource } from "./host-source.js";
+import { TOLD_CONVERTER_OUTSIDE, TOLD_RENTED_MODEL } from "./tellings.js";
 import { DIL_CLAIM, advanceStoreKey, keepGuardianCopy } from "../store/substrate.js";
 
 export interface DaemonDeps {
@@ -656,7 +657,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     ownSignals.push({
       source_id: OWN_CHANNEL,
       raw_payload: {
-        entity: "mind:rented-model",
+        entity: TOLD_RENTED_MODEL,
         value: { channels: rented.map((c) => ({ id: c.id, to: c.to })), provider: standingGuardian()?.name ?? null },
       },
       t: clockNow(),
@@ -677,7 +678,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     ownSignals.push({
       source_id: OWN_CHANNEL,
       raw_payload: {
-        entity: "sense:converter-outside",
+        entity: TOLD_CONVERTER_OUTSIDE,
         value: {
           converters: outside.map((c) => ({
             id: c.id, takes: c.takes, gives: c.gives, model: c.model.rented ?? c.model.name,
