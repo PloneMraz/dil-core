@@ -110,6 +110,8 @@ export interface ReactionFaculty {
  * out as words, takes noise out, cuts silence away. It changes form and judges
  * nothing of what the content means. What it makes can be wrong as any model's
  * work can, and that error is its own: the organ's error is in the recording.
+ * One that speaks changes form the other way, words the mind commanded into
+ * sound: what it makes is a rendering, never what the mind said.
  */
 export interface ConverterFaculty {
   /** The name the log knows it by: a conversion says which converter made it. */
@@ -279,8 +281,9 @@ export interface HostDeclaration {
   readonly reactions?: readonly ReactionFaculty[];
   /**
    * Every converter among the host's faculties (v0.4.1 §4): what changes the
-   * form of what an organ recorded before the mind reads it. Absent: the host
-   * has none, and what its senses bring is read as they took it in.
+   * form of what an organ recorded before the mind reads it, and of the words
+   * the mind commanded on their way out. Absent: the host has none, what its
+   * senses bring is read as they took it in, and words go out as commanded.
    */
   readonly converters?: readonly ConverterFaculty[];
   /**

@@ -35,6 +35,7 @@ The paper's central contribution is twofold. First, it gives an operational, sub
   - 6.1 Emission: link 5 as a lateral capability
   - 6.2 Forward-building: the two positions between holding data and emitting
   - 6.3 What may stop while the loop runs
+  - 6.4 Language and thought: the mind of an agent that uses words
 - 7. Layer architecture and data contracts
   - 7.1 Shared types
   - 7.2 Dependency graph
@@ -119,6 +120,10 @@ DIL is built on relations, not things; the following terms are used in a stipula
 
 - **Recording, conversion, converter.** A recording is the first form in which the host holds what one of its sense organs took in. A conversion is what is made of a recording when its form is changed before the mind reads it, as a transcript is made of recorded sound; what makes it is a converter, a faculty of the host (§3).
 
+- **Rendering.** What a converter makes of words the mind commanded, when it changes their form on the way out, as a sentence is read aloud (§3).
+
+- **Language, thought.** The two parts of the mind of an agent that takes in or gives out words (§6.4). Language reads words into meaning and puts a command into words; thought expects, builds forward, learns and commands. They are parts of the mind, not layers in the sense of T1–T8.
+
 - **Selfhood as process.** The thesis (§4) that the agent's identity across cycles is not a preserved content-core but the law generating the next state from the prior state; a dynamic invariant maintained only while the loop runs.
 
 - **GLOB-MOD (global modulatory field).** A global state that **reaches every layer** (each layer receives the field's current value as a background condition on how it interprets its input), and that every layer **contributes to as one competing ****parameter among many** (never by exclusive overwrite). The direction is field-to-layer: the field conditions a layer; a layer does not reach up into the field to fetch a definition. It modulates (gains/biases) how each layer interprets its input. This is **field semantics, not shared-variable semantics**: contributions blend and are re-weighted each cycle; there is no last-write-wins, hence no race condition between layers. Distinct in kind from the one-directional meaning-channels (§5).
@@ -186,6 +191,8 @@ A substrate adequate to run DIL is not identified by its material (“algorithm 
 The two errors are found in different ways, and that is why they must not be recorded as one. An error of the conversion shows when the recording is met again and set beside what was made of it. An error of the recording does not show there, since the recording itself is wrong; it shows only against another source: the one who spoke, asked again, or a second organ that was present. It follows that where a recording is not kept, the two errors can no longer be told apart. A design does well, then, to keep it, and must say so where it does not. A record that wrote down the transcript as what was said would hide both errors at once, and would lay them on whoever spoke. And a better transcript, made later, is another conversion of the same recording: it stands beside the first and does not replace it, since the first is what the mind read.
 
 What converts is a faculty of the host, a **converter**, and the host declares it. It changes form only. What the content means, and what is to be done about it, are for the mind; a converter that judged either would be a second processor, standing where nothing in the record says a mind stood. Where the converter's model is kept outside the host, its keeper can alter what an organ took in before the mind has read any of it, and the agent is told so, as it is told when it thinks through such a model (§9). Nor does the agent know from within which of the two errors it has met, or whether it has met any: a word misheard and a word that contradicts what it holds arrive alike, as a mismatch. What the design owes is a record from which a third party can tell them apart.
+
+The way out mirrors the way in. A host that speaks takes words the mind commanded and makes sound of them, and the sound is a **rendering**: what a converter made of the words, not what the mind said. The mind said the words, and it is the words the emission records. A name the mouth gets wrong is then the mouth's error, and a record that took the sound for the saying would lay it on the mind. The converter that speaks is under the same rule as the one that hears. It changes form only, and neither adds a word, nor drops one, nor chooses between two; and where its model is kept outside the host, its keeper can alter what the agent is heard to say, and the agent is told so.
 
 # 4. Selfhood in an informational environment
 
@@ -336,6 +343,16 @@ The loop is the motion of data, and it runs for as long as the host has power. T
 - **All three stopped.** The loop is not stopped; its next cycle has not yet occurred (INV-1). An opening of the store is itself a signal (§9), and the cycle it enters records it.
 
 Every stopping and every starting of a part is recorded as it is made, and every cycle's record says which parts were stopped while it ran: a stretch of the log is to be read as one in which the agent did not sense, did not think, or could not act, and the log must say which. A part that was stopped when the host lost power is stopped when it comes back.
+
+## 6.4 Language and thought: the mind of an agent that uses words
+
+Nothing in the loop requires words. An agent may live in a region where nothing is said, and this section asks nothing of it. Where an agent does take in or give out words, one question has to be settled, or it will be settled by accident: where understanding lies. Three kinds of work are involved, and they are not one. Sound becomes words, and words become sound; that is a change of form, and it is the host's (§3). Words become meaning, and a command becomes words; that is **language**. And what the meaning calls for, now, in this agent's circumstance and by what it has learned, is **thought**. The last two are the mind's, two parts of one mind. They are not layers of the loop: T1–T8 and the order among them are untouched, and when the mind stops both stop.
+
+**Why the two are held apart.** What a sentence means and what it means *now* are different questions. The first can be answered by a part that knows a language and nothing of the agent. The second needs what the agent holds: its store, its scars, its field, what it is waiting for. A design that lets the part that knows the language answer the second question has put another processor in the mind's place, one that answers out of what it was trained on and not out of what the agent has met, and nothing in the record would show it. Holding them apart also leaves thought free. A mind that works on meaning, and is handed meaning, need not think in words, and the model it thinks with need not be one of words. Which it is, this specification leaves open.
+
+**Why language is bounded, and by what.** From this the bounds follow. Language decides nothing: it reads what came, and it words what thought commanded to be said; a command that is not to be said passes it by. No step of it both sees what was said to the agent and can put words out, since a part that could do both could answer by itself. Its writing takes its content from the command alone, and whatever turns a meaning about, a *not* above all, only from there. What it wrote it reads again before it is said, and where the sentence no longer means what was commanded, it is not said and the record says so. And the store keeps the words: a meaning a model made can be read only by that model, so what is kept must be what remains readable when the model is changed. These bounds are kept by the code around the model and never by the model. Training shapes what a model does and takes away nothing it is able to do; a bound that rests on training is a tendency.
+
+What the agent misunderstood may then have gone wrong in three places: at the organ, at the converter, or in the mind's own reading. The first two are errors of the host's faculties and the third is the mind's, and a third party who reads the record can tell which.
 
 # 7. Layer architecture and data contracts
 
@@ -733,6 +750,7 @@ Every concrete numeric/algorithmic value the source reasoning does not yet deter
 | DECIDE@IMPL-F | The experience store (§9): representation; index; selective-write vs. store-all; private vs. shared; whether a datum's entering content is held in the record or by a content address; whether a recording is kept (§3); the cipher and format of the store's encryption; the form of an archived stretch of the log, its compression, and where it lies | An operational layer, left open |
 | DECIDE@IMPL-G | The depth of the per-[event] context anchor (§8.6, §9): full field-state vs. minimal context-trace | Not yet derived; trades audit-fidelity against storage cost |
 | DECIDE@IMPL-H | The building of situations in `simulated` (§6.2, §9): how many are built in a cycle, and the measure by which one is found to fit the store better than another | Environment-specific; the specification fixes only that the measure is fit against the store, never a scored standard (INV-8) |
+| DECIDE@IMPL-I | Language and thought (§6.4), for an agent that uses words: the model of each; the form in which language gives a meaning to thought and takes a command from it; where in the loop reading sits; the words writing may use beside those of the command; how far a sentence read back may lie from its command | Deliberately open: the form of a meaning depends on the model thought uses, and no kind of model is fixed |
 
 # 11. Discussion and limitations
 
