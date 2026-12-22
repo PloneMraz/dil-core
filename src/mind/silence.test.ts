@@ -77,7 +77,7 @@ test("a model that hears no silence is not told, and the log claims no reading",
   step(true, "red");
   step(true);
   step(false);
-  assert.equal(scars(events).filter((s) => s.kind === "absence").length, 1);
+  assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[2, "absence"], [2, "absence"]], "the cycle's own, and the observation that was expected again");
   assert.deepEqual(heard(events), []);
 });
 
@@ -223,5 +223,5 @@ test("a language model is asked on a silence, and says what its command will bri
   assert.ok(!("came_back" in prompts[0]!));
   assert.deepEqual(prompts[0]!.you_expected, lever("red"));
   assert.deepEqual(acted.tests, [{ pull: "lever" }]);
-  assert.equal(scars(events).length, 1);
+  assert.deepEqual(scars(events).map((s) => s.cycle), [2, 2], "one silence: the cycle's own scar, and the observation's that was expected again");
 });

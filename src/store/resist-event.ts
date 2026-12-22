@@ -445,6 +445,8 @@ export interface ResistanceReadingActivity {
   readonly channel?: string;
   /** The place in the log of the cast whose wait passed with no return (v0.4.0 §6.4); absent on an absence of what had been seen. */
   readonly cast?: number;
+  /** The held data the failed expectation was, by id (v0.3.5 §9); absent when none, and on records written before it was said. */
+  readonly heldBy?: readonly string[];
 }
 
 /**
@@ -1386,11 +1388,13 @@ export function recordResistanceReading(
   t: number,
   channel = "",
   cast?: number,
+  heldBy: readonly string[] = [],
 ): ResistanceReadingActivity {
   return {
     kind: "activity", activityKind: "resistance-reading", datumId, cycleMark, source, entity, mismatchKind, recurrence, delta, signed, t,
     ...(channel !== "" ? { channel } : {}),
     ...(cast !== undefined ? { cast } : {}),
+    ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
   };
 }
 

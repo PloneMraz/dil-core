@@ -206,6 +206,11 @@ export interface DriverState {
   readonly standing?: readonly StandingExpectation[];
   /** What was found silent and has not been told to the mind yet (§6.4, layers/silence.ts). */
   readonly silences?: readonly Silence[];
+  /**
+   * The held data T7's standing demand on each entity is, by id (§9, `held_by`):
+   * those of the last expectation built of it. An entity with none is not named.
+   */
+  readonly demandedBy?: readonly (readonly [string, readonly string[]])[];
   /** Actions layers emitted laterally last cycle, for T2 to read (§6.4). */
   readonly lastLateral?: readonly unknown[];
   /** What the rule wrote last cycle, arriving at T1 now (v0.3.3). */
@@ -345,6 +350,8 @@ export function createCycle(deps: CycleDeps): Cycle {
   /** What the last cycle found silent, for the mind to hear in this one; and what this one hands it. */
   let silences: Silence[] = [...(deps.resume?.silences ?? [])];
   let silencesNow: readonly Silence[] = [];
+  /** The held data the last expectation of each entity was: what fails when T7 finds that entity silent. */
+  const demandedBy = new Map<string, readonly string[]>(deps.resume?.demandedBy ?? []);
   /** When the last cycle of this run began: the time between two cycles is time the loop ran. A stop is not. */
   let lastRunAt: number | null = null;
   /** This cycle: what T5 compares a return with, and what T7 finds its wait has passed for. */
@@ -624,6 +631,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       cycle,
       standing: standing.slice(),
       ...(silences.length > 0 ? { silences: silences.slice() } : {}),
+      ...(demandedBy.size > 0 ? { demandedBy: [...demandedBy] } : {}),
       lastEmission,
       pendingReturns: [...pending],
       recalled: [...recalled],
@@ -1042,22 +1050,32 @@ export function createCycle(deps: CycleDeps): Cycle {
           if (!ids.includes(id)) ids.push(id);
         }
         heldOf.set(r, ids);
+        // T7 goes on demanding what was expected here: the same data are that
+        // demand. What returns only when asked is never demanded.
+        if (ids.length > 0 && !recalled.has(r.entity_id)) demandedBy.set(r.entity_id, ids);
+        else demandedBy.delete(r.entity_id);
       }
       // An expectation built that a datum is, is that datum in use: a scar used
       // again returns to `running` (§9 `scar → running`), once, before it is
       // compared — so a program that keeps failing circulates between the two.
-      const inUse = new Set<string>();
-      for (const ids of heldOf.values()) {
-        for (const id of ids) {
-          if (inUse.has(id)) continue;
-          inUse.add(id);
-          const held = data.get(id);
-          if (held !== undefined && (held.fixed.provenance === "scar" || held.fixed.provenance === "prior")) {
-            data.put(id, toRunning(held, cycle));
-            events.append(recordProvenance(id, cycle, held.fixed.provenance, "running", now()));
-          }
+      const putToUse = (id: string): void => {
+        const held = data.get(id);
+        if (held !== undefined && (held.fixed.provenance === "scar" || held.fixed.provenance === "prior")) {
+          data.put(id, toRunning(held, cycle));
+          events.append(recordProvenance(id, cycle, held.fixed.provenance, "running", now()));
         }
+      };
+      // And what an absence fails (T7): a cast whose wait has passed is compared
+      // now, as with a return. What T7 demands from memory is no new expectation
+      // but the last one, still failing: its data are not taken up again, and
+      // bear the scar of the first silence through the rest of it.
+      const heldOfAbsence = new Map<AbsenceReading, readonly string[]>();
+      for (const a of pass.t7.absences) {
+        const ids = a.cast !== undefined ? dueNow.find((d) => d.id === a.cast)?.heldBy : demandedBy.get(a.entity_id);
+        heldOfAbsence.set(a, (ids ?? []).filter((id) => data.has(id)));
       }
+      const compared = [...heldOf.values(), ...pass.t7.absences.filter((a) => a.cast !== undefined).map((a) => heldOfAbsence.get(a)!)];
+      for (const id of new Set(compared.flat())) putToUse(id);
       for (const r of pass.t5.results) {
         // `source === entity_id`: for a value-mismatch, the entity IS the resistance
         // source (the scar's source_id, cycle.ts collisions) — recorded explicitly.
@@ -1072,7 +1090,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // is left un-measurable in the trace (§8.3 absorption covers absences too).
       for (const a of pass.t7.absences) {
         events.append(
-          recordResistanceReading(datumId(), cycle, absenceSource(a), a.entity_id, "absence", a.recurrence, a.delta, "-", now(), a.channel, a.cast),
+          recordResistanceReading(datumId(), cycle, absenceSource(a), a.entity_id, "absence", a.recurrence, a.delta, "-", now(), a.channel, a.cast, heldOfAbsence.get(a)),
         );
       }
 
@@ -1162,7 +1180,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             e: r.predErr,
             held: r.predErr.observed !== null && datumOf.has(r.predErr.observed) ? heldOf.get(r) ?? [] : [],
           })),
-        ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: [] as readonly string[], silent: e })),
+        ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: heldOfAbsence.get(e) ?? [], silent: e })),
       ];
       const anchor: ContextAnchor = {
         depth: CONTEXT_ANCHOR_DEPTH,
@@ -1247,7 +1265,7 @@ export function createCycle(deps: CycleDeps): Cycle {
                   source_id,
                   expected: e.predicted.content,
                   received: e.observed?.content ?? null,
-                  mismatch_kind: "value-mismatch",
+                  mismatch_kind: e.observed === null ? "absence" : "value-mismatch",
                   t: now(),
                 },
                 anchor,
@@ -1289,6 +1307,9 @@ export function createCycle(deps: CycleDeps): Cycle {
           more: { emission?: number; heldBy?: readonly string[]; builtFrom?: readonly string[]; keeper?: boolean; source?: string },
         ): void => {
           const before = standing.find((s) => sameOf(s.of, of));
+          // An expectation built that a datum is, is that datum in use (§9),
+          // from when it is cast: silence may be all it meets, or what it said.
+          for (const held of more.heldBy ?? []) putToUse(held);
           const id = events.size();
           events.append(
             recordCast(

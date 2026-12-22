@@ -36,6 +36,7 @@ import type {
   EmissionActivity,
   CrystallizationActivity,
   ExpectationActivity,
+  ResistanceReadingActivity,
   ReadActivity,
   ReadRecordActivity,
   EntryActivity,
@@ -906,6 +907,21 @@ export function checkConformance(
       );
       return againstRegion && held.some((id) => !scarredAt.has(`${id}@${x.cycleMark}`));
     });
+    // A silence is a mismatch too, with the expecting side alone to hold it.
+    // What a cast was is scarred in the cycle its wait passed; what was demanded
+    // from memory may bear the scar already, of an earlier cycle of one silence.
+    const position = new Map<string, string>();
+    const unheldInSilence = records.find((r): r is ResistanceReadingActivity => {
+      if (r.kind !== "activity") return false;
+      if (r.activityKind === "provenance") position.set(r.datumId, r.to);
+      if (r.activityKind !== "resistance-reading") return false;
+      return (r.heldBy ?? []).some(
+        (id) =>
+          !entered.has(id) ||
+          entered.get(id)! > r.cycleMark ||
+          (!scarredAt.has(`${id}@${r.cycleMark}`) && (r.cast !== undefined || position.get(id) !== "scar")),
+      );
+    });
     // v0.4.0 §9: "the content it entered with MUST be recoverable from the
     // record", every revision "recording what was revised … and a digest", and
     // "what a datum held at any cycle MUST be readable back exactly and
@@ -1215,7 +1231,7 @@ export function checkConformance(
       claim("every datum the agent wrote says what it was built from, each a datum whose entry the trace shows or a record the log held before (§9)", "trace", unbuilt ? "fail" : "pass"),
       claim("every datum read of `[data]` shows its entry in the trace before the cycle that read it (§9, v0.3.7)", "trace", unremembered ? "fail" : "pass"),
       claim("every record read of `[event]` was in the log before the cycle that read it (§9, v0.3.9)", "trace", unrecorded ? "fail" : "pass"),
-      claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region as a scar (§9, v0.3.5)", "trace", unheld ? "fail" : "pass"),
+      claim("every datum an expectation was (held_by) shows its entry, and met its mismatch against the region, a silence among them, as a scar (§9, v0.3.5)", "trace", unheld || unheldInSilence ? "fail" : "pass"),
       ...contentClaims,
       ...outwardClaims,
       ...conversionClaims,
@@ -1268,6 +1284,8 @@ export function checkConformance(
                 ? `${tellings.defect} (§4, §9, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
+              : unheldInSilence
+                ? `what was expected of ${unheldInSilence.entity} did not come at cycle ${unheldInSilence.cycleMark}, and the data named as that expectation show no entry, or no scar of it (§9)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",
     );
   }

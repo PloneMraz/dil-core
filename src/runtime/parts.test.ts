@@ -250,7 +250,7 @@ test("with the effector stopped, a channel that returns of itself still owes its
     [["bulletin", "feed"]],
     "the bulletin's silence is an absence; the answer's is the agent's own held hand",
   );
-  assert.equal(absencesAt(events, 4).length, 1);
+  assert.equal(absencesAt(events, 4).length, 2, "one absence: the cycle's scar, and that of the observation that was expected again");
 
   const c3 = loopVerdict(events);
   assert.notEqual(c3.verdict, "fail", c3.detail);

@@ -189,6 +189,7 @@ export interface SerializedResistanceReading {
   readonly t: number;
   readonly channel?: string;
   readonly cast?: number;
+  readonly heldBy?: readonly string[];
 }
 
 /** Serialized form of the genesis `manifest` record (§9; the run's DECIDE@IMPL constitution). */
@@ -507,6 +508,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         t: rec.t,
         ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
         ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
+        ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
       };
   }
 }
@@ -1035,6 +1037,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       t: rec.t,
       ...(rec.channel !== undefined ? { channel: rec.channel } : {}),
       ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
+      ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
     };
   }
   if (rec.form === "manifest") {
