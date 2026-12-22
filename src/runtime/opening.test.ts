@@ -34,11 +34,11 @@ import { rebuildData } from "../store/rebuild.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { checkConformance } from "../conformance/checker.js";
 import type {
-  CycleSealActivity, DelegationRecord, EmissionActivity, EntryActivity, OpeningRecord, RevisionActivity,
+  CycleSealActivity, DelegateAnswerRecord, DelegationRecord, EmissionActivity, EntryActivity, OpeningRecord, RevisionActivity,
 } from "../store/resist-event.js";
 import type { HostDeclaration } from "../host/declaration.js";
 import { fixtureGuardian, FIXTURE_SHOWN } from "./fixture-guardian.js";
-import { DELEGATE_SHOWN, fixtureDelegates } from "./fixture-delegate.js";
+import { answerNaming, DELEGATE_SHOWN, fixtureDelegates, type NamedNotice } from "./fixture-delegate.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -490,6 +490,90 @@ test("taking a delegation back ends at once what was opened under it, to read an
   };
   assert.match(store6(forged(undefined)).detail, /its key to read was valid, and the record does not name it as ended/);
   assert.match(store6(forged([keyDigest(read), keyDigest(alter), keyDigest("another")])).detail, /did not stand under it/);
+});
+
+/** One delegate, "the physician", confirming each naming as it comes, while it answers. */
+function delegated() {
+  const delegate = newIdentity();
+  const answering: Record<string, Identity> = { "the physician": delegate };
+  const tick = { cycle: 0 };
+  const name = (may: readonly string[], until?: number) =>
+    ({ kind: "delegate", name: "the physician", publicKey: delegate.publicKey, may, ...(until !== undefined ? { until } : {}) });
+  const commands = new Map<number, unknown>();
+  const m = make({ cycles: 12, delegates: answering, rule: commanding(commands, tick) });
+  const step = (n: number): void => {
+    for (let i = 0; i < n; i++) {
+      tick.cycle = m.daemon.cyclesRun();
+      m.step();
+    }
+  };
+  /** The agent says it at its next cycle, and the cycle after has run too. */
+  const say = (action: unknown): void => {
+    commands.set(m.daemon.cyclesRun(), action);
+    step(2);
+  };
+  const open = (may: May = "read", term = HOUR): string => m.daemon.askOpening(m.ask(delegate, "the physician", "delegation", may, term), DELEGATE_SHOWN);
+  const answer = (how: "confirm" | "resign"): void => {
+    const last = m.notices.filter((n): n is NamedNotice => n.kind === "named").at(-1)!;
+    m.daemon.answerDelegation(answerNaming(last, delegate.privateKey, how, m.time.now), DELEGATE_SHOWN);
+  };
+  const answers = () => m.events.all().filter((r): r is DelegateAnswerRecord => r.kind === "delegate-answer");
+  /** The log with one record altered. */
+  const forged = (seq: number, change: object): EventLog => {
+    const log = createEventLog();
+    m.events.all().forEach((r, i) => log.append(i === seq ? { ...r, ...change } as typeof r : r));
+    return log;
+  };
+  step(1);
+  return { ...m, answering, name, step, say, open, answer, answers, forged };
+}
+
+test("a delegate that gives the position up holds no key from then on, and its answer's record names what ended", () => {
+  const m = delegated();
+  m.say(m.name(["read"]));
+  const key = m.open();
+  m.answer("resign");
+  assert.throws(() => m.daemon.reading(key), /ended with the position it was issued under/);
+  assert.deepEqual(m.answers().map((a) => [a.answer, a.ends]), [["confirm", undefined], ["resign", [keyDigest(key)]]]);
+  m.step(1);
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+  const seq = m.events.all().findIndex((r) => r.kind === "delegate-answer" && r.answer === "resign");
+  assert.match(store6(m.forged(seq, { ends: undefined })).detail, /was given up while its key to read was valid/);
+});
+
+test("nothing is opened under a delegation beyond its own term", () => {
+  const m = delegated();
+  m.say(m.name(["read"], m.time.now + HOUR / 2));
+  assert.throws(() => m.open("read", HOUR), /nothing is opened under it beyond that/);
+  const key = m.open("read", HOUR / 2);
+  assert.ok(m.daemon.reading(key).events.size() > 0);
+  m.step(1);
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+  const seq = m.events.all().findIndex((r) => r.kind === "opening");
+  assert.match(store6(m.forged(seq, { until: m.time.now + HOUR })).detail, /beyond the term of its delegation/);
+  m.time.now += HOUR / 2;
+  assert.throws(() => m.daemon.reading(key), /the term of this opening has ended/);
+});
+
+test("a delegation confirmed in place of another ends what was opened under the one before, and not until it is confirmed", () => {
+  const m = delegated();
+  m.say(m.name(["read", "alter"]));
+  const read = m.open();
+  const alter = m.open("alter");
+  // Named again, for less: until the one named confirms it, the delegation before stands with its keys.
+  delete m.answering["the physician"];
+  m.say(m.name(["read"]));
+  assert.equal(m.answers().length, 1);
+  assert.ok(m.daemon.reading(read).events.size() > 0);
+  m.answer("confirm");
+  assert.deepEqual(m.answers().map((a) => a.ends), [undefined, [keyDigest(read), keyDigest(alter)]]);
+  assert.throws(() => m.daemon.alter(alter, "signal-0-0", { payload: { entity: "weather", value: "fog" } }), StoreClosedError);
+  assert.throws(() => m.daemon.reading(read), StoreClosedError, "the new one is another delegation: it is asked under anew");
+  assert.ok(m.daemon.reading(m.open()).events.size() > 0);
+  m.step(1);
+  assert.notEqual(store6(m.events).verdict, "fail", store6(m.events).detail);
+  const seq = m.events.all().indexOf(m.answers().at(-1)!);
+  assert.match(store6(m.forged(seq, { ends: [keyDigest(read)] })).detail, /gave way to another while its key to alter was valid/);
 });
 
 test("a delegation taken back ends a key issued before the host went down, and it stays ended after the next start", () => {

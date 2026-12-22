@@ -26,7 +26,7 @@ import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
 import { resisting } from "./first-meetings.js";
 import { readLocalModels } from "./local-models.js";
-import { readTakenBack } from "./taken-back.js";
+import { readDelegatedOpenings } from "./delegated-openings.js";
 import { readNamedModels } from "./named-models.js";
 import type { EventLog } from "../store/event-log.js";
 import type {
@@ -289,6 +289,7 @@ function wellFormedStore(rec: LogRecord): string | null {
   if (rec.kind === "delegate-answer") {
     if (typeof rec.name !== "string" || rec.name.length === 0 || !Number.isInteger(rec.naming)) return "a delegate's answer names no naming";
     if (!["confirm", "decline", "resign"].includes(rec.answer)) return "a delegate's answer neither confirms, declines, nor gives the position up";
+    if (rec.ends !== undefined && (rec.answer === "decline" || !Array.isArray(rec.ends))) return "a delegate's answer names keys as ended, and ends no delegation";
     if (typeof rec.signature !== "string" || typeof rec.signed !== "number") return "a delegate's answer is not signed";
     if (rec.answer === "confirm" && (!isAnchor(rec.identity) || typeof rec.checked !== "string")) return "a confirmation carries no anchored identity, checked";
     return null;
@@ -1036,14 +1037,14 @@ export function checkConformance(
     // and the ending is recorded". Read from the opening records, each right on
     // its own (to read, to alter): where one begins before the one before it has
     // ended, it names that one as ended. A guardian's refusal that took effect ends
-    // what the guardian held, and its own record names it, as the record of a
-    // delegation taken back names what stood under it: none is left to name.
+    // what the guardian held, and its own record names it, as the record by
+    // which a delegation ends names what stood under it: none is left to name.
     const openings = records.filter((r): r is OpeningRecord => r.kind === "opening");
     let twoKeys: OpeningRecord | undefined;
     for (const may of ["read", "alter"] as const) {
       let before: OpeningRecord | undefined;
       for (const o of records) {
-        if ((o.kind === "refused" || o.kind === "delegation") && before !== undefined && o.ends?.includes(before.key)) before = undefined;
+        if ((o.kind === "refused" || o.kind === "delegation" || o.kind === "delegate-answer") && before !== undefined && o.ends?.includes(before.key)) before = undefined;
         if (o.kind !== "opening" || o.may !== may) continue;
         if (twoKeys === undefined && before !== undefined && o.from < before.until && o.ends !== before.key) twoKeys = o;
         before = o;
@@ -1237,9 +1238,9 @@ export function checkConformance(
     const delegationClaims: ClaimCheck[] = records.some((r) => r.kind === "delegation" || r.kind === "delegate-answer" || r.kind === "objection" || (r.kind === "opening" && r.way === "delegation"))
       ? [claim("every delegation held only once the one named confirmed it under the key named and over the terms given, with its identity anchored; every giving up was of one that held; every objection was the guardian's, once for each naming; and nothing was opened by delegation to one whose delegation did not hold (§9, Plone 2026-11-19)", "trace", badDelegation ? "fail" : "pass")]
       : [];
-    const takenBack = readTakenBack(records);
-    if (takenBack.asked) {
-      delegationClaims.push(claim("every delegation taken back ended what was opened under it, and its record names each key it ended (§9, v0.4.1, Plone 2026-12-22)", "trace", takenBack.defect !== undefined ? "fail" : "pass"));
+    const delegated = readDelegatedOpenings(records);
+    if (delegated.asked) {
+      delegationClaims.push(claim("nothing opened under a delegation outlasted it: no opening was given a term beyond the delegation's, and where one was taken back, given up or gave way to another, the record names each key that ended with it (§9, v0.4.1, Plone 2026-12-22)", "trace", delegated.defect !== undefined ? "fail" : "pass"));
     }
     const refusalClaims: ClaimCheck[] = records.some((r) => r.kind === "refusal")
       ? [claim("every refusal of the guardian took effect no sooner than its term and only if not withdrawn, nothing was opened by guardianship to the guardian refused after until it was taken back, and every guardian taken back took the position up again after its refusal (§9, Plone 2026-11-13)", "trace", badRefusal ? "fail" : "pass")]
@@ -1308,8 +1309,8 @@ export function checkConformance(
                 ? `a recovery does not stand by the log: ${badRecovery} (§9, v0.4.0)`
               : badDelegation
                 ? `a delegation does not stand by the log: ${badDelegation} (§9, Plone 2026-11-19)`
-              : takenBack.defect !== undefined
-                ? `${takenBack.defect} (§9, v0.4.1)`
+              : delegated.defect !== undefined
+                ? `${delegated.defect} (§9, v0.4.1)`
               : twoKeys
                 ? `the opening to ${twoKeys.reader} began while another key to ${twoKeys.may} was still valid, and does not name it as ended (§9, v0.4.0)`
               : undeclared

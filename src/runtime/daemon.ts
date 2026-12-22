@@ -1870,6 +1870,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           throw new StoreClosedError(named.has(ask.reader) ? `the delegation to "${ask.reader}" is not confirmed: it holds no right until the one named confirms it` : `the agent has named no delegate "${ask.reader}"`);
         }
         if (held.until !== undefined && now >= held.until) throw new StoreClosedError(`the delegation to "${ask.reader}" has ended`);
+        // Said, and not cut short in silence: the one asking is answered with a key alone.
+        if (held.until !== undefined && ask.until > held.until) throw new StoreClosedError(`the delegation to "${ask.reader}" ends at ${held.until}: nothing is opened under it beyond that`);
         if (!held.may.includes(ask.may)) throw new StoreClosedError(`the delegation to "${ask.reader}" does not allow it to ${ask.may}`);
         if (!askIsSignedBy(ask, held.publicKey)) throw new StoreClosedError("the ask is not signed with the delegate's key");
         // A delegate too is known by who it is (Plone, 2026-11-19): what it shows answers to the anchor it confirmed under.
@@ -1912,7 +1914,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (!answersAnchor(a.identity, shown)) throw new StoreClosedError(`what was shown does not answer to the identity it confirms under (${a.identity.method})`);
         if (n.until !== undefined && now >= n.until) throw new StoreClosedError(`the delegation to "${a.name}" ended before it was confirmed`);
         const was = delegates.get(a.name);
-        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "confirm", identity: a.identity, checked: a.identity.method, signature: a.signature, signed: a.t, t: now });
+        // The one that held before gives way to it, and what was opened under that one ends with it (Plone, 2026-12-22).
+        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "confirm", identity: a.identity, checked: a.identity.method, ends: openings.ofDelegate(a.name, now), signature: a.signature, signed: a.t, t: now });
         events.append(record);
         readInto(events.size() - 1, record);
         ownSignals.push({
@@ -1933,7 +1936,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         if (!sameTerms(a.terms, given)) throw new StoreClosedError("the answer is not to what the agent gave: it names the terms the naming records");
         if (!signedBy(text, a.signature, d.publicKey)) throw new StoreClosedError("the answer is not signed with the delegate's key");
         if (d.identity === undefined || !answersAnchor(d.identity, shown)) throw new StoreClosedError("a delegate gives the position up as who it is: what was shown does not answer to its anchored identity");
-        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "resign", checked: d.identity.method, signature: a.signature, signed: a.t, t: now });
+        const record = recordDelegateAnswer({ name: a.name, naming: a.naming, answer: "resign", checked: d.identity.method, ends: openings.ofDelegate(a.name, now), signature: a.signature, signed: a.t, t: now });
         events.append(record);
         readInto(events.size() - 1, record);
         ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: `delegation:${a.name}`, value: { answer: "resigned", naming: a.naming, ...outsideWord(a.name, "its signature; its identity shown") } }, t: now });

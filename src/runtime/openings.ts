@@ -13,8 +13,10 @@
  * in it at a start, or none, the gap says so, and the key of the one before opens
  * nothing more; the next opening within its term still names it as ended.
  *
- * A right by delegation ends when the agent takes the delegation back, and the
- * record of that names the key it ends (v0.4.1 §9; Plone, 2026-12-22).
+ * A right by delegation goes with the delegation it was made under: it ends when
+ * the agent takes that back, when the one named gives it up, and when the one
+ * named confirms another in its place, and the record of each names the key it
+ * ends (v0.4.1 §9; Plone, 2026-12-22).
  */
 
 import type { GuardianDeclared, LogRecord } from "../store/resist-event.js";
@@ -50,7 +52,7 @@ export interface Openings {
   last(may: May): Held | undefined;
   /** The keys last issued by guardianship to this name: what a refusal that takes effect ends. */
   ofGuardian(name: string): readonly string[];
-  /** The keys by delegation to this name whose term has not passed: what taking the delegation back ends. */
+  /** The keys by delegation to this name whose term has not passed: what ends with the delegation. */
   ofDelegate(name: string, now: number): readonly string[];
   state(): HeldOpenings;
   load(kept: HeldOpenings): void;
@@ -68,7 +70,7 @@ export function createOpenings(): Openings {
       held = { ...held, [r.may]: { digest: r.key, reader: r.reader, way: r.way, from: r.from, until: r.until, ...(by !== undefined ? { by } : {}) } };
     } else if (r.kind === "refused") {
       for (const may of RIGHTS) if (held[may] !== undefined && r.ends.includes(held[may].digest)) held = { ...held, [may]: undefined };
-    } else if (r.kind === "delegation" && r.withdrawn) {
+    } else if ((r.kind === "delegation" && r.withdrawn) || (r.kind === "delegate-answer" && r.answer !== "decline")) {
       for (const may of RIGHTS) if (held[may]?.way === "delegation" && held[may].reader === r.name) held = { ...held, [may]: undefined };
     } else if (r.kind === "gap") {
       for (const may of RIGHTS) {

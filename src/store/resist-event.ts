@@ -884,6 +884,9 @@ export interface DelegationRecord {
  * log of the delegation it answers. A confirmation, and a giving up, carry who
  * it is, anchored — the method, and the digest of its evidence, never the
  * evidence — and `checked` names how what it showed was checked against that.
+ * A giving up ends the delegation, and a confirmation ends the one that held
+ * before it: `ends`, the digests of the keys issued under the one that ended whose
+ * term had not passed (v0.4.1 §9; Plone, 2026-12-22). The host's word, not signed.
  */
 export interface DelegateAnswerRecord {
   readonly kind: "delegate-answer";
@@ -894,6 +897,7 @@ export interface DelegateAnswerRecord {
   readonly identity?: { readonly method: string; readonly digest: string };
   /** How what it showed was checked against its anchor: on a confirmation and a giving up. */
   readonly checked?: string;
+  readonly ends?: readonly string[];
   /** Its signature over the answer, under the key the naming names (rights.ts, `delegateAnswerText`). */
   readonly signature: string;
   /** When it signed the answer. */
@@ -1395,6 +1399,7 @@ export function recordDelegateAnswer(a: Omit<DelegateAnswerRecord, "kind">): Del
     kind: "delegate-answer", name: a.name, naming: a.naming, answer: a.answer,
     ...(a.identity !== undefined ? { identity: { method: a.identity.method, digest: a.identity.digest } } : {}),
     ...(a.checked !== undefined ? { checked: a.checked } : {}),
+    ...(a.ends !== undefined && a.ends.length > 0 ? { ends: [...a.ends] } : {}),
     signature: a.signature, signed: a.signed, t: a.t,
   };
 }

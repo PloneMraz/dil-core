@@ -78,7 +78,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     }
     if (r.kind === "delegate-answer") {
       const what = r.answer === "confirm" ? "confirms" : r.answer === "decline" ? "declines" : "gives up";
-      return `  #${i}  [delegate-answer] ${r.name} ${what} the naming #${r.naming}${r.identity !== undefined ? `, its identity anchored (${r.identity.method})` : ""}${r.checked !== undefined ? `, shown and checked (${r.checked})` : ""}, signed at ${clock(r.signed)} ${clock(r.t)}`;
+      return `  #${i}  [delegate-answer] ${r.name} ${what} the naming #${r.naming}${r.identity !== undefined ? `, its identity anchored (${r.identity.method})` : ""}${r.checked !== undefined ? `, shown and checked (${r.checked})` : ""}${r.ends !== undefined ? `, ending ${r.ends.length} opening(s) made under the delegation that ended` : ""}, signed at ${clock(r.signed)} ${clock(r.t)}`;
     }
     if (r.kind === "objection") {
       return `  #${i}  [objection] the guardian ${r.by} objects to the naming #${r.naming} of ${r.delegate}${r.word !== undefined ? ` (its word: ${JSON.stringify(r.word.slice(0, 80))}${r.word.length > 80 ? "…" : ""})` : ""}, signed at ${clock(r.signed)} ${clock(r.t)}`;
