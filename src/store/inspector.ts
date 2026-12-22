@@ -14,7 +14,7 @@
 
 import type { DataStore } from "./data-store.js";
 import type { EventLog } from "./event-log.js";
-import type { ModelDeclared } from "./resist-event.js";
+import type { ModelDeclared, ModelStepBy } from "./resist-event.js";
 import { displayName, eventDisplayName } from "./display-name.js";
 
 /** Render an epoch-ms timestamp as HH:mm:ss UTC (the wall-clock of the event). */
@@ -30,6 +30,10 @@ function thinking(models: readonly ModelDeclared[] | undefined): string {
   if (models.length === 0) return " · no model in thought's place";
   return models.map((m) => ` · thinks with ${m.name}, ${m.digest !== undefined ? `sha256 ${m.digest.slice(0, 12)}…` : "held to nothing"}`).join("");
 }
+
+/** Who took a step of a model's replacement (v0.4.1 §9). */
+const stepBy = (by: ModelStepBy): string =>
+  by.guardian !== undefined ? `the guardian ${by.guardian.name}, its identity checked (${by.guardian.checked})` : `the agent (c${by.agent?.cycle ?? "-"}, built from ${by.agent?.builtFrom.join(",") || "-"})`;
 
 /** A short, safe one-line preview of an arbitrary payload value. */
 function preview(value: unknown, max = 40): string {
@@ -120,6 +124,28 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     }
     if (r.kind === "gap") {
       return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}${thinking(r.models)}`;
+    }
+    if (r.kind === "model-report") {
+      const on = [...r.evidence.records.map((n) => `#${n}`), ...(r.evidence.runs ?? []).map((x) => `run ${JSON.stringify(preview(x.run))} gives ${JSON.stringify(preview(x.gives))}`)].join(", ");
+      return `  #${i}  [model-report] the model sha256 ${r.model.slice(0, 12)}… reported broken by ${stepBy(r.by)}, on ${on}${r.says !== undefined ? ` (its word: ${JSON.stringify(preview(r.says, 80))})` : ""} ${clock(r.t)}`;
+    }
+    if (r.kind === "model-answer") {
+      return `  #${i}  [model-answer] ${stepBy(r.by)} ${r.agree ? "agrees" : "does not agree"} to #${r.to} (sha256 ${r.model.slice(0, 12)}…) ${clock(r.t)}`;
+    }
+    if (r.kind === "model-proposal") {
+      return `  #${i}  [model-proposal] ${r.name}, sha256 ${r.model.slice(0, 12)}…, proposed on the report #${r.report} by ${stepBy(r.by)}; its training data: ${preview(r.training, 80)} ${clock(r.t)}`;
+    }
+    if (r.kind === "model-trial") {
+      return `  #${i}  [model-trial] the model proposed at #${r.proposal} stands beside the one in place ${clock(r.t)}`;
+    }
+    if (r.kind === "model-tried") {
+      return `  #${i}  [model-tried] the model proposed at #${r.proposal} answered ${r.answers.length} time(s) in cycle ${r.cycle}; nothing of it was acted on: ${preview(r.answers, 80)} ${clock(r.t)}`;
+    }
+    if (r.kind === "model-due") {
+      return `  #${i}  [model-due] the term of the replacement #${r.proposal} has passed, the loop having run ${r.ran} ms ${clock(r.t)}`;
+    }
+    if (r.kind === "model-replaced") {
+      return `  #${i}  [model-replaced] ${r.to.name}, sha256 ${r.to.digest?.slice(0, 12)}…, stands in the place of sha256 ${r.from.slice(0, 12)}…, by the report #${r.report}, the proposal #${r.proposal} and the agreements #${r.agreed.broken.agent}, #${r.agreed.broken.guardian}, #${r.agreed.replace.agent}, #${r.agreed.replace.guardian} ${clock(r.t)}`;
     }
     if (r.kind === "law") {
       return `  #${i}  [law] judged by protocol ${r.protocol} (schema ${r.schemaVersion}) from here on, by ${r.from} before ${clock(r.t)}`;

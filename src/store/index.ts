@@ -63,6 +63,7 @@ export type {
   UnkeptRecording,
   ConverterDeclared,
   ModelDeclared,
+  ModelRecord,
   LawRecord,
   ReadRecordActivity,
   ManifestRecord,

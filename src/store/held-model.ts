@@ -76,3 +76,32 @@ export function holdModel(files: readonly { readonly name: string; readonly cont
 
 /** Whether the digest was computed here from the bytes, and not written by whoever hands it over. */
 export const isHeldModel = (held: HeldModel): boolean => made.has(held);
+
+/** A model's files as they are written away, piece by piece: one may be larger than one text can hold, or than memory. */
+export interface ModelInPieces {
+  readonly digest: string;
+  readonly files: readonly (ModelFileNamed & { readonly pieces: number; piece(i: number): Uint8Array })[];
+}
+
+/** How many pieces a file of `bytes` makes: an empty one, too, is one. */
+export const piecesOf = (bytes: number, pieceBytes: number): number => Math.max(1, Math.ceil(bytes / pieceBytes));
+
+/** A model held in memory, in pieces. */
+export const inPieces = (held: HeldModel, pieceBytes: number): ModelInPieces => ({
+  digest: held.digest,
+  files: held.files.map((f) => ({
+    name: f.name, digest: f.digest, bytes: f.content.length, pieces: piecesOf(f.content.length, pieceBytes),
+    piece: (i) => f.content.subarray(i * pieceBytes, (i + 1) * pieceBytes),
+  })),
+});
+
+/** Why what a model in pieces holds is not what its digest is of, or null. Every piece is read. */
+export function piecesDefect(model: ModelInPieces): string | null {
+  if (modelDigest(model.files) !== model.digest) return `the digest ${model.digest} does not stand for the files it is given with`;
+  for (const f of model.files) {
+    const h = createHash("sha256");
+    for (let i = 0; i < f.pieces; i++) h.update(f.piece(i));
+    if (h.digest("hex") !== f.digest) return `the model's file ${f.name} is not the one its digest names, or was altered since it was loaded`;
+  }
+  return null;
+}

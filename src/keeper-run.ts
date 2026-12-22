@@ -21,6 +21,18 @@
  *   object <keys> --name <guardian> --delegate <name> --naming <n> [--word <text>]
  *                                  as guardian, object to a delegation the agent made: your word, under
  *                                  your signature; it changes no right, and the choice stays the agent's
+ *   model-digest <code> [--file <name>=<path> …]
+ *                                  the digest of a model, from its files as `loadModel` takes them: what a
+ *                                  proposal names it by. Nothing of it is run
+ *   model-report <keys> --name <guardian> --agent <hash> --model <digest> [--record <n> …] [--run <how> --gives <what> …] [--says <text>]
+ *                                  as guardian, report the model the agent thinks with broken (v0.4.1 §9), on
+ *                                  records of its log, or on what anyone can run again and find the same
+ *   model-answer <keys> --name <guardian> --notice <notice> --agree|--disagree
+ *                                  as guardian, answer the agent's report or a proposal the host carried to you;
+ *                                  to disagree after you agreed takes your agreement back
+ *   model-propose <keys> --name <guardian> --agent <hash> --report <n> --model-name <name> --model <digest> --training <text>
+ *                                  as guardian, propose a replacement on a report both agreed to, with what is
+ *                                  known of its training data
  *   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
  *                                  sign an ask to open the store (for the host to hand to its daemon)
  *   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
@@ -39,7 +51,7 @@
  * What it writes is what the daemon takes: `loadRecovery` reads an order and
  * an opened backup into the daemon's `recovery`; the signed ask goes to
  * `askOpening`, an answer to a naming to `answerDelegation`, an objection to
- * `objectToDelegation`, the withdrawal to `withdrawRecovery` — each with what
+ * `objectToDelegation`, a step in replacing the model to `stepOnModel`, the withdrawal to `withdrawRecovery` — each with what
  * its holder shows of who it is, where one is asked. Carrying them to the
  * daemon is the deployment's.
  */
@@ -52,6 +64,10 @@ import { dirBackupPlace } from "./runtime/backup.js";
 import { newBoxKey } from "./store/box.js";
 import { openBackup, orderDigest, signOrder, signWithdrawal, type OpenedModelFile, type OpenedPoint, type RecoveryOrder, type SignedOrder } from "./runtime/recovery.js";
 import type { ChainedEventLine } from "./store/hash-chain.js";
+import { readStep, signModelAct, type ModelStep } from "./runtime/replacing.js";
+import { BACKUP_MODEL_PIECE } from "./runtime/decisions.js";
+import { holdFiles } from "./mind/load.js";
+import { filesNamed, modelDigest, piecesOf, type ModelInPieces } from "./store/held-model.js";
 import { run as dil } from "./cli-run.js";
 
 interface Out {
@@ -74,6 +90,10 @@ const USAGE = `dil-keeper — for those who hold a key to an agent's store or ba
   decline <keys> --naming <notice>
   resign <keys> --naming <notice>
   object <keys> --name <guardian> --delegate <name> --naming <n> [--word <text>]
+  model-digest <code> [--file <name>=<path> …]
+  model-report <keys> --name <guardian> --agent <hash> --model <digest> [--record <n> …] [--run <how> --gives <what> …] [--says <text>]
+  model-answer <keys> --name <guardian> --notice <notice> --agree|--disagree
+  model-propose <keys> --name <guardian> --agent <hash> --report <n> --model-name <name> --model <digest> --training <text>
   ask <keys> --reader <name> --way guardianship|delegation [--may read|alter] [--minutes N]
   read verify|inspect|conformance <store-root> <keys> [--loop-stopped]
   open-backup <backup-dir> --holder <name>=<keys> [--holder …] --out <dir>
@@ -139,6 +159,30 @@ function readNaming(file: string): { to: string; naming: number; terms: Delegati
   }
   return { to: n.to, naming: n.naming as number, terms: n.terms as DelegationTerms };
 }
+
+/** A step in replacing the model, held to its form before it is signed. */
+function stepSaid(x: Readonly<Record<string, unknown>>): ModelStep {
+  const step = readStep(x);
+  if (typeof step === "string") throw new Usage(step);
+  return step;
+}
+
+/** The notice the host carried of a step the agent took: what it is of, and its place in the log. */
+function readModelNotice(file: string): { agent: string; to: number; model: string } {
+  const n = JSON.parse(fs.readFileSync(file, "utf8")) as { kind?: unknown; agent?: unknown; at?: unknown; record?: { kind?: unknown; model?: unknown } };
+  if (n.kind !== "model" || typeof n.agent !== "string" || !Number.isInteger(n.at) || (n.record?.kind !== "model-report" && n.record?.kind !== "model-proposal") || typeof n.record.model !== "string") {
+    throw new Usage(`${file} is no report and no proposal the host carried to you`);
+  }
+  return { agent: n.agent, to: n.at as number, model: n.record.model };
+}
+
+/** `--file name=path`, as a model's other files are given to `loadModel`. */
+const filesGiven = (opts: Map<string, string[]>): Record<string, string> =>
+  Object.fromEntries((opts.get("--file") ?? []).map((f) => {
+    const at = f.indexOf("=");
+    if (at <= 0) throw new Usage(`--file takes <name>=<path>, not ${f}`);
+    return [f.slice(0, at), f.slice(at + 1)];
+  }));
 
 /** Write a file only its owner reads. */
 function writePrivate(file: string, text: string): void {
@@ -231,6 +275,42 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
         if (!Number.isInteger(naming) || naming < 0) throw new Usage("--naming is the place in the log of the delegation");
         const word = opts.get("--word")?.[0];
         out.write(JSON.stringify(signObjection({ by: one(opts, "--name"), delegate: one(opts, "--delegate"), naming, ...(word !== undefined ? { word } : {}), t: Date.now() }, keys.privateKey)) + "\n");
+        return 0;
+      }
+      case "model-digest": {
+        const { rest, opts } = parse(args);
+        if (rest[0] === undefined) throw new Usage("missing <code>");
+        const held = holdFiles({ code: rest[0], files: filesGiven(opts) });
+        out.write(JSON.stringify({ digest: held.digest, files: filesNamed(held) }, null, 2) + "\n");
+        return 0;
+      }
+      case "model-report":
+      case "model-answer":
+      case "model-propose": {
+        const { rest, opts } = parse(args, ["--agree", "--disagree"]);
+        if (rest[0] === undefined) throw new Usage("missing <keys>");
+        const keys = readKeys(rest[0]);
+        const by = one(opts, "--name");
+        let agent: string;
+        let step: ModelStep;
+        if (cmd === "model-answer") {
+          if (opts.has("--agree") === opts.has("--disagree")) throw new Usage("--agree or --disagree");
+          const n = readModelNotice(one(opts, "--notice"));
+          agent = n.agent;
+          step = stepSaid({ step: "answer", to: n.to, model: n.model, agree: opts.has("--agree") });
+        } else if (cmd === "model-report") {
+          agent = one(opts, "--agent");
+          const runs = opts.get("--run") ?? [];
+          const gives = opts.get("--gives") ?? [];
+          if (runs.length !== gives.length) throw new Usage("each --run goes with what it --gives");
+          step = stepSaid({
+            step: "report", model: one(opts, "--model"), evidence: { records: (opts.get("--record") ?? []).map(Number), runs: runs.map((run, i) => ({ run, gives: gives[i] })) }, says: opts.get("--says")?.[0],
+          });
+        } else {
+          agent = one(opts, "--agent");
+          step = stepSaid({ step: "propose", report: Number(one(opts, "--report")), name: one(opts, "--model-name"), model: one(opts, "--model"), training: one(opts, "--training") });
+        }
+        out.write(JSON.stringify(signModelAct({ by, agent, step, t: Date.now() }, keys.privateKey)) + "\n");
         return 0;
       }
       case "ask": {
@@ -332,12 +412,43 @@ export function run(argv: readonly string[], out: Out, err: Out): number {
 
 /**
  * What a deployment hands its daemon to carry out a recovery (`DaemonDeps.recovery`):
- * the order `dil-keeper order` wrote, and the backup `dil-keeper open-backup` opened.
+ * the order `dil-keeper order` wrote, and the backup `dil-keeper open-backup` opened
+ * — into another host, with the log, and every model the log names (v0.4.1 §9).
  */
-export function loadRecovery(orderFile: string, openedDir: string): { order: SignedOrder; point: OpenedPoint; log?: ChainedEventLine[] } {
+export function loadRecovery(orderFile: string, openedDir: string): { order: SignedOrder; point: OpenedPoint; log?: ChainedEventLine[]; models?: ModelInPieces[] } {
   const order = JSON.parse(fs.readFileSync(orderFile, "utf8")) as SignedOrder;
   const point = JSON.parse(fs.readFileSync(path.join(openedDir, "points", `${order.order.restorePoint}.json`), "utf8")) as OpenedPoint;
   if (order.order.into !== "host") return { order, point };
   const log = fs.readFileSync(path.join(openedDir, "log.jsonl"), "utf8").split("\n").filter((l) => l.length > 0).map((l) => JSON.parse(l) as ChainedEventLine);
-  return { order, point, log };
+  return { order, point, log, models: openedModels(path.join(openedDir, "models")) };
+}
+
+/** The models `open-backup` wrote out, read piece by piece when they are asked for. */
+function openedModels(dir: string): ModelInPieces[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).map((digest) => {
+    const files = fs.readdirSync(path.join(dir, digest)).map((name) => {
+      const file = path.join(dir, digest, name);
+      const bytes = fs.statSync(file).size;
+      const piece = (i: number): Uint8Array => {
+        const fd = fs.openSync(file, "r");
+        try {
+          const b = Buffer.alloc(Math.min(BACKUP_MODEL_PIECE, bytes - i * BACKUP_MODEL_PIECE));
+          for (let at = 0; at < b.length; ) {
+            const n = fs.readSync(fd, b, at, b.length - at, i * BACKUP_MODEL_PIECE + at);
+            if (n === 0) throw new Error(`${file} grew shorter while it was read`);
+            at += n;
+          }
+          return b;
+        } finally {
+          fs.closeSync(fd);
+        }
+      };
+      const hash = createHash("sha256");
+      const pieces = piecesOf(bytes, BACKUP_MODEL_PIECE);
+      for (let i = 0; i < pieces; i++) hash.update(piece(i));
+      return { name, digest: hash.digest("hex"), bytes, pieces, piece };
+    });
+    return { digest: modelDigest(files), files };
+  });
 }

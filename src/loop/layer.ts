@@ -26,6 +26,7 @@ import type { LayerIndex } from "../invariants/types.js";
 import type { TaggedDatum } from "../store/tags.js";
 import type { Thinker } from "../store/held-model.js";
 import type { InfoUnit, ModField } from "./types.js";
+import type { PredictRule } from "./layers/t5.js";
 
 /**
  * The lateral emission capability (§6.4) handed to a layer's `process`: pushing a
@@ -111,6 +112,11 @@ export interface LayerSpec<In, Out> {
    * held to (v0.4.1 §9, "Replacing the model"); null where the place is empty.
    */
   readonly thinksWith?: Thinker | null;
+  /**
+   * On the same layer: let another rule stand beside the one in place, to be tried
+   * (v0.4.1 §9; layers/trial.ts), or none any more.
+   */
+  tryBeside?(rule: PredictRule | null): void;
 }
 
 /**

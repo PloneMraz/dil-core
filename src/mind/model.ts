@@ -158,6 +158,12 @@ export interface Outcome {
 
 /** What the model proposes the host do next. */
 export interface Proposal {
+  /**
+   * An action for the region, or one addressed to the agent's own keeper
+   * (`OWN_ACTIONS`). A step in replacing this very model (§9: `report-model`,
+   * `answer-model`, `propose-model`) says what it was built from (`builtFrom`), as
+   * a write does: units the mind handed it, or datum ids.
+   */
   readonly action: unknown;
   readonly why?: string;
   /** What it will bring back. Absent: the loop holds the least one, that something returns. */

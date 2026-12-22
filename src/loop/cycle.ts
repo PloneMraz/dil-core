@@ -76,6 +76,7 @@ import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } 
 import { answerQuery, matchesCue, type StoreReturn } from "./store-query.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
 import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
+import type { TrialAnswer, TrialViews } from "./layers/trial.js";
 import { createRecordView, recordSeq } from "./record-view.js";
 import type { T6Input, T6Output } from "./layers/t6.js";
 import type { AbsenceReading, T7Input, T7Output } from "./layers/t7.js";
@@ -292,6 +293,8 @@ export interface CycleResult {
    * daemon hands them to it (`HostSource.deliver`).
    */
   readonly tests: readonly unknown[];
+  /** What a model on trial beside the one in place answered this cycle, and what it read (v0.4.1 §9); the daemon records it. */
+  readonly tried?: { readonly answers: readonly TrialAnswer[]; readonly read: readonly string[]; readonly records: readonly number[] };
 }
 
 export interface Cycle {
@@ -436,21 +439,21 @@ export function createCycle(deps: CycleDeps): Cycle {
    */
   let record: RecordView | undefined;
   let recordReads: Map<string, number[]> | null = null;
+  /** The same two for a model on trial (v0.4.1 §9), its reads kept apart from the mind's. Open for the pass only. */
+  let trial: TrialViews | null = null;
   /**
    * The cycle's read-only view of `[event]`, for T5: what the log held before
    * the cycle (`before`, its size when the cycle began). Each read is kept, by
    * purpose, for the cycle's `read-record` lines.
    */
-  function recordView(before: number): RecordView {
-    const mine = new Map<string, number[]>();
-    recordReads = mine;
+  function recordView(before: number, mine: Map<string, number[]>, isOpen: () => boolean): RecordView {
     const inner = createRecordView(events, before, (purpose, seqs) => {
       const kept = mine.get(purpose) ?? [];
       for (const s of seqs) if (!kept.includes(s)) kept.push(s);
       mine.set(purpose, kept);
     }, undefined, deps.abandoned);
     const open = (): void => {
-      if (recordReads !== mine) throw new Error("the record's view is read within its cycle only");
+      if (!isOpen()) throw new Error("the record's view is read within its cycle only");
     };
     return {
       before: inner.before,
@@ -467,11 +470,9 @@ export function createCycle(deps: CycleDeps): Cycle {
    * written this cycle is taken after the pass. Each read is kept, by purpose,
    * for the cycle's `read` lines.
    */
-  function storeView(admittedNow: ReadonlySet<string>): StoreView {
-    const mine = new Map<string, Set<string>>();
-    reads = mine;
+  function storeView(admittedNow: ReadonlySet<string>, mine: Map<string, Set<string>>, isOpen: () => boolean): StoreView {
     const open = (): void => {
-      if (reads !== mine) throw new Error("the store's view is read within its cycle only");
+      if (!isOpen()) throw new Error("the store's view is read within its cycle only");
     };
     const wasRead = (id: string, purpose: string): void => {
       const ids = mine.get(purpose) ?? new Set<string>();
@@ -518,14 +519,30 @@ export function createCycle(deps: CycleDeps): Cycle {
    * the appraisal-driven terminal response at the close of the meaning-channel
    * (issuing layer T8). Returns the action so a caller can also feed it forward.
    */
-  function emit(issuingLayer: LayerIndex, action: unknown, withheld = false): unknown {
+  function emit(issuingLayer: LayerIndex, raised: unknown, withheld = false): unknown {
+    const action = saidToKeeper(raised);
     // An emission to the agent's own store, or to its own keeper (to open the
     // store, to name a delegate), leaves nothing; any other is for the region,
     // and leaves by the channel the host declared for it.
     const via = isStoreQuery(action) || ownActionOf(action) !== undefined ? undefined : deps.regionChannel;
-    if (action !== null && typeof action === "object") emittedAt.set(action, events.size());
+    if (raised !== null && typeof raised === "object") emittedAt.set(raised, events.size());
     events.append(recordEmission(datumId(), cycle, issuingLayer, action, now(), withheld, via));
     return action;
+  }
+
+  /**
+   * An action addressed to the agent's own keeper that says what it was built from
+   * (v0.4.1 §9) may name it as a write does, by the units the mind was handed: the
+   * log and the keeper are told their ids. A unit of no datum stays unnamed (null),
+   * and the keeper refuses the action.
+   */
+  function saidToKeeper(action: unknown): unknown {
+    const own = ownActionOf(action);
+    if (own === undefined || !Array.isArray(own.builtFrom)) return action;
+    const from = own.builtFrom as readonly unknown[];
+    if (!from.some((x) => x !== null && typeof x === "object")) return action;
+    const named = { ...own, builtFrom: from.map((x) => (x !== null && typeof x === "object" ? (unitDatum.get(x as InfoUnit) ?? null) : x)) };
+    return own === action ? named : { ...(action as object), action: named };
   }
 
   /** Cycle-0: direct hand-off — one thread of flow, the driver dispatches. */
@@ -555,7 +572,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -629,7 +646,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -871,8 +888,19 @@ export function createCycle(deps: CycleDeps): Cycle {
         admittedAt.set(i, id);
       });
       runningAdmitted = [...admittedAt.values()];
-      view = storeView(admittedNow);
-      record = recordView(before);
+      const mineRead = new Map<string, Set<string>>();
+      const mineRecords = new Map<string, number[]>();
+      reads = mineRead;
+      recordReads = mineRecords;
+      view = storeView(admittedNow, mineRead, () => reads === mineRead);
+      record = recordView(before, mineRecords, () => recordReads === mineRecords);
+      const triedRead = new Map<string, Set<string>>();
+      const triedRecords = new Map<string, number[]>();
+      const views: TrialViews = {
+        view: storeView(admittedNow, triedRead, () => trial === views),
+        record: recordView(before, triedRecords, () => trial === views),
+      };
+      trial = views;
 
       const pass =
         flow === "single-threaded"
@@ -955,6 +983,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const cycleReads = reads;
       reads = null;
       view = undefined;
+      trial = null;
       for (const [purpose, ids] of cycleReads ?? []) {
         events.append(recordRead(datumId(), cycle, 5, purpose, [...ids], now()));
       }
@@ -1487,7 +1516,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // What did not reach the region is not "the action just emitted": T2 has
       // nothing of it to match a change to.
       lastEmission = effectorStopped ? null : response;
-      lastLateral = [...pass.emissions.map((e) => e.action).filter((a) => !heldBack(a)), ...writeActions];
+      lastLateral = [...pass.emissions.map((e) => saidToKeeper(e.action)).filter((a) => !heldBack(a)), ...writeActions];
       cycle += 1;
 
       return {
@@ -1500,7 +1529,10 @@ export function createCycle(deps: CycleDeps): Cycle {
         collisionSources: [...collisionSources],
         withheld: response !== null && effectorStopped,
         tests: effectorStopped ? [] : (pass.t5.tests ?? []).filter((a) => ownActionOf(a) === undefined),
-        own: pass.emissions.map((e) => ownActionOf(e.action)).filter((a) => a !== undefined),
+        own: pass.emissions.map((e) => ownActionOf(saidToKeeper(e.action))).filter((a) => a !== undefined),
+        ...(pass.t5.tried !== undefined
+          ? { tried: { answers: pass.t5.tried, read: [...new Set([...triedRead.values()].flatMap((x) => [...x]))], records: [...new Set([...triedRecords.values()].flat())] } }
+          : {}),
       };
     },
   };

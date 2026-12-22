@@ -26,9 +26,9 @@
 import { randomBytes } from "node:crypto";
 import { canonical, type Json } from "../store/content-diff.js";
 import type { ChainedEventLine } from "../store/hash-chain.js";
-import { digestOfBytes, type HeldModel } from "../store/held-model.js";
+import { piecesDefect, type ModelInPieces } from "../store/held-model.js";
 import { BackupError, makePart, partName, type Holder } from "./backup.js";
-import { BACKUP_MODEL_PIECE, BACKUP_PART_RECORDS } from "./decisions.js";
+import { BACKUP_PART_RECORDS } from "./decisions.js";
 
 /** What the daemon keeps, beside the store and sealed, of where the backup stands. */
 export interface BackupState {
@@ -59,8 +59,8 @@ export interface ShipDeps {
   readonly lines: (from: number) => Iterable<ChainedEventLine>;
   readonly holders: () => { readonly holders: readonly Holder[]; readonly together: number };
   readonly state: BackupState;
-  /** The models the log names and the mind runs with (v0.4.1 §9). */
-  readonly models?: () => readonly HeldModel[];
+  /** The models the log names (v0.4.1 §9). */
+  readonly models?: () => readonly ModelInPieces[];
   /** Tell the agent that no one holds a key to its backup. */
   readonly onVacancy: () => void;
   /** The place in the log this stream begins at; 0, the whole log, when absent. */
@@ -135,13 +135,12 @@ export function ship(deps: ShipDeps, point?: ShippedPoint): void {
   const place = from;
   for (const m of deps.models?.() ?? []) {
     if (state.models?.includes(m.digest)) continue;
+    // What the backup holds under a digest is what the digest is of.
+    const defect = piecesDefect(m);
+    if (defect !== null) throw new BackupError(defect);
     m.files.forEach((f, index) => {
-      // What the backup holds under a digest is what the digest is of.
-      if (digestOfBytes(f.content) !== f.digest) throw new BackupError(`the model's file ${f.name} was altered in memory since it was loaded`);
-      const pieces = Math.max(1, Math.ceil(f.content.length / BACKUP_MODEL_PIECE));
-      for (let piece = 0; piece < pieces; piece++) {
-        const at = piece * BACKUP_MODEL_PIECE;
-        add({ agent, kind: "model", place, model: { digest: m.digest, file: f.name, index, piece, pieces } }, f.content.subarray(at, at + BACKUP_MODEL_PIECE));
+      for (let piece = 0; piece < f.pieces; piece++) {
+        add({ agent, kind: "model", place, model: { digest: m.digest, file: f.name, index, piece, pieces: f.pieces } }, f.piece(piece));
       }
     });
     state.models = [...(state.models ?? []), m.digest];

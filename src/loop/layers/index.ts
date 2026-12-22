@@ -55,6 +55,7 @@ export {
   type T5Options,
 } from "./t5.js";
 
+export type { TrialAnswer, TrialViews } from "./trial.js";
 export { SILENCE_PURPOSE, type Silence, type SilenceMeans, type SilenceRule } from "./silence.js";
 
 export {

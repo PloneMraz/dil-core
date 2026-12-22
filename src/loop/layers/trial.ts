@@ -1,0 +1,190 @@
+/**
+ * Another model tried beside the one in place (protocol v0.4.1 §9, "Replacing
+ * the model", step 3): "it is given what that one is given, what it answers is
+ * recorded as a trial's, and nothing it answers is expected, written to `[data]`
+ * or commanded. The mind goes on thinking with the model in place."
+ *
+ * It is asked after the one in place, of the same arrival, with copies of what
+ * that one was handed: it can change nothing the other holds. The roads a rule
+ * has outward are here only written down. So it is given what memory answers to
+ * the model in place, and not what it would have asked itself; and what it asked
+ * to be written it does not find in the store. Its views of the store are its
+ * own, and what it reads is recorded as the trial's, not the mind's. Where it
+ * fails, that is its answer, and the cycle goes on.
+ *
+ * WHAT THIS DOES NOT REACH. It runs in the same process, with the powers the
+ * host has, from the first moment of its trial: code that means harm does not
+ * wait to be agreed to. Whoever loads it to be tried sees to what it is.
+ */
+
+import type { InfoUnit, ModField, Predicted } from "../types.js";
+import type { Silence } from "./silence.js";
+import type { Cast, Exchange, PredictRule, RecordView, StoreView, WriteRequest } from "./t5.js";
+
+/** What the model on trial answered, asked of one arrival, or of what fell silent. */
+export interface TrialAnswer {
+  /** The entity that returned; or those that did not. */
+  readonly of: string | readonly string[];
+  /** The place of the record of each silence, where it was of those. */
+  readonly silences?: readonly number[];
+  /** What it expected, as the content of the unit it gave. */
+  readonly expects?: unknown;
+  /** What it asked of the store, and what it would have written, commanded and cast to wait. */
+  readonly asks?: readonly unknown[];
+  readonly writes?: readonly unknown[];
+  readonly tests?: readonly unknown[];
+  readonly casts?: readonly unknown[];
+  /** What it sent another model inside the host, and what came back. */
+  readonly exchanges?: readonly Exchange[];
+  /** Why it gave no answer, where it failed. */
+  readonly failed?: string;
+}
+
+/** The views of the store the driver opens for it, for the cycle. */
+export interface TrialViews {
+  readonly view?: StoreView;
+  readonly record?: RecordView;
+}
+
+/** What the log can hold of a thing: itself, as JSON gives it back. */
+const plain = (x: unknown): unknown => {
+  try {
+    const text = JSON.stringify(x);
+    return text === undefined ? null : (JSON.parse(text) as unknown);
+  } catch {
+    return `not to be written down: ${String(x)}`;
+  }
+};
+
+/** Ask it once. `ask` is handed the copies and the roads; what came down them is returned. */
+function asked(
+  of: Pick<TrialAnswer, "of" | "silences">,
+  views: TrialViews,
+  ask: (means: Means) => InfoUnit | { readonly predicted: InfoUnit } | void,
+): TrialAnswer {
+  const asks: unknown[] = [];
+  const writes: unknown[] = [];
+  const tests: unknown[] = [];
+  const casts: unknown[] = [];
+  const exchanges: Exchange[] = [];
+  // A copy of a unit stands for the unit it was made of, once in a call however often it is met.
+  const copies = new Map<InfoUnit, InfoUnit>();
+  const unitOf = new Map<InfoUnit, InfoUnit>();
+  const copy = (u: InfoUnit): InfoUnit => {
+    let c = copies.get(u);
+    if (c === undefined) {
+      c = structuredClone(u);
+      copies.set(u, c);
+      unitOf.set(c, u);
+    }
+    return c;
+  };
+  const { view, record } = views;
+  const idOf = (u: InfoUnit): string | undefined => view?.idOf(unitOf.get(u) ?? u);
+  const ids = (xs: readonly (InfoUnit | string)[] | undefined): readonly string[] | undefined =>
+    Array.isArray(xs) ? (xs as readonly (InfoUnit | string)[]).map((x) => (typeof x === "string" ? x : (idOf(x) ?? "a unit of no datum"))) : undefined;
+  const means: Means = {
+    copy,
+    contribute: () => undefined,
+    ask: (cue) => void asks.push(plain(cue)),
+    write: (w: WriteRequest) => void writes.push(plain({ ...w, builtFrom: ids(w.builtFrom) })),
+    test: (action) => void tests.push(plain(action)),
+    said: (e) => void exchanges.push(plain(e) as Exchange),
+    expect: (c: Cast) =>
+      void casts.push(plain({ ...c, predicted: contentOf(c.predicted), heldBy: ids(c.heldBy), builtFrom: ids(c.builtFrom) })),
+    passOver: () => undefined,
+    ...(view !== undefined
+      ? {
+          read: {
+            read: (id, purpose) => structuredClone(view.read(id, purpose)),
+            find: (cue, purpose, limit) => structuredClone(view.find(cue, purpose, limit)),
+            idOf,
+          },
+        }
+      : {}),
+    ...(record !== undefined
+      ? {
+          record: {
+            before: record.before,
+            scan: record.scan,
+            recent: (...a) => structuredClone(record.recent(...a)),
+            about: (...a) => structuredClone(record.about(...a)),
+            scars: (...a) => structuredClone(record.scars(...a)),
+            cycles: (...a) => structuredClone(record.cycles(...a)),
+          },
+        }
+      : {}),
+  };
+  const answer = (more: Partial<TrialAnswer>): TrialAnswer => ({
+    ...of,
+    ...more,
+    ...(asks.length > 0 ? { asks } : {}),
+    ...(writes.length > 0 ? { writes } : {}),
+    ...(tests.length > 0 ? { tests } : {}),
+    ...(casts.length > 0 ? { casts } : {}),
+    ...(exchanges.length > 0 ? { exchanges } : {}),
+  });
+  try {
+    const out = ask(means);
+    return answer(out === undefined ? {} : { expects: plain(contentOf("predicted" in out ? out.predicted : out)) });
+  } catch (err) {
+    return answer({ failed: err instanceof Error ? err.message : String(err) });
+  }
+}
+
+type RuleArgs = Parameters<PredictRule>;
+interface Means {
+  readonly copy: (u: InfoUnit) => InfoUnit;
+  readonly contribute: RuleArgs[3];
+  readonly ask: RuleArgs[4];
+  readonly write: RuleArgs[5];
+  readonly test: NonNullable<RuleArgs[6]>;
+  readonly read?: StoreView;
+  readonly record?: RecordView;
+  readonly said: NonNullable<RuleArgs[10]>;
+  readonly expect: NonNullable<RuleArgs[11]>;
+  readonly passOver: NonNullable<RuleArgs[13]>;
+}
+
+const contentOf = (p: Predicted): unknown => (typeof p === "string" ? p : p.content);
+
+/** Ask it of an arrival, as T5 asked the rule in place. */
+export function tryArrival(
+  rule: PredictRule,
+  entityId: string,
+  window: readonly InfoUnit[],
+  observed: InfoUnit,
+  field: ModField,
+  stood: Predicted | undefined,
+  views: TrialViews,
+): TrialAnswer {
+  return asked({ of: entityId }, views, (m) =>
+    rule(
+      entityId, window.map(m.copy), m.copy(observed), m.contribute, m.ask, m.write, m.test, structuredClone(field), m.read, m.record, m.said, m.expect,
+      typeof stood === "object" ? m.copy(stood) : stood, m.passOver,
+    ),
+  );
+}
+
+/** Tell it what the cycle before found silent, where it hears silences. */
+export function trySilences(
+  rule: PredictRule,
+  silences: readonly Silence[],
+  window: (entityId: string) => readonly InfoUnit[],
+  field: ModField,
+  views: TrialViews,
+): TrialAnswer | null {
+  const hear = rule.onSilence;
+  if (hear === undefined || silences.length === 0) return null;
+  return asked({ of: silences.map((s) => s.entity_id), silences: silences.map((s) => s.scar) }, views, (m) =>
+    hear(
+      silences.map((s) => (s.predicted !== undefined ? { ...s, predicted: m.copy(s.predicted) } : { ...s })),
+      {
+        contribute: m.contribute, ask: m.ask, write: m.write, test: m.test, field: structuredClone(field), said: m.said, expect: m.expect, passOver: m.passOver,
+        ...(m.read !== undefined ? { read: m.read } : {}),
+        ...(m.record !== undefined ? { record: m.record } : {}),
+        window: (entityId) => window(entityId).map(m.copy),
+      },
+    ),
+  );
+}

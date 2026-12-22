@@ -23,7 +23,7 @@
 
 import * as fs from "node:fs";
 import type { PredictRule } from "../loop/layers/t5.js";
-import { holdModel, type HeldModel } from "../store/held-model.js";
+import { holdModel, type HeldFile, type HeldModel } from "../store/held-model.js";
 import type { Model } from "./model.js";
 
 /** Where a model's files lie. */
@@ -67,14 +67,20 @@ function readWhole(file: string): Uint8Array {
   }
 }
 
-async function make(source: ModelSource): Promise<{ readonly it: unknown; readonly held: HeldModel }> {
+/** A model's files, read and held to their digest, and nothing of them run: what whoever proposes one names it by. */
+export function holdFiles(source: ModelSource): HeldModel {
   const others = Object.entries(source.files ?? {});
   for (const [name] of others) {
     if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(name) || name === "code") throw new ModelFileError(`"${name}" cannot name a file of a model`);
   }
   const code = readWhole(source.code);
   const files = others.map(([name, file]) => ({ name, content: readWhole(file) }));
-  const held = holdModel([{ name: "code", content: code }, ...files]);
+  return holdModel([{ name: "code", content: code }, ...files]);
+}
+
+async function make(source: ModelSource): Promise<{ readonly it: unknown; readonly held: HeldModel }> {
+  const held = holdFiles(source);
+  const [{ content: code }, ...files] = held.files as [HeldFile, ...HeldFile[]];
   let module: { readonly default?: unknown };
   try {
     module = (await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}#${loaded++}`)) as typeof module;

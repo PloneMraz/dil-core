@@ -49,6 +49,10 @@ export function readLocalModels(records: readonly LogRecord[]): LocalModelReadin
       if (converter !== undefined) return defect(`the converter ${converter.id} has its model outside the host`, start.seq);
     } else if (r.kind === "activity" && r.activityKind === "exchange" && (r.via !== undefined || isOutsideHost(r.to))) {
       return defect(`what the mind sent a model in cycle ${r.cycleMark} went to ${r.to}, outside the host`);
+    } else if (r.kind === "model-tried") {
+      // A model on trial (§9, "Replacing the model") is a model the agent runs.
+      const out = (r.answers as readonly { readonly exchanges?: readonly { readonly to?: unknown }[] }[]).flatMap((a) => a?.exchanges ?? []).find((x) => typeof x.to !== "string" || isOutsideHost(x.to));
+      if (out !== undefined) return defect(`what a model on trial sent another in cycle ${r.cycle} went to ${String(out.to)}, outside the host`);
     }
   }
   return { asked };

@@ -1094,6 +1094,107 @@ export interface ReacceptanceRecord {
   readonly t: number;
 }
 
+/** Who took a step of a replacement (v0.4.1 §9): the agent, by its emission to its own keeper; or the guardian, under its own signature. One of the two. */
+export interface ModelStepBy {
+  /** The cycle of the agent's emission, and the data it was built from: ids of `[data]`, or records of the log as `event:<seq>`. */
+  readonly agent?: { readonly cycle: number; readonly builtFrom: readonly string[] };
+  /** The guardian: its name and key, the digest its identity is anchored by and the method it was checked with, the agent it signed of, and its signature over the step. */
+  readonly guardian?: {
+    readonly name: string;
+    readonly publicKey: string;
+    readonly identity: string;
+    readonly checked: string;
+    readonly agent: string;
+    readonly signed: number;
+    readonly signature: string;
+  };
+}
+
+/** What a report rests on (v0.4.1 §9): records of the log by their place, or something anyone can run again and find the same. */
+export interface ModelEvidence {
+  readonly records: readonly number[];
+  readonly runs?: readonly { readonly run: string; readonly gives: string }[];
+}
+
+/** The model in place is reported broken, with the evidence (v0.4.1 §9, step 1). What it shows is for both to judge: no measure of it is laid down. */
+export interface ModelReportRecord {
+  readonly kind: "model-report";
+  /** The digest of the model reported. */
+  readonly model: string;
+  readonly evidence: ModelEvidence;
+  readonly says?: string;
+  readonly by: ModelStepBy;
+  readonly t: number;
+}
+
+/** One of the two agrees, or does not, to the report or the replacement at place `to` (steps 2 and 4). `agree: false` after an agreement withdraws it. */
+export interface ModelAnswerRecord {
+  readonly kind: "model-answer";
+  readonly to: number;
+  /** The digest it answers of: the model reported broken, or the one proposed. */
+  readonly model: string;
+  readonly agree: boolean;
+  readonly by: ModelStepBy;
+  readonly t: number;
+}
+
+/** A replacement is proposed on the report at place `report` (step 3): by its name and digest, with what is known of its training data. */
+export interface ModelProposalRecord {
+  readonly kind: "model-proposal";
+  readonly report: number;
+  readonly name: string;
+  readonly model: string;
+  readonly training: string;
+  readonly by: ModelStepBy;
+  readonly t: number;
+}
+
+/** The proposed model stands beside the one in place from here, and again from each start that loads it (step 3). */
+export interface ModelTrialRecord {
+  readonly kind: "model-trial";
+  readonly proposal: number;
+  readonly model: string;
+  readonly files: readonly ModelFileNamed[];
+  readonly t: number;
+}
+
+/** What the model on trial answered in one cycle, given what the one in place was given. Nothing of it was expected, written or commanded. */
+export interface ModelTriedRecord {
+  readonly kind: "model-tried";
+  readonly proposal: number;
+  readonly cycle: number;
+  readonly answers: readonly unknown[];
+  /** The data and the records it read for them. */
+  readonly read?: readonly string[];
+  readonly records?: readonly number[];
+  readonly t: number;
+}
+
+/** The term after the second agreement has passed, the loop having run `ran` ms of it (step 4). A commit follows. */
+export interface ModelDueRecord {
+  readonly kind: "model-due";
+  readonly proposal: number;
+  readonly ran: number;
+  readonly t: number;
+}
+
+/** The new model runs in the place of the old, from this start on (step 5): both digests, and the places of the report, the proposal and the four agreements. */
+export interface ModelReplacedRecord {
+  readonly kind: "model-replaced";
+  readonly from: string;
+  readonly to: ModelDeclared;
+  readonly report: number;
+  readonly proposal: number;
+  readonly agreed: {
+    readonly broken: { readonly agent: number; readonly guardian: number };
+    readonly replace: { readonly agent: number; readonly guardian: number };
+  };
+  readonly due: number;
+  readonly t: number;
+}
+
+export type ModelRecord = ModelReportRecord | ModelAnswerRecord | ModelProposalRecord | ModelTrialRecord | ModelTriedRecord | ModelDueRecord | ModelReplacedRecord;
+
 export type LogRecord =
   | EventRecord
   | ActivityRecord
@@ -1118,7 +1219,8 @@ export type LogRecord =
   | ReacceptanceRecord
   | TakingUpRecord
   | SettledRecord
-  | TurnedAwayRecord;
+  | TurnedAwayRecord
+  | ModelRecord;
 
 /**
  * Something tried at the keeper's door and turned away before the loop ran

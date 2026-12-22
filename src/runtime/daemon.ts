@@ -35,9 +35,13 @@ import {
   SUFFICIENT_RECURRENCE,
 } from "../loop/decisions.js";
 import { markRunning, markStopped } from "../store/loop-marker.js";
-import type { GuardianDeclared, LogRecord, ModelDeclared } from "../store/resist-event.js";
+import type { GuardianDeclared, LogRecord, ModelRecord } from "../store/resist-event.js";
 import { deserializeEventRecord } from "../store/event-sink.js";
-import { filesNamed, isHeldModel, type HeldModel } from "../store/held-model.js";
+import type { ModelInPieces } from "../store/held-model.js";
+import { newModelState, readModelRecord, type ModelState } from "../store/model-line.js";
+import { createModelDesk } from "./model-desk.js";
+import { modelActText, type SignedModelAct } from "./replacing.js";
+import type { PredictRule } from "../loop/layers/t5.js";
 import { COMMIT_EVERY, MAX_SEGMENT_BYTES, SYNC_CADENCE, type SyncCadence } from "../store/decisions.js";
 import type { CommitStore, CommitMarker } from "../store/commit-store.js";
 import type { DataStore } from "../store/data-store.js";
@@ -60,7 +64,7 @@ import { recordTogether } from "../store/resist-event.js";
 import { agentIdentity, type Holder } from "./backup.js";
 import { newBackupState, ship, type BackupState, type ShipDeps } from "./shipping.js";
 import { orderDigest, signersOf, type OpenedPoint, type SignedOrder } from "./recovery.js";
-import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES, NEWCOMER_TERM_MS, REFUSAL_TERM_MS } from "./decisions.js";
+import { HOLD_TERM_MS, MAX_RECOVER_DELEGATES, MODEL_REPLACE_TERM_MS, MODEL_TRIAL_MS, NEWCOMER_TERM_MS, REFUSAL_TERM_MS } from "./decisions.js";
 import { ARCHIVE_BLOCKS_PER_CYCLE } from "../store/decisions.js";
 import type { ArchiveDone } from "../store/archive.js";
 import { recordArchive } from "../store/resist-event.js";
@@ -154,7 +158,8 @@ export interface DaemonDeps {
    * the agent took the delegation back. The guardian, that a delegation took
    * effect or ended: the backup is kept on what it provides. Each who holds a
    * key to the backup, that an order of recovery it did not sign was announced,
-   * withdrawn, or carried out.
+   * withdrawn, or carried out. And the guardian, each step in the replacing of
+   * the model that it did not take itself (v0.4.1 §9).
    */
   readonly onHolderNotice?: (notice: HolderNotice) => void;
   /**
@@ -169,6 +174,8 @@ export interface DaemonDeps {
     readonly order: SignedOrder;
     readonly point: OpenedPoint;
     readonly log?: readonly ChainedEventLine[];
+    /** Into another host, the models the log names beside the one that stands there, as the backup holds them (v0.4.1 §9): it keeps them, and writes them into the backup from here on. */
+    readonly models?: readonly ModelInPieces[];
   };
 }
 
@@ -177,6 +184,8 @@ export type HolderNotice =
   | { readonly to: string; readonly role: "delegate"; readonly kind: "named"; readonly agent?: string; readonly naming: number; readonly terms: DelegationTerms }
   | { readonly to: string; readonly role: "delegate"; readonly kind: "withdrawn"; readonly naming: number }
   | { readonly to: string; readonly role: "guardian"; readonly kind: "delegate-confirmed" | "delegate-ended"; readonly delegate: string; readonly naming: number; readonly may: readonly string[]; readonly until?: number; readonly why?: "withdrawn" | "resigned" }
+  // A step in the replacing of the model the agent thinks with (v0.4.1 §9), at its place in the log, that the guardian did not take itself.
+  | { readonly to: string; readonly role: "guardian"; readonly kind: "model"; readonly agent?: string; readonly at: number; readonly record: ModelRecord }
   | {
       readonly to: string; readonly role: "guardian" | "delegate"; readonly kind: "recovery-announced" | "recovery-withdrawn" | "recovery-carried-out";
       readonly order: string; readonly by: readonly string[]; readonly restorePoint?: string; readonly reason?: string; readonly urgent?: boolean;
@@ -309,6 +318,24 @@ export interface Daemon {
    */
   objectToDelegation(objection: SignedObjection, shown?: IdentityShown): void;
   /**
+   * The guardian takes a step in the replacing of the model the agent thinks with
+   * (v0.4.1 §9), at the keeper's door, under its signature and showing who it is:
+   * it reports the model broken, with its evidence; it answers a report or a
+   * proposal, and may take its agreement back; it proposes a replacement. The
+   * agent takes its own by emissions. Throws StoreClosedError when the step does
+   * not stand.
+   */
+  stepOnModel(act: SignedModelAct, shown?: IdentityShown): void;
+  /**
+   * Let the model proposed stand beside the one in place, to be tried (v0.4.1
+   * §9): the rule of a mind that thinks with it (`createMind(model).rule`), loaded
+   * from the files whose digest the proposal names. It is given what the one in
+   * place is given; what it answers goes into the log and nowhere else. A trial is
+   * of a run of the daemon: after a restart it is loaded again, and the time it
+   * ran before still counts. Throws where it may not be tried.
+   */
+  tryModel(rule: PredictRule): void;
+  /**
    * Read the store under a read key (v0.4.0 §9). A key with no right behind it,
    * or whose term has passed, or that a later one has ended, reads nothing.
    */
@@ -364,6 +391,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     COMMIT_EVERY: commitEvery,
     SYNC_CADENCE: syncCadence,
     MAX_SEGMENT_BYTES: deps.segments?.maxSegmentBytes ?? MAX_SEGMENT_BYTES,
+    // No deployment sets these two otherwise. They are said at each start so that a log begun before they were declared says them too.
+    MODEL_TRIAL_MS,
+    MODEL_REPLACE_TERM_MS,
   });
 
   // Resolved at STARTUP, never before: the protocol's store law is laid on
@@ -442,48 +472,34 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   const clockNow = (): number => (deps.now ?? Date.now)();
 
   // ── What the mind thinks with (v0.4.1 §9, "Replacing the model") ──
-  /** The model the log names, by the start that named one; empty while the place was never filled; undefined where the log does not say. */
-  let modelsNamed: readonly ModelDeclared[] | undefined;
-  /** The model that stands in thought's place now, held to the digest of its files: null where none does. */
-  const modelHeld = (): HeldModel | null => {
-    const held = deps.layers.t5.thinksWith?.held;
-    return held !== undefined && isHeldModel(held) ? held : null;
-  };
-  /** The same, as the log names it. */
-  const modelsNow = (): ModelDeclared[] => {
-    const thinker = deps.layers.t5.thinksWith;
-    if (thinker === null) return [];
-    const held = modelHeld();
-    return [{
-      place: "thought",
-      name: thinker?.name ?? "a layer that does not say what it thinks with",
-      ...(held !== null ? { digest: held.digest, files: filesNamed(held) } : {}),
-    }];
-  };
-  /** What the log says of it, read from its end: what the last start named. */
-  const modelsIn = (newestFirst: Iterable<LogRecord>): readonly ModelDeclared[] | undefined => {
-    for (const r of newestFirst) if ((r.kind === "manifest" || r.kind === "gap") && r.models !== undefined) return r.models;
-    return undefined;
-  };
-  /**
-   * Why the loop may not run with what stands there now, or null. "At every
-   * start the implementation MUST compute the digest itself …, and MUST NOT run
-   * the loop where it is not the one the log names." A place the log has only
-   * shown empty may be filled: the first model is set up by the guardian. One
-   * that was filled is filled for good, a recovery to before it included, until
-   * a replacement both agreed to, which is not built yet.
-   */
-  const modelDefect = (named: readonly ModelDeclared[] | undefined): string | null => {
-    const now = modelsNow()[0];
-    if (deps.host.store.root !== undefined && now !== undefined && now.digest === undefined) {
-      return `the mind thinks with "${now.name}", which nothing fixes: load it from its files (loadModel), so that the log can name it by their digest`;
-    }
-    const was = named?.[0];
-    if (was?.digest === undefined || was.digest === now?.digest) return null;
-    return now === undefined
-      ? `the log names a model, "${was.name}" (${was.digest}), and none stands in its place`
-      : `the log names the model "${was.name}" (${was.digest}), and another stands in its place, "${now.name}" (${now.digest ?? "held to nothing"})`;
-  };
+  /** What the log names in thought's place, and how far a replacement of it has come (model-desk.ts). */
+  const desk = createModelDesk({
+    thinker: () => deps.layers.t5.thinksWith,
+    tryBeside: deps.layers.t5.tryBeside?.bind(deps.layers.t5),
+    stored: deps.host.store.root !== undefined,
+    keep: () => hostStore?.models,
+    append: (record) => {
+      events!.append(record);
+      readInto(events!.size() - 1, record);
+      return events!.size() - 1;
+    },
+    size: () => events!.size(),
+    kindAt: (seq) => events!.back(seq + 1, 1)[0]?.record.kind,
+    hasDatum: (id) => data!.has(id),
+    now: clockNow,
+    cycle: () => cycle!.cycleCount() - 1,
+    guardian: standingGuardian,
+    guardianCannot: () =>
+      refusal !== null ? "the agent refused its guardian, and the refusal waits to take effect: it cannot agree"
+        : inTerm() ? "the guardian is newly in the position: it cannot agree until its term has passed and the agent has not refused it"
+          : undefined,
+    recovery: () => pending !== null || seal?.isSealed() === true,
+    tell: (entity, value) => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity, value }, t: clockNow() }),
+    notify: (at, record) => {
+      const g = standingGuardian();
+      if (g !== undefined) deps.onHolderNotice?.({ to: g.name, role: "guardian", kind: "model", ...(agentId !== undefined ? { agent: agentId } : {}), at, record });
+    },
+  });
 
   // ── The backup and recovery (v0.4.0 §9) ──
   /** How many keys must open the backup together, as the agent declared it; one unless it said otherwise. */
@@ -547,12 +563,13 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         ...(guardianKnown ? { guardianSeen: guardianSeen ?? null } : {}),
         refusal, refused, epochOwed, newcomer, termBackup,
         ...(lawInForce !== undefined ? { law: lawInForce } : {}),
-        ...(modelsNamed !== undefined ? { models: modelsNamed } : {}),
+        model: desk.state(),
       });
     }
   };
   /** One record of the log, read into what the daemon holds of rights (a start reads the log; a cycle adds to it). */
-  const readInto = (seq: number, r: import("../store/resist-event.js").LogRecord): void => {
+  const readInto = (seq: number, r: LogRecord): void => {
+    desk.read(seq, r);
     if (r.kind === "delegation") {
       if (r.withdrawn) {
         delegates.delete(r.name);
@@ -597,7 +614,6 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       lawInForce = r.protocol;
     } else if (r.kind === "manifest" || r.kind === "gap") {
       if (r.kind === "manifest") lawInForce = r.protocol;
-      if (r.models !== undefined) modelsNamed = r.models;
       guardianSeen = r.guardian;
       guardianKnown = true;
       // A term is of the one who stands: another declared, or none, and it is over.
@@ -1024,6 +1040,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         keepRights();
         return;
       }
+      if (a.kind === "report-model" || a.kind === "answer-model" || a.kind === "propose-model") {
+        // A step in replacing the model it thinks with (v0.4.1 §9). While a recovery
+        // stands none is taken, but an agreement may still be taken back.
+        const why = desk.agentStep(a);
+        if (why !== null) refuse(a.kind, "", why);
+        else keepRights();
+        return;
+      }
       if (seal?.isSealed()) {
         // "No right over the store and no key to the backup is given, withdrawn or changed."
         refuse(a.kind, "", "the store is sealed while a recovery is held");
@@ -1227,7 +1251,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     const markerText = JSON.stringify(marker);
     const hash = shipping !== null ? sha256(markerText) : commits!.putMarker(marker);
     // v0.4.0 §9: every commit leaves a record carrying the address of its restore point.
-    events.append(recordCommit(hash, marker.eventCount, marker.cycle, marker.at));
+    const made = recordCommit(hash, marker.eventCount, marker.cycle, marker.at);
+    events.append(made);
+    readInto(events.size() - 1, made);
     if (shipping !== null) {
       syncStore();
       shipBackup({ hash, marker: markerText, state: stateText!, place: marker.eventCount });
@@ -1248,6 +1274,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     refusalTakesEffect();
     sayTerm();
     termPasses();
+    // The term after both agreed to another model has passed: the commit the replacement waits for is made at once.
+    if (desk.passes()) {
+      if (commits || shipping !== null) writeMarker();
+      keepRights();
+    }
     sayWindow();
     sayTurnedAway();
     const sensed = partRuns.sensing ? deps.source.next() : null;
@@ -1267,6 +1298,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         keepRights();
       }
     }
+    desk.tried(result);
     carryOut(result.own);
     // A recovery was announced: "the cycle it enters records it and makes a restore point of the state as it stands".
     if (commitNext) {
@@ -1354,6 +1386,18 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // backup held it — each the chain's next link, each under its own hash.
       const store: HostStore | null = hostStore;
       const recovery = store !== null ? deps.recovery : undefined;
+      /** The place in the log a recovery goes back to, as the restore point handed over says it, checked below; undefined where this start recovers nothing. */
+      const placeOfPoint = (): number | undefined => {
+        if (recovery !== undefined) {
+          try {
+            const n = (JSON.parse(recovery.point.marker) as Partial<CommitMarker>).eventCount;
+            return typeof n === "number" ? n : Infinity;
+          } catch {
+            return Infinity; // no restore point: the recovery is refused below
+          }
+        }
+        return deps.recoverFrom !== undefined && store === null ? commits?.getMarker(deps.recoverFrom).eventCount : undefined;
+      };
       if (deps.recovery !== undefined && store === null) throw new Error("a recovery by order is of a store; a fixture recovers with recoverFrom");
       if (store !== null && recovery?.log !== undefined) {
         if (events.size() !== 0) {
@@ -1363,8 +1407,11 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           throw new Error(why);
         }
         // Before the log is taken in: a start that may not run leaves the new store empty, for the next to try again.
-        const defect = modelDefect(modelsIn([...recovery.log].reverse().map((l) => deserializeEventRecord(l.record))));
+        const brought = newModelState();
+        recovery.log.forEach((l, seq) => readModelRecord(brought, seq, deserializeEventRecord(l.record)));
+        const { defect } = desk.start(brought, placeOfPoint());
         if (defect !== null) throw new Error(`the loop does not start: ${defect}`);
+        for (const m of recovery.models ?? []) if (brought.named.includes(m.digest)) store.models.keep(m);
         for (const line of recovery.log) store.events.importLine(line);
         store.events.sync();
       }
@@ -1373,9 +1420,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // the same first record".
       if (store !== null) identity = agentIdentity(store.cipher.secret("identity"));
       const fresh = events.size() === 0;
-      const models = modelsNow();
+      const models = desk.now();
       if (fresh) {
-        const defect = modelDefect(undefined);
+        const { defect } = desk.start();
         if (defect !== null) throw new Error(`the loop does not start: ${defect}`);
         const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters, models);
         events.append(manifest);
@@ -1415,7 +1462,12 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           if (kept!.newcomer !== undefined && kept!.newcomer !== null) newcomer = kept!.newcomer as typeof newcomer;
           if (kept!.termBackup !== undefined) Object.assign(termBackup, kept!.termBackup as BackupState);
           if (typeof kept!.law === "string") lawInForce = kept!.law;
-          if (Array.isArray(kept!.models)) modelsNamed = kept!.models as ModelDeclared[];
+          if (kept!.model !== undefined) desk.load(kept!.model as ModelState, since);
+          else {
+            // Kept before there was a replacement to keep: read from the log, whole, this once.
+            let seq = 0;
+            for (const r of events.forward()) desk.read(seq++, r);
+          }
           if ("guardianSeen" in kept!) {
             guardianSeen = (kept!.guardianSeen ?? undefined) as GuardianDeclared | undefined;
             guardianKnown = true;
@@ -1425,15 +1477,14 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         for (const { seq, record: r } of [...events.iterBack(events.size(), events.size() - since)].reverse()) readInto(seq, r);
         // The model the log names, and no other (v0.4.1 §9). Turned away, it leaves
         // its mark, and is told to the agent at the next start that runs.
-        const log = events;
-        modelsNamed ??= modelsIn((function* () { for (const { record } of log.iterBack(log.size(), log.size())) yield record; })());
-        const defect = modelDefect(modelsNamed);
+        const startsWith = desk.start(undefined, placeOfPoint());
+        const { defect } = startsWith;
         if (defect !== null) {
           events.append(recordTurnedAway("model", "whoever set up this start", defect, clock()));
           syncStore();
           throw new Error(`the loop does not start: ${defect}`);
         }
-        const placed = modelsNamed !== undefined && modelsNamed.length === 0 ? models[0] : undefined;
+        const placed = desk.placesFirst();
         if (placed !== undefined) {
           ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "model:placed", value: { name: placed.name, ...(placed.digest !== undefined ? { digest: placed.digest } : {}) } }, t: clock() });
         }
@@ -1456,6 +1507,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // of this start gives it a privilege: a start cut short between the two
         // finds it new again at the next.
         if (cameNew && standingGuardian() !== undefined) takeUp(standingGuardian()!);
+        // Another model, by the two's agreement (v0.4.1 §9): recorded before the gap that names it.
+        if (startsWith.defect === null && startsWith.replaces !== null) desk.replace(startsWith.replaces);
         events.append(gap);
         readInto(events.size() - 1, gap);
         // The log was begun under an earlier version of the protocol (v0.4.1 §13):
@@ -1524,7 +1577,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           lines: (from) => log.linesFrom(from),
           holders: () => ({ holders: backupHolders(), together }),
           state: backupState,
-          models: () => [modelHeld()].filter((m) => m !== null),
+          models: desk.forBackup,
           // "The implementation MUST bring this to the agent as a signal into the loop, and record it."
           onVacancy: () => void ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "backup:no-key", value: { since: clock() } }, t: clock() }),
         };
@@ -1532,6 +1585,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           ...shipping,
           holders: () => ({ holders: backupHolders(true), together }),
           state: termBackup,
+          models: desk.inPlace,
           onVacancy: () => undefined,
           from: () => newcomer?.seq ?? 0,
           stream: "t",
@@ -1727,7 +1781,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (!cycle || !events) throw new Error("a part is stopped or started on a daemon that has started");
       if (partRuns[part] === runs) return;
       partRuns[part] = runs;
-      events.append(recordPart(part, runs, cycle.cycleCount(), (deps.now ?? Date.now)()));
+      const record = recordPart(part, runs, cycle.cycleCount(), (deps.now ?? Date.now)());
+      events.append(record);
+      readInto(events.size() - 1, record);
       syncStore();
     },
     parts: () => ({ ...partRuns }),
@@ -1898,6 +1954,27 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       keepRights();
       syncStore();
     },
+    stepOnModel(act: SignedModelAct, shown?: IdentityShown): void {
+      if (!cycle || !events) throw new StoreClosedError("the daemon has not started");
+      const g = standingGuardian();
+      if (g === undefined) throw new StoreClosedError("no one stands as guardian with the position's privileges");
+      const now = clockNow();
+      if (typeof act.t !== "number" || Math.abs(now - act.t) > ASK_FRESH_MS) throw new StoreClosedError("the step is not of now: it is taken only near the time it was signed for");
+      if (agentId === undefined || act.agent !== agentId) throw new StoreClosedError("the step is of another agent");
+      if (act.by !== g.name || !signedBy(modelActText(act), act.signature, g.publicKey)) throw new StoreClosedError("the step is not the guardian's: it is not signed with the guardian's key");
+      if (!answersAnchor(g.identity, shown)) throw new StoreClosedError(`the guardian is known by who it is, not by its key alone: what was shown does not answer to its anchored identity (${g.identity.method})`);
+      const why = desk.guardianStep(act, g, g.identity.method);
+      if (why !== null) throw new StoreClosedError(why);
+      keepRights();
+      syncStore();
+    },
+    tryModel(rule: PredictRule): void {
+      if (!running || !cycle || !events) throw new Error("a model is tried beside the one of a running daemon");
+      desk.try(rule);
+      shipBackup();
+      keepRights();
+      syncStore();
+    },
     reading(readKey: string): StoreReading {
       if (!events || !data) throw new StoreClosedError("the daemon has not started");
       const right = rightOf("read", readKey);
@@ -1991,6 +2068,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     askOpening: atDoor("opening", daemon.askOpening, (ask) => ask.reader),
     answerDelegation: atDoor("delegate-answer", daemon.answerDelegation, (a) => a.name),
     objectToDelegation: atDoor("objection", daemon.objectToDelegation, (o) => o.by),
+    stepOnModel: atDoor("model-step", daemon.stepOnModel, (act) => act.by),
+    tryModel: atDoor("model-trial", daemon.tryModel, () => "whoever loaded it to be tried"),
     reading: atDoor("reading", daemon.reading, () => "one who holds no valid key"),
     alter: atDoor("alteration", daemon.alter, () => "one who holds no valid key"),
     announceRecovery: atDoor("recovery", daemon.announceRecovery, () => "one whose order did not stand"),

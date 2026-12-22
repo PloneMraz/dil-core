@@ -56,6 +56,9 @@ export {
   type Way,
 } from "./rights.js";
 
+// v0.4.1 §9: the steps by which a model is replaced.
+export { modelActText, signModelAct, type ModelAct, type ModelStep, type SignedModelAct } from "./replacing.js";
+
 export { collectManifest } from "./manifest.js";
 
 export {

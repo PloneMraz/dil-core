@@ -29,7 +29,7 @@ import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind
   ModelDeclared,
   LawRecord,
   UnkeptRecording, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
-  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, WithdrawalRecord, ArchiveRecord,
+  CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, ModelRecord, WithdrawalRecord, ArchiveRecord,
 } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
@@ -213,13 +213,13 @@ export interface SerializedManifest {
  * Serialized form of a record of the log itself (v0.4.0 §9) — a change of law, a commit, a
  * recovery, an opening, a delegation and its answer, the guardian's objection to one, how many keys open the backup together, a
  * recovery's notice, its hold, its withdrawal, the guardian refused, the refusal
- * withdrawn or taking effect, the guardian taken back: the record as it is, its kind
+ * withdrawn or taking effect, the guardian taken back, the steps by which a model is replaced: the record as it is, its kind
  * under `form`. None is of a datum; none has tags to set in order.
  */
-type OfTheLog = LawRecord | CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | DelegateAnswerRecord | ObjectionRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord | TurnedAwayRecord;
+type OfTheLog = LawRecord | CommitRecord | RecoveryRecord | OpeningRecord | DelegationRecord | DelegateAnswerRecord | ObjectionRecord | TogetherRecord | NoticeRecord | HoldRecord | WithdrawalRecord | ArchiveRecord | RefusalRecord | RefusedRecord | RefusalWithdrawnRecord | ReacceptanceRecord | TakingUpRecord | SettledRecord | TurnedAwayRecord | ModelRecord;
 type Serialized<T extends { readonly kind: string }> = T extends unknown ? Omit<T, "kind"> & { readonly form: T["kind"] } : never;
 export type SerializedOfTheLog = Serialized<OfTheLog>;
-const OF_THE_LOG: readonly string[] = ["law", "commit", "recovery", "opening", "delegation", "delegate-answer", "objection", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled", "turned-away"];
+const OF_THE_LOG: readonly string[] = ["law", "commit", "recovery", "opening", "delegation", "delegate-answer", "objection", "together", "notice", "hold", "withdrawal", "archive", "refusal", "refused", "refusal-withdrawn", "reacceptance", "taking-up", "settled", "turned-away", "model-report", "model-answer", "model-proposal", "model-trial", "model-tried", "model-due", "model-replaced"];
 const isOfTheLog = (rec: LogRecord): rec is OfTheLog => OF_THE_LOG.includes(rec.kind);
 const isSerializedOfTheLog = (rec: SerializedEventRecord): rec is SerializedOfTheLog => OF_THE_LOG.includes(rec.form);
 

@@ -45,6 +45,7 @@ import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpec
 import type { BoundInfo } from "./t4.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { Silence, SilenceRule } from "./silence.js";
+import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { Thinker } from "../../store/held-model.js";
@@ -162,6 +163,8 @@ export interface T5Input {
   readonly standing?: readonly StandingExpectation[];
   /** What the cycle before found silent, from its record (§6.4, `silence.ts`): told to a rule that hears it. */
   readonly silences?: readonly Silence[];
+  /** The views of the store for a model on trial beside the rule (v0.4.1 §9): its own, so that its reads are not the mind's. */
+  readonly trial?: TrialViews;
 }
 
 export interface T5Output {
@@ -180,6 +183,8 @@ export interface T5Output {
   readonly passedOver?: readonly PassOver[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
+  /** What a model on trial answered, given what the rule was given (v0.4.1 §9). Nothing of it goes anywhere but the log. */
+  readonly tried?: readonly TrialAnswer[];
 }
 
 export interface T5Options {
@@ -486,12 +491,17 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
   // Accruing per-entity state (INV-5): accumulated, never reloaded.
   const windows = new Map<string, InfoUnit[]>();
   const counts = new Map<string, number>();
+  /** Another rule, tried beside the one in place (v0.4.1 §9, "Replacing the model"). */
+  let beside: PredictRule | null = null;
 
   return {
     index: 5,
     consumes: [4],
     inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence, EXPECTATION_UPDATE_LAW: opts.law ?? lawOf(opts.predict) },
     thinksWith: thinkerOf(opts.predict),
+    tryBeside(rule) {
+      beside = rule;
+    },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ windows: [...windows.entries()], counts: [...counts.entries()] }),
     restore(state: unknown): void {
@@ -563,6 +573,11 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
           window: (entityId) => (windows.get(entityId) ?? []).slice(-windowNow),
         });
       }
+      const tried: TrialAnswer[] = [];
+      if (beside !== null && input.silences !== undefined) {
+        const answer = trySilences(beside, input.silences, (entityId) => (windows.get(entityId) ?? []).slice(-windowNow), field, input.trial ?? {});
+        if (answer !== null) tried.push(answer);
+      }
       const results = input.bound.map((b): T5Result => {
         const id = b.entity_id;
         const observed = b.unit;
@@ -581,6 +596,8 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
         const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver);
+        // And the one on trial, of the same arrival, after it: it is told nothing of what this one said.
+        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}));
         const confidence = Math.min(1, count / recurrence);
         if (stood !== undefined && awaited !== undefined && "entity" in stood.of) {
           met.push(stood.id);
@@ -650,6 +667,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(met.length > 0 ? { met } : {}),
         ...(heard.length > 0 ? { heard } : {}),
         ...(passedOver.length > 0 ? { passedOver } : {}),
+        ...(tried.length > 0 ? { tried } : {}),
       };
     },
     // INV-4: predicted and observed are InfoUnits leaving the layer.

@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 
+import { createModelKeep, type ModelKeep } from "../store/model-keep.js";
 import { claimSubstrate, loopStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
 import { createArchiver, type Archiver } from "../store/archive.js";
@@ -76,6 +77,8 @@ export interface HostStore {
   readonly archiver: Archiver;
   /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
   readonly cipher: StoreCipher;
+  /** The host's own copy of the models a replacement has touched (v0.4.1 §9). */
+  readonly models: ModelKeep;
   /** Pre-existing host items admitted as `prior` at this startup. */
   readonly admitted: number;
   /** Those items, as they entered: each owes the log its `entry` (v0.4.0 §9). */
@@ -190,6 +193,7 @@ export function openHostStore(
     events,
     archiver: createArchiver(layout.eventLog, cipher, archivePlace),
     cipher,
+    models: createModelKeep(path.join(path.dirname(layout.claimFile), "models"), cipher),
     admitted,
     entered,
     rejected,

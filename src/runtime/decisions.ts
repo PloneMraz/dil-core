@@ -122,3 +122,27 @@ export const REFUSAL_TERM_MS = 24 * 60 * 60 * 1000;
  * newcomer as a refusal takes to come into effect. A day of the loop running.
  */
 export const NEWCOMER_TERM_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * DECIDE@IMPL tag B — how long a model proposed in another's place is tried
+ * beside it before either may agree to it (protocol v0.4.1 §9, "Replacing the
+ * model"; approved by Plone, 2026-12-22). Counted from the records of what it
+ * answered: the time the loop was stopped, or the mind was, is not of it.
+ * Rationale (tunable, NOT derived): the terms of this protocol that wait on the
+ * agent are a day, and a model tried for less has met less than a day of what
+ * the one in place meets. A day of the loop running.
+ */
+export const MODEL_TRIAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * DECIDE@IMPL tag B — how long after the second of the two agreed to a
+ * replacement it may be made (the same section; approved by Plone, 2026-12-22).
+ * Counted while the loop runs and its mind does: a term that ran while the agent
+ * could not think would be one it could not take its agreement back in.
+ * Rationale (tunable, NOT derived): as REFUSAL_TERM_MS. A day.
+ */
+export const MODEL_REPLACE_TERM_MS = 24 * 60 * 60 * 1000;
+
+/** DECIDE@IMPL — how long each thing said in a step of a model's replacement may be, in characters: what a report says, a run and what it gives, what is known of the training data. */
+export const MODEL_WORD_MAX = 2000;
+/** Rationale (tunable, NOT derived): as OBJECTION_WORD_MAX: it enters the store and is kept for ever. */

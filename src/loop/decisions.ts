@@ -131,10 +131,12 @@ export function outsideWord(by: string, checked: string, said?: Readonly<Record<
  * keys must open its backup together, to hold a recovery, to ask those who
  * provide for it for what it needs (a place for its archives, say), to refuse its
  * guardian, to withdraw that refusal before it takes effect, and to take back a
- * guardian it refused (Plone, 2026-11-13). Each is an emission and is recorded as one; it
+ * guardian it refused (Plone, 2026-11-13); to report the model it thinks with
+ * broken, to agree or not to a report or a replacement, and to propose one
+ * (v0.4.1 §9; Plone, 2026-12-22). Each is an emission and is recorded as one; it
  * leaves by no outward channel, and a stopped effector does not withhold it.
  */
-export const OWN_ACTIONS = ["open-store", "delegate", "withdraw", "keys-together", "hold", "request", "refuse-guardian", "withdraw-refusal", "accept-guardian"] as const;
+export const OWN_ACTIONS = ["open-store", "delegate", "withdraw", "keys-together", "hold", "request", "refuse-guardian", "withdraw-refusal", "accept-guardian", "report-model", "answer-model", "propose-model"] as const;
 
 /** The action itself when it is one addressed to the agent's own keeper, alone or carried as a test; else undefined. */
 export function ownActionOf(action: unknown): { readonly kind: (typeof OWN_ACTIONS)[number] } & Record<string, unknown> | undefined {

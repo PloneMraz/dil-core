@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges and the steps by which a model is replaced (§9) (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **636 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **649 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -69,7 +69,26 @@ const t5 = createT5({ predict: createMind(model).rule }); // in the layers of th
 - An agent may start with no model and be given its first one later. That can be done once.
 - The code must be one file: bundle it first if it is several. **Declare every file the model needs.** The digest covers only these, and nothing stops a model's code from opening another file by itself.
 - The backup keeps the files. `dil-keeper open-backup` writes them out, under `models/<digest>/`, for a recovery into another host.
-- Replacing a model that is in place is not built yet (*Deferred*, below), so choose it with care.
+- Replacing a model that is in place takes the agent and its guardian both (*Replacing the model*, below), and days of running. Choose the first one with care.
+
+### Replacing the model
+
+Once a model stands in the log, neither the guardian nor the agent replaces it alone (protocol §9). Every step is a record of the log, and `dil conformance` reads them.
+
+| Step | The agent | The guardian |
+|---|---|---|
+| 1. Report it broken, on evidence: records of the log by place, or something anyone can run again | the emission `{kind: "report-model", records, runs, says, builtFrom}` | `dil-keeper model-report` |
+| 2. Agree, or not. Whoever reported has agreed | `{kind: "answer-model", to, model, agree, builtFrom}` | `dil-keeper model-answer` |
+| 3. Propose another, by its digest, with what is known of its training data | `{kind: "propose-model", report, name, model, training, builtFrom}` | `dil-keeper model-propose` |
+| 4. Try it beside the one in place for a day of the loop running | the host calls `daemon.tryModel(createMind(await loadModel(…)).rule)` | |
+| 5. Both agree to it, by its digest | `answer-model` | `dil-keeper model-answer` |
+| 6. A day of the loop running later, start the daemon with the new model | told in its first cycle | told by `onHolderNotice` |
+
+- What the guardian signs goes to `daemon.stepOnModel(act, shown)`. What it has to answer comes to it by `onHolderNotice`, as a notice of `kind: "model"`.
+- `builtFrom` says what the agent built its step from: units the mind handed the model, or ids. A step without it is refused.
+- Until the start in step 6, either may answer `agree: false`, and what was agreed falls. Until then the old model still starts.
+- A trial lasts for one run of the daemon. After a restart, call `tryModel` again; the time it ran before still counts.
+- Know what you load to be tried: its answers go only into the log, but its code runs in the daemon's process.
 
 ## Architecture — four concentric rings
 
@@ -241,12 +260,16 @@ dil-keeper read verify <store-root> ~/.dil/keys.json      # as guardian, the loo
 dil-keeper ask ~/.dil/keys.json --reader "the keeper" --way guardianship --minutes 30   # a signed ask, for askOpening
 dil-keeper confirm ~/.dil/keys.json --naming ./naming.json --identity-method "identity document" --identity-evidence ./my-id.jpg   # as one the agent named: confirm the naming the host carried to you, for answerDelegation
 dil-keeper object ~/.dil/keys.json --name "the keeper" --delegate "the physician" --naming 41 --word "…"   # as guardian: object to a delegation, for objectToDelegation; it changes no right
+dil-keeper model-digest ./new/model.mjs --file weights=./new/weights.bin   # the digest of a model, from its files, without running it
+dil-keeper model-report ~/.dil/keys.json --name "the keeper" --agent <hash> --model <digest> --record 812 --says "…"   # as guardian: report the agent's model broken, on evidence, for stepOnModel
+dil-keeper model-answer ~/.dil/keys.json --name "the keeper" --notice ./notice.json --agree   # as guardian: answer a report or a proposal the host carried to you; --disagree later takes it back
+dil-keeper model-propose ~/.dil/keys.json --name "the keeper" --agent <hash> --report 815 --model-name "…" --model <digest> --training "…"   # as guardian: propose a replacement
 dil-keeper open-backup <backup-dir> --holder "the keeper=$HOME/.dil/keys.json" --out ./opened   # the log, the restore points, and the files of the model
 dil-keeper order ./order.json --agent <hash> --point <hash> --into place --reason "…" --rests 3,7 --holder "the keeper=$HOME/.dil/keys.json"
 dil-keeper sign ./order.json --holder "the physician=$HOME/.dil/keys.json"   # where several must sign together
 ```
 
-What it writes is what the daemon takes: `loadRecovery(orderFile, openedDir)` gives a daemon its `recovery`; an answer to a naming goes to `answerDelegation`, an objection to `objectToDelegation`, each with what its holder shows of who it is. A delegation holds no right until the one named confirms it, authenticated (protocol §9 *Delegation*). The store keeps one copy of its key outside the host, sealed to the guardian's key to the backup (`guardian.boxPublicKey`) in `DIL-KEY.json` — the guardian opens the store with a key of its own and never holds the host's; where no one stands as guardian, there is no such copy.
+What it writes is what the daemon takes: `loadRecovery(orderFile, openedDir)` gives a daemon its `recovery`; an answer to a naming goes to `answerDelegation`, an objection to `objectToDelegation`, a step in replacing the model to `stepOnModel`, each with what its holder shows of who it is. A delegation holds no right until the one named confirms it, authenticated (protocol §9 *Delegation*). The store keeps one copy of its key outside the host, sealed to the guardian's key to the backup (`guardian.boxPublicKey`) in `DIL-KEY.json` — the guardian opens the store with a key of its own and never holds the host's; where no one stands as guardian, there is no such copy.
 
 ### Audit a store from the command line
 
@@ -313,7 +336,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 **v0.4.1, unbuilt: thought's bridges, language among them (§6.6).** The protocol has a part of the mind, a bridge, change what each sense brings into the form thought works on, at T3, without understanding it; meaning is thought's alone; and language, the bridge for words, also words a command that is to be said, within bounds kept by code. None of this is built. T3 has the place for it, a transducer for each channel, and the default one passes the payload on as it came, so what a thing is of is still named by the host in the payload. That is right for an instrument that measures one declared thing, and not for an image or a sentence. The form a bridge gives is thought's to fix, so it waits for the model thought uses, which is not decided (tag I). Of §6.6, one thing is built: the store is open to the mind's model before it expects, so what one model learned another finds. That a model keeps nothing it learned to itself, and writes nothing that only it can read, is for whoever writes the model to see to; nothing in the code holds it to that. The conformance checker asks nothing about §6.6 yet, so a report that passes says nothing of it. On the way out (§4), a converter that speaks is declared in `host.converters` like one that hears; the emission records the words the mind commanded, and what the mouth made of them leaves no record of its own.
 
-**v0.4.1, half built: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only where it is reported broken, on evidence that can be checked, and where the agent and the guardian both agree, first that it is broken and then on what replaces it; what *broken* means the protocol leaves undefined. What is built is what holds a model in place. It is loaded from its files (`loadModel`), each start names it in the log by the digest of the bytes that run, a start with another model does not run, the backup keeps the files, and the conformance checker reads all of this from the log. What is not built is the replacement itself: the report, the two agreements, the trial and the term. Until they are, a model once in place on a store cannot be replaced at all. This holds for the model the mind thinks with; a transducer given to T3, where a bridge will stand, is not yet named by a digest.
+**v0.4.1, built: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only by the steps above, and what holds it in place meanwhile is its digest: it is loaded from its files (`loadModel`), each start names it in the log by the digest of the bytes that run, a start with another does not run, and the backup keeps every model the log names. What *broken* means the protocol leaves undefined, and nothing in the code measures it. The steps were tested with small models made for the tests, not with one that thinks: none is chosen yet. What is not covered: a transducer given to T3, where a bridge will stand, is not yet named by a digest and has no such steps; and a model on trial runs in the daemon's own process, with its powers, before anyone has agreed to it.
 
 **v0.4.1, built.** [`DIL-protocol-v0.4.1.md`](DIL-protocol-v0.4.1.md) (§3, §4, §9, §13; parent spec [`DIL-en-v11.md`](DIL-en-v11.md)) adds, first, that what a sense organ recorded and what a converter made of it (a transcript, for one) are recorded apart, and every converter is declared; and that every model the agent runs is inside its host. **Built:** the host's declaration of its converters (`host.converters`: the form each takes and gives, its model by name and by the digest of its weights or the version of its rule), checked at the gate (`OUT`) and recorded at each start; the same gate refusing an outward channel to a model and a converter whose model is outside the host; a signal that says how it was taken in (`Signal.taken`: the organ, the time, the recording or its digest, and each converter it passed through), from which the driver records a `recording` and each `conversion`, every one a datum of its own that enters through the tagging-gate; T3 typing a conversion as one; the checker's reading of them for criterion 6, and of whether any model the agent runs is outside its host, by what the host declared and by where what the mind sent a model went; and a store of v0.4.0 continued, its log carrying a `law` record from which on v0.4.1 judges. The rest of v0.4.1 is wording and names (*model* defined, `OtherModel` renamed `OtherConcept`), and the code follows it. **Left to a deployment:** the organs and the converters themselves, and saying truly which signal is a conversion: a transcript the host passes off as what its organ took in leaves nothing in the log to show it.
 

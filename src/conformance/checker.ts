@@ -295,6 +295,18 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (typeof rec.signature !== "string" || typeof rec.signed !== "number") return "an objection is not signed";
     return null;
   }
+  // The steps by which a model is replaced (v0.4.1 §9): each names what it is a step in. Whether it stands is weighed in named-models.ts.
+  if (rec.kind === "model-report" || rec.kind === "model-proposal" || rec.kind === "model-answer") {
+    if (rec.by === null || typeof rec.by !== "object") return `a ${rec.kind} does not say who made it`;
+    if (typeof rec.model !== "string" || !/^[0-9a-f]{64}$/.test(rec.model)) return `a ${rec.kind} names no model by its digest`;
+    return null;
+  }
+  if (rec.kind === "model-trial" || rec.kind === "model-tried" || rec.kind === "model-due") {
+    return Number.isInteger(rec.proposal) ? null : `a ${rec.kind} record names no proposal`;
+  }
+  if (rec.kind === "model-replaced") {
+    return typeof rec.from === "string" && typeof rec.to?.digest === "string" ? null : "a `model-replaced` record does not name both models by their digests";
+  }
   // The backup's rule, and a recovery's notice, hold and withdrawal (v0.4.0 §9).
   if (rec.kind === "archive") {
     if (!Number.isInteger(rec.from) || !Number.isInteger(rec.to) || rec.to <= rec.from) return "an archive record names no stretch of the chain";
@@ -1006,7 +1018,7 @@ export function checkConformance(
     // v0.4.1 §9, "Replacing the model": the model is fixed in the log.
     const namedModels = readNamedModels(records);
     const namedModelClaims: ClaimCheck[] = namedModels.asked
-      ? [claim("each start names what the mind thinks with by the digest of its files, or that nothing stands there, and once a model stood there no start ran another (§9, v0.4.1)", "trace", namedModels.defect !== undefined ? "fail" : "pass")]
+      ? [claim("each start names what the mind thinks with by the digest of its files, or that nothing stands there, and once a model stood there no cycle ran with another, but one put in its place by the agreement of the agent and its guardian: on a report with evidence, after a trial, a term and a commit, each step on record; or one a recovery brought back from its own place (§9, v0.4.1)", "trace", namedModels.defect !== undefined ? "fail" : "pass")]
       : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined

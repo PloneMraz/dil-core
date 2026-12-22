@@ -120,6 +120,13 @@ export interface OpenedModelFile extends ModelFileNamed {
   pieces(): Iterable<Uint8Array>;
 }
 
+/** The models a line of the log names with their files: those a start found in place, one tried beside, one put in another's place (v0.4.1 §9). */
+function modelsNamedBy(record: ChainedEventLine["record"]): readonly Pick<ModelDeclared, "digest" | "files">[] {
+  if (record.form === "model-trial") return [{ digest: record.model, files: record.files }];
+  if (record.form === "model-replaced") return [record.to];
+  return (record as { models?: readonly ModelDeclared[] }).models ?? [];
+}
+
 /** The whole of a model's file from the backup, held to the digest the log names. */
 export function wholeOf(file: OpenedModelFile): Uint8Array {
   const whole = Buffer.concat([...file.pieces()]);
@@ -207,7 +214,7 @@ export function openBackup(
     const models = new Map<string, readonly OpenedModelFile[]>();
     const missingModels: string[] = [];
     for (const { record } of lines) {
-      for (const { digest, files } of (record as { models?: readonly ModelDeclared[] }).models ?? []) {
+      for (const { digest, files } of modelsNamedBy(record)) {
         if (digest === undefined || files === undefined || models.has(digest) || missingModels.includes(digest)) continue;
         if (modelDigest(files) !== digest) throw new BackupError(`the log names a model by ${digest}, which does not stand for the files it names`);
         const found = files.map((f): (OpenedModelFile & { readonly whole: boolean }) => {
