@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: điều học được thuộc về kho, không thuộc về model; model đọc được kho trước khi đoán
+**Commit:** `3ac87c3`
+
+Plone nêu nguyên tắc và duyệt ngày 2026-12-22: model chỉ là cách tư duy, còn kinh nghiệm và kiến thức cất ở kho. Đổi model thì agent nghĩ khác đi nhưng không mất gì đã học.
+
+- **Luật** (protocol §6.6, spec §6.4), hai điều mới:
+  - Điều học được khi đang chạy phải được ghi vào kho. Model được giữ bản tạm để nghĩ nhanh, nhưng phải dựng lại được từ kho.
+  - Điều viết vào kho phải đọc được mà không cần model đã viết ra nó. Dạng dữ liệu là của agent; model mới theo dạng đó, kho không đổi theo model.
+- **Code:** trước đây mind bỏ qua hai đường đọc T5 đưa cho, nên model chỉ hỏi được trí nhớ sau khi đã đoán. Nay `Situation` có `memory` (đọc `[data]`) và `history` (đọc `[event]`), mở mỗi khi model được hỏi, kể cả trước khi đoán và khi được báo im lặng.
+- **`StoreView.find`** (mới): tìm dữ liệu theo thẻ, mới nhất trước. Trước đây chỉ đọc được theo mã, mà một model mới thì không biết mã nào.
+- **INV-8 vẫn giữ:** cả hai đường đều không cho thấy thứ vừa đến trong chu kỳ. Mọi lần đọc đều được ghi lại.
+- **Giới hạn:** code không thấy được model có giữ riêng điều đã học, hay viết ra thứ chỉ mình nó đọc được, hay không. Đó là trách nhiệm của người viết model.
+- **Kiểm chứng:** thêm bốn test, trong đó có một model thay chỗ model khác và đoán đúng nhờ điều model trước đã học. 629 test qua.
+
 ### feat: cầu nối chỉ đổi dạng, không hiểu; nghĩa chỉ có ở tư duy
 **Commit:** `16064ca`
 
