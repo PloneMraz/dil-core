@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: dựng protocol v0.4.1
+**Commit:** `1084f65`
+
+Plone duyệt ngày 2026-12-22. Mục "Chưa dựng" ở phần protocol v0.4.1 bên dưới nay đã dựng xong.
+
+- **Khai báo converter** (`host.converters`): dạng nhận vào, dạng cho ra, model theo tên và theo đúng một điều cố định nó (sha256 của trọng số, phiên bản của luật viết tay, hoặc tên do dịch vụ cho thuê đặt), và kênh ra ngoài nếu model chạy ngoài host. Cổng kiểm ở điều kiện `OUT`: khai thiếu thì vòng lặp không khởi động. Mỗi lần khởi động đều ghi lại khai báo, trong `manifest` hoặc `gap`.
+- **Hai loại bản ghi.** Host báo kèm tín hiệu cách nó được thu vào (`Signal.taken`: cơ quan, thời điểm, bản thu hoặc mã băm của nó, và từng converter đã đi qua). Từ đó [src/loop/taken-in.ts](src/loop/taken-in.ts) tách ra bản ghi `recording` và từng bản ghi `conversion`, mỗi thứ là một dữ liệu riêng, vào qua tagging-gate, mang thẻ `intake`. Bản thu được giữ trong store nhưng không chạy qua T1–T8; chỉ bản chuyển cuối cùng chạy, và T3 ghi rõ đó là bản chuyển. Bản thu không được giữ thì bản chuyển đầu tiên mang cơ quan, thời điểm, mã băm và `kept: false`. Báo cáo sai dạng bị từ chối trước khi chu kỳ bắt đầu.
+- **Checker** ([src/conformance/conversions.ts](src/conformance/conversions.ts), tiêu chí 6): bản thu khớp mã băm; bản chuyển nêu đúng nguồn, đúng converter và kênh mà host đã khai; dữ liệu nào mang thẻ mà không có bản ghi đi kèm là lỗi.
+- **Store v0.4.0 chạy tiếp dưới v0.4.1.** `DIL_CLAIM` lên `0.4.1`, tag schema lên 7. Store cũ được nâng claim, và log có bản ghi `law` cho biết từ đâu luật mới có hiệu lực, kèm các lựa chọn DECIDE@IMPL. Checker xét mỗi đoạn theo luật của nó, và báo cáo nêu cả hai luật. Bản 0.3.0 không mở lại được store đã nâng. Protocol §13 và đặc tả được bổ sung cho khớp.
+- **Kiểm chứng:** 609 test qua (thêm 11). Ngoài bộ test, một store thật do bản `v0.3.0` tạo ra đã được mở bằng code mới, chạy hai lượt: `law` ghi đúng một lần, tiêu chí 6 đạt, `[data]` dựng lại được từ log.
+
+**Giới hạn:** chỉ host biết một tín hiệu có phải bản chuyển hay không. Host đưa transcript vào mà không khai thì log không có gì để checker nhận ra.
+
 ### docs: protocol v0.4.1 và đặc tả v11
 **Commit:** `31b15e7` (văn bản), `3e00b31` (tên trong code)
 
