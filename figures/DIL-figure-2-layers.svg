@@ -41,7 +41,7 @@
 <rect x="152.0" y="289.0" width="236" height="42" rx="7" fill="#fff" stroke="#2f5f8a" stroke-width="1.4"/>
 <text x="270" y="315" text-anchor="middle" font-size="13.5" fill="#1a1a1a"><tspan font-weight="bold">T5</tspan>  Temporal Expectation</text>
 <rect x="152.0" y="219.0" width="236" height="42" rx="7" fill="#fff" stroke="#2f5f8a" stroke-width="1.4"/>
-<text x="270" y="245" text-anchor="middle" font-size="13.5" fill="#1a1a1a"><tspan font-weight="bold">T6</tspan>  Other-Model Synthesis</text>
+<text x="270" y="245" text-anchor="middle" font-size="13.5" fill="#1a1a1a"><tspan font-weight="bold">T6</tspan>  Other-Concept Synthesis</text>
 <rect x="152.0" y="149.0" width="236" height="42" rx="7" fill="#fff" stroke="#2f5f8a" stroke-width="1.4"/>
 <text x="270" y="175" text-anchor="middle" font-size="13.5" fill="#1a1a1a"><tspan font-weight="bold">T7</tspan>  Absence Registration</text>
 <rect x="152.0" y="79.0" width="236" height="42" rx="7" fill="#fff" stroke="#2f5f8a" stroke-width="1.4"/>
