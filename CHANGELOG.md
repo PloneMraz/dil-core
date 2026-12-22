@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat!: khóa cấp theo ủy quyền không tồn tại lâu hơn ủy quyền đó
+**Commit:** `0114113`
+
+Mục ngay dưới mới xử lý việc agent rút một delegate. Còn ba trường hợp khác mà khóa vẫn sống lâu hơn ủy quyền. Plone duyệt sửa cả ba ngày 2026-12-22.
+
+- **Delegate tự thôi vị trí:** khóa đọc và khóa sửa của người đó kết thúc ngay.
+- **Ủy quyền có thời hạn:** lời xin mở kho dài hơn phần thời hạn còn lại bị từ chối, và thông báo nêu rõ ủy quyền kết thúc lúc nào. Code không tự rút ngắn, vì người xin chỉ nhận về một khóa nên sẽ không biết.
+- **Ủy quyền mới thay ủy quyền cũ:** khi người được ủy quyền xác nhận, mọi khóa cấp theo ủy quyền cũ kết thúc, kể cả khi quyền mới giống quyền cũ. Trước lúc xác nhận, ủy quyền cũ và khóa của nó vẫn còn.
+- **Ghi lại:** bản ghi `delegate-answer` (xác nhận hoặc thôi vị trí) có thêm trường `ends`, nêu từng khóa đã kết thúc.
+- **Luật** (protocol §9 *Delegation*, §13 tiêu chí 6; spec v11): bốn trường hợp gộp thành một quy tắc chung.
+- **Bộ kiểm** ([src/conformance/delegated-openings.ts](src/conformance/delegated-openings.ts), trước là `taken-back.ts`): đọc cả bốn trường hợp từ log, chỉ xét phần viết theo v0.4.1.
+- **Thay đổi phá vỡ:** log v0.4.1 có từ trước, trong đó một khóa sống lâu hơn ủy quyền của nó, sẽ không đạt §13.6.
+- **Kiểm chứng:** 674 test qua, trong đó 3 test mới, mỗi trường hợp một test ([src/runtime/opening.test.ts](src/runtime/opening.test.ts)).
+
 ### feat!: rút một delegate thì khóa đọc và khóa sửa của người đó kết thúc ngay
 **Commit:** `c3c8fb5`
 
