@@ -38,8 +38,9 @@ function world(model: Model, more: Partial<Pick<CycleDeps, "parts" | "resume">> 
   return { step, events, cycle };
 }
 
+/** The scars after cycle 0, in which the panel, and the lever where it answers, are met for the first time (protocol §5). */
 const scars = (events: EventLog) =>
-  events.all().flatMap((r) => (r.kind === "scar" ? [{ cycle: r.anchor.cycle, kind: r.event.mismatch_kind, expected: r.event.expected }] : []));
+  events.all().flatMap((r) => (r.kind === "scar" && r.anchor.cycle > 0 ? [{ cycle: r.anchor.cycle, kind: r.event.mismatch_kind, expected: r.event.expected }] : []));
 const heard = (events: EventLog) =>
   events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "read-record" && r.purpose === "silence" ? [{ cycle: r.cycleMark, records: r.records }] : []));
 
@@ -111,7 +112,7 @@ test("the mind says what its act will bring back: held when it comes, a scar whe
     step(false);
     step(false);
     step(true, value);
-    const back = seen.filter((a) => a.cast !== undefined);
+    const back = seen.filter((a) => a.cycle > 0 && a.cast !== undefined);
     assert.equal(back.length, 1);
     assert.equal(back[0]!.cast, "value");
     assert.equal(back[0]!.held, held);
@@ -147,7 +148,7 @@ test("silence foreseen matches, of an entity seen before too; a return is then t
   loud.step(false);
   loud.step(true, "red");
   assert.equal(scars(loud.events).length, 1);
-  assert.deepEqual(seen.filter((c) => c.on === "mismatch").map((c) => [c.cast, c.held, c.expected]), [["silence", false, undefined]]);
+  assert.deepEqual(seen.filter((c) => c.cycle > 0 && c.on === "mismatch").map((c) => [c.cast, c.held, c.expected]), [["silence", false, undefined]]);
 });
 
 test("one silence is one scar, where a cast stands for an entity seen before; and none while the cast still waits", () => {

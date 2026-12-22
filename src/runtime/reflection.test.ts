@@ -63,6 +63,7 @@ function daemonWithScar() {
   const source = scriptedSource([
     { signals: [sig("weather", "sun")], changes: [] },
     { signals: [sig("weather", "rain")], changes: [] }, // collision → scar
+    { signals: [sig("weather", "rain")], changes: [] }, // held
   ] as HostCycleInput[]);
   const deps: DaemonDeps = {
     host,
@@ -85,7 +86,7 @@ function daemonWithScar() {
 test("traceCycles lists the cycles the trace recorded, each addressed by its seal", () => {
   const { events } = daemonWithScar();
   const cycles = traceCycles(events);
-  assert.deepEqual(cycles.map((c) => c.cycle), [0, 1]);
+  assert.deepEqual(cycles.map((c) => c.cycle), [0, 1, 2]);
   for (const c of cycles) {
     const rec = events.all()[c.index]!;
     assert.ok(rec.kind === "activity" && rec.activityKind === "cycle-seal" && rec.activity.cycle === c.cycle);
@@ -95,9 +96,9 @@ test("traceCycles lists the cycles the trace recorded, each addressed by its sea
 test("a reading may point where the agent recorded no collision: the view is the reader's", () => {
   const { events } = daemonWithScar();
   const scarred = new Set(events.all().flatMap((r) => (r.kind === "scar" ? [r.anchor.cycle] : [])));
-  assert.equal(scarred.has(0), false, "cycle 0 held, nothing collided");
-  const reading = formReading(events, 0, "reader-1", "you settled too early");
-  assert.equal(reading.about.cycle, 0);
+  assert.equal(scarred.has(2), false, "cycle 2 held, nothing collided");
+  const reading = formReading(events, 2, "reader-1", "you settled too early");
+  assert.equal(reading.about.cycle, 2);
   assert.equal(reading.reader_id, "reader-1");
   assert.equal(reading.reading, "you settled too early");
   assert.deepEqual(Object.keys(reading.about).sort(), ["cycle", "index", "t"],

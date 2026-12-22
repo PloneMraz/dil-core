@@ -185,6 +185,20 @@ export const EXPECTATION_UPDATE_LAW =
  * (e.g. moving mode) is a later tuning, declared if adopted.
  */
 
+/** DECIDE@IMPL — of what the standing expectation is that nothing arrives (protocol §5, §6.6). */
+export const NEVER_MET_LAW =
+  "an entity that has not returned before and of which the store holds no datum, by its id, its `about` tag or the entity its content names: its first return is a mismatch, whatever the rule, unless an expectation cast for it stood; what the agent's own store or keeper sends is not of these" as const;
+/**
+ * Rationale (Plone, 2026-12-22): the protocol says it where the store holds
+ * nothing for what arrives. It is once for each entity: what has been met and is
+ * not foreseen is no mismatch (§6.6), or a thing of no order would scar at every
+ * return. The least expectation of an action, that something returns, says
+ * nothing of what, and does not stand in its place. The keeper's word is left
+ * out as T7 leaves it out: it is no return of the region's. Such a mismatch is
+ * not counted where resistance is judged by the number of its sources
+ * (conformance/first-meetings.ts).
+ */
+
 /** DECIDE@IMPL — the multi-stream activation schedule (protocol §6, cycle-1+). */
 export const MULTI_STREAM_SCHEDULE =
   "one topological activation pass per cycle over the fixed T1..T8 dependency DAG; consumption via the meaning-channel (publish/read, INV-3-guarded); cycle-0 runs a direct hand-off pipeline" as const;

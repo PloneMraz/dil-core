@@ -35,12 +35,12 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **659 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **666 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
 - **§13.4 Self** — always `partial` by design: self-continuity is attributable only by a third party (§7); the checker verifies accrual but never claims continuity.
-- **§13.5 Resistance** — `partial` only while the run's traces show a single resistance source (limited diversity). The reflection mechanism (tag E) is wired: a third party, from its own lens, points at a cycle the agent's `[event]` trace recorded with its view of where the agent drifted, and returns it through a declared T3 channel, classified ENV_PUSHED — the reader's view, not the agent's recorded collision retold; who the reader is stays deployment-open.
+- **§13.5 Resistance** — `partial` only while the run's traces show a single resistance source (limited diversity). A thing met for the first time is a mismatch and scars, once (protocol §5), and is not counted as a source here nor in §13.7: that it came does not show that it can contradict. The reflection mechanism (tag E) is wired: a third party, from its own lens, points at a cycle the agent's `[event]` trace recorded with its view of where the agent drifted, and returns it through a declared T3 channel, classified ENV_PUSHED — the reader's view, not the agent's recorded collision retold; who the reader is stays deployment-open.
 - **§13.7 Failure signals** — diversity is *derived from the recorded resistance-source distribution*, never a caller flag; a short run has too few recorded collisions to establish diversity over the window, so it renders `partial` rather than a false `pass`. A longer run whose `[event]` log actually shows diverse sources renders `pass`; a single-source collapse renders `fail`.
 
 ---
@@ -232,21 +232,23 @@ daemon.close();               // the loop stops; the on-disk log stays, closed
 `inspectEventLog` renders the datum-activity journal — lean lines for each move, scars by their *derived* name (tags are structured properties, not baked into names):
 
 ```
-[event-log] — 83 record(s)
-  #0  [manifest] protocol=0.4.0 schema=6 · DECIDE@IMPL: tagA_representation, tagA_shapes, tagB_thresholds, … 10:00:00  ← the run's constitution, once, at genesis
-  #1  [entry] signal-0-0 [20261113]_[10:00:00]_[c0]_[running]_[T1]_[domain:region]_[format:object]_[source:ch] payload={"entity":"weather","value":"sun"} (c0) 10:00:00  ← what entered, as it entered
+[event-log] — 99 record(s)
+  #0  [manifest] protocol=0.4.1 schema=7 · DECIDE@IMPL: tagA_representation, tagA_shapes, tagB_thresholds, … 10:00:00  ← the run's constitution, once, at genesis
+  #1  [entry] signal-0-0 [20261222]_[10:00:00]_[c0]_[running]_[T1]_[domain:region]_[format:object]_[source:ch] payload={"entity":"weather","value":"sun"} (c0) 10:00:00  ← what entered, as it entered
   #3  [layer-exit] cycle-0 @T1 (c0) 10:00:00
   …
   #27  [crystallization] cycle-0 self|env (c0) 10:00:00           ← §7, once, at cycle-0's T2
-  #28  [expectation] weather conf=0.00 rec=0 err=0 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error
-  #30  [emission] cycle-0 @T8 ↔ {"kind":"respond","cycle":0,"valence":0} (c0) 10:00:00
-  #31  [20261113]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather,backup:no-key scars=0
+  #28  [expectation] weather conf=0.00 rec=0 err=1 (c0) 10:00:00  ← INV-5 ramp + per-probe prediction error; never met before, so that it came is the mismatch (§5)
   …
-  #76  [provenance] signal-2-0 running→scar (c2) 10:00:00
-  #77  [20261113]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
+  #31  [20261222]_[10:00:00]_[c0]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {"expected":"silence",…}→{…}  ← once, for the first of it
   …
-  #81  [20261113]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
-  #82  [opening] to the keeper, to read, by guardianship, from 10:00:00 until 10:30:00 10:00:00  ← the reading itself, recorded
+  #34  [20261222]_[10:00:00]_[c0]_[running]_[T8]_[domain:cycle]_[flow:single-threaded]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=0 flow=single-threaded observed=weather,backup:no-key scars=1
+  …
+  #91  [provenance] signal-2-0 running→scar (c2) 10:00:00
+  #92  [20261222]_[10:00:00]_[c2]_[scar]_[T8]_[domain:region]_[format:object]_[source:ch]_[value-mismatch]  {…}→{…}  ← rain where sun was expected
+  …
+  #97  [20261222]_[10:00:00]_[c2]_[scar]_[T8]_[domain:cycle]_[flow:multi-stream]_[phase:loop]_[source:driver]_[cycle-seal]  cycle=2 flow=multi-stream observed=weather scars=2
+  #98  [opening] to the keeper, to read, by guardianship, from 10:00:00 until 10:30:00 10:00:00  ← the reading itself, recorded
 ```
 
 ### For those who hold a key: `dil-keeper`
@@ -343,7 +345,6 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 - With one thought a cycle, a thing that cannot be foreseen and is listed first takes the thought each time, and the others are learned later.
 - Each guess that speaks is revised at each return, and each revision is a record, so the log grows with what is learned.
 - A model on which `propose` is asked reads the store, the counts among it. Who chooses an action is not settled, and nothing in the code keeps that model from acting to be right. Nor can the code see that a model keeps nothing between two askings.
-- The protocol says (§5) that where the store holds nothing for what arrives, the standing expectation is that nothing arrives, so that the arrival is a mismatch. The code does not do this: `persistence` takes a first arrival as expected, and the mind records one it did not foresee without a scar.
 
 **v0.4.1, built: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only by the steps above, and what holds it in place meanwhile is its digest: it is loaded from its files (`loadModel`), each start names it in the log by the digest of the bytes that run, a start with another does not run, and the backup keeps every model the log names. What *broken* means the protocol leaves undefined, and nothing in the code measures it. The steps were tested with small models made for the tests, not with one that thinks: none is chosen yet. What is not covered: a transducer given to T3, where a bridge will stand, is not yet named by a digest and has no such steps; and a model on trial runs in the daemon's own process, with its powers, before anyone has agreed to it.
 

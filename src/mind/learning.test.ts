@@ -32,9 +32,9 @@ test("it learns what the standing expectation never does: what alternates is for
     learner.step(["sky", v]);
     standing.step(["sky", v]);
   }
-  assert.equal(count(standing.marks(), "x"), 19, "as it returned last: wrong every time");
+  assert.equal(count(standing.marks(), "x"), 20, "never met, and then as it returned last: wrong every time");
   const marks = learner.marks();
-  assert.equal(marks[0], "?", "nothing learned yet: it says so, and does not guess");
+  assert.equal(marks.slice(0, 2), "x?", "never met: a mismatch; met, and nothing learned yet: it says so, and does not guess");
   assert.match(marks, /·{14}$/, marks);
   const learned = learner.guesses().filter((g) => !g.aside);
   assert.ok(learned.some((g) => JSON.stringify(g.when) === JSON.stringify(day("same", "light", "dark").when)), "when it was light, dark: readable as it stands");
@@ -58,7 +58,7 @@ test("it learns one thing from another, met in the same cycle or before, and a n
   const on = [true, true, false, true, false, false, true, false, true, true, false, false];
   on.forEach((x, i) => a.step(["switch", x], ["lamp", x ? "lit" : "out"], ["count", i * 3]));
   assert.match(a.marks("lamp"), /·{6}$/, a.marks("lamp"));
-  assert.match(a.marks("count"), /^\?.*·{7}$/, a.marks("count"));
+  assert.match(a.marks("count"), /^x\?.*·{7}$/, a.marks("count"));
   assert.ok(a.guesses().some((g) => "as" in g.then && g.then.of === "count" && g.then.plus === 3 && !g.aside));
 });
 
@@ -100,7 +100,7 @@ test("no model puts in the store what the agent has not met, nor what does not f
   for (let i = 0; i < 4; i++) a.step(["door", "near"], ["mother", "near"]);
   assert.deepEqual([a.guesses(), a.likenesses()], [[], []]);
   assert.ok(a.mind().report().refused > 0);
-  assert.equal(count(a.marks(), "?"), 8, "and it goes on saying that it does not know");
+  assert.equal(count(a.marks(), "?"), 6, "after the first of each, and it goes on saying that it does not know");
 });
 
 test("an answer in another form stops the loop: it is not passed over", () => {
@@ -157,7 +157,7 @@ test("what the host keeps out of the store teaches nothing, and stops nothing", 
   const a = fixtureAgent(fixtureModel(), () => null);
   for (const v of turns(6, "light", "dark")) a.step(["sky", v]);
   assert.deepEqual(a.guesses(), []);
-  assert.equal(a.marks(), "??????");
+  assert.equal(a.marks(), "x?????");
 });
 
 test("a guess that speaks twice in a cycle is told twice, and what it was told is what the log shows", () => {
@@ -169,16 +169,19 @@ test("a guess that speaks twice in a cycle is told twice, and what it was told i
   assert.deepEqual([g.held, g.failed, g.lately], [5, 0, [true, true, true, true, true]]);
 });
 
-test("an arrival not foreseen is no collision and no absorption: the log says that nothing was expected", () => {
+test("a thing never met is a mismatch when it first comes; met and not foreseen, it is none, and the log says that nothing was expected", () => {
   const a = fixtureAgent(mute);
+  assert.equal(a.step(["sky", "first"]).scars, 1);
+  const scar = a.events.all().find((r) => r.kind === "scar")!;
+  assert.ok(scar.kind === "scar" && scar.datumId === "signal-0-0" && (scar.event.expected as { expected: string }).expected === "silence", "that nothing arrives is what stood");
   for (let i = 0; i < 6; i++) assert.equal(a.step(["sky", i]).scars, 0);
-  const lines = a.events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation");
+  const lines = a.events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation" && r.cycleMark > 0);
   assert.equal(lines.length, 6);
   for (const r of lines) {
     assert.ok(r.kind === "activity" && r.activityKind === "expectation" && r.unforeseen === true && r.delta === 0 && r.heldBy === undefined);
     assert.deepEqual(deserializeEventRecord(serializeEventRecord(r)), r);
   }
-  assert.equal(measureAbsorption(a.events.all()).perSource.get("sky"), undefined, "it was not probed");
+  assert.equal(measureAbsorption(a.events.all()).perSource.get("sky"), "insufficient", "but for the first, it was not probed");
   assert.equal(a.mind().report().unforeseen, 6);
   // A line that says both, that nothing was expected and that it failed, is no trace of either.
   assert.equal(checkConformance(a.events).results.filter((r) => r.verdict === "fail").length, 0);

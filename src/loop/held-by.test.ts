@@ -72,7 +72,7 @@ test("persistence: the observation it repeated met the mismatch; older evidence 
   assert.equal(provenance(data, "signal-2-0"), "scar", "the return");
   assert.equal(provenance(data, "signal-1-0"), "scar", "the observation the expectation was");
   assert.equal(provenance(data, "signal-0-0"), "running", "evidence in the window, not the expectation");
-  assert.deepEqual(scars(events).map((s) => s.datumId), ["signal-2-0", "signal-1-0"]);
+  assert.deepEqual(scars(events).filter((s) => s.anchor.cycle > 0).map((s) => s.datumId), ["signal-2-0", "signal-1-0"]);
   const expectation = events
     .all()
     .find((r): r is ExpectationActivity => r.kind === "activity" && r.activityKind === "expectation" && r.cycleMark === 2)!;
@@ -132,11 +132,17 @@ test("a program the rule names circulates between running and scar as its expect
 });
 
 test("a name that is no datum, or a unit from no datum, is refused", () => {
+  // Of a first return no rule is heeded: that nothing arrives is what stood.
+  const twice = (rule: PredictRule): void => {
+    const l = loop(rule);
+    l.step(0, "sun");
+    l.step(1, "sun");
+  };
   const ghost: PredictRule = (_e, _w, observed) => ({ predicted: observed, heldBy: ["ghost"] });
-  assert.throws(() => loop(ghost).step(0, "sun"), /held_by names "ghost", which is no datum/);
+  assert.throws(() => twice(ghost), /held_by names "ghost", which is no datum/);
   const made: InfoUnit = { content: { invented: true }, ref_frame: { boundLayer: 5, ref: "rule" }, t: 0 };
   const orphan: PredictRule = (_e, _w, observed) => ({ predicted: observed, heldBy: [made] });
-  assert.throws(() => loop(orphan).step(0, "sun"), /a unit that came from no datum/);
+  assert.throws(() => twice(orphan), /a unit that came from no datum/);
 });
 
 test("the checker reads it: accepted as run, and a forged expectation fails", () => {
@@ -176,9 +182,9 @@ test("what is expected again and does not come: the observation it was bears the
 
   assert.deepEqual(absences(events).filter((a) => a.entity === "weather").map((a) => a.heldBy), [["signal-0-0"], ["signal-0-0"], ["signal-0-0"]]);
   assert.deepEqual(silentScars(events), ["signal-0-0@2"], "the same expectation, still failing: it bears that scar already");
-  assert.deepEqual(moves(events, "signal-0-0"), ["running→scar@2"]);
+  assert.deepEqual(moves(events, "signal-0-0"), ["running→scar@0", "scar→running@1", "running→scar@2"], "a mismatch when first met, then in use");
   assert.equal(provenance(data, "signal-1-0"), "running", "no expectation was it");
-  const scar = scars(events).find((s) => s.datumId === "signal-0-0")!;
+  const scar = scars(events).find((s) => s.datumId === "signal-0-0" && s.anchor.cycle === 2)!;
   assert.equal(scar.event.received, null);
   assert.equal(JSON.stringify(scar.event.expected).includes("sun"), true);
   assert.notEqual(verdict6(events).verdict, "fail", verdict6(events).detail);

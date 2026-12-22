@@ -81,8 +81,9 @@ test("the host goes down and comes up: what was seen before is still the data it
   const { events, close } = openHostStore(hostAt(root));
   const log = [...events.all()];
   const lines = weatherLines(log);
-  assert.deepEqual(lines.map((l) => l.delta), [0, 0, 1, 1]);
-  const before = lines.map((l) => l.heldBy?.[0]);
+  assert.deepEqual(lines.map((l) => l.delta), [1, 0, 1, 1], "the first of all, never met; not the first of each life");
+  assert.equal(lines[0]!.heldBy, undefined, "nothing was held of it");
+  const before = lines.slice(1).map((l) => l.heldBy?.[0]);
   assert.ok(before.every((id) => id !== undefined), "each expectation names the observation it repeats");
   for (const l of lines.slice(2)) {
     assert.ok(log.some((r) => r.kind === "scar" && r.datumId === l.heldBy![0] && r.anchor.cycle === l.cycleMark), "and it bears the scar");

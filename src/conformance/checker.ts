@@ -24,6 +24,7 @@
 
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
+import { resisting } from "./first-meetings.js";
 import { readLocalModels } from "./local-models.js";
 import { readNamedModels } from "./named-models.js";
 import type { EventLog } from "../store/event-log.js";
@@ -768,7 +769,7 @@ export function checkConformance(
   if (records.length === 0) {
     push("5", "Resistance", [claim("resistance-source diversity in traces (Mode-A not pure)", "trace", "unverifiable")], "no [event] records to read");
   } else {
-    const sources = new Set(scars.map((r) => r.event.source_id));
+    const sources = new Set(resisting(records, scars).map((r) => r.event.source_id));
     const modeBEvidence = sources.size >= 2;
     // Reflection status is read from the declared decision, not a caller flag.
     const reflection = REFLECTION_MECHANISM !== "DEFERRED";
@@ -1321,7 +1322,7 @@ export function checkConformance(
   // → pass; enough evidence + collapsed → fail (diversity loss established);
   // not enough evidence to establish diversity → partial (never pass).
   {
-    const window = scars.slice(-CONFORMANCE_DIVERSITY_WINDOW);
+    const window = resisting(records, scars).slice(-CONFORMANCE_DIVERSITY_WINDOW);
     if (window.length < CONFORMANCE_DIVERSITY_WINDOW) {
       push(
         "7",

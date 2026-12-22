@@ -101,7 +101,7 @@ test("behaviour is unchanged across the switch: a multi-stream collision still s
   const r1 = cycle.run({ signals: [weather("rain")], changes: [] }); // multi-stream mismatch
   assert.equal(r1.flow, "multi-stream");
   assert.ok(r1.scars >= 1);
-  const scar = events.all().find((x): x is import("../store/resist-event.js").EventRecord => x.kind === "scar")!;
+  const scar = events.all().find((x): x is import("../store/resist-event.js").EventRecord => x.kind === "scar" && x.anchor.cycle === 1)!;
   assert.equal(scar.scar.fixed.cycleMark, 1);
   // The mode is the cycle's, carried by the cycle datum, which stands for the cycle's collision.
   assert.equal(data.get("cycle-1")!.open.flow, "multi-stream");

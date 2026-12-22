@@ -285,7 +285,7 @@ export interface CycleResult {
   /** Collisions recorded as scars in [event] this cycle. */
   readonly scars: number;
   readonly absences: number;
-  /** Distinct sources whose return resisted this cycle (for diversity monitoring). */
+  /** Distinct sources whose return resisted this cycle (for diversity monitoring): not those only met for the first time. */
   readonly collisionSources: readonly string[];
   /**
    * The actions T5 pushed to the region as tests this cycle (§6.4), in order.
@@ -500,6 +500,13 @@ export function createCycle(deps: CycleDeps): Cycle {
       idOf: (unit: InfoUnit) => unitDatum.get(unit),
     };
   }
+  /** Whether the store held anything of an entity before this cycle (`NEVER_MET_LAW`): what entered in it is met in it. */
+  let admittedNow: ReadonlySet<string> = new Set();
+  function holds(entity: string): boolean {
+    return data.entries().some(
+      ([id, d]) => !admittedNow.has(id) && (id === entity || d.open.about === entity || (d.payload as { entity?: unknown } | null | undefined)?.entity === entity),
+    );
+  }
   const admit = deps.admit ?? admitReturn;
   /** Log one `layer-exit` line per datum as it leaves a layer (§9: path in [event]). */
   function logExit(layer: LayerIndex): void {
@@ -587,7 +594,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -662,7 +669,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -873,13 +880,14 @@ export function createCycle(deps: CycleDeps): Cycle {
       // signal i is T3's unit i.
       const admittedAt = new Map<number, string>();
       /** Everything that entered this cycle, what does not run the layers with it: none of it is memory yet. */
-      const admittedNow = new Set<string>();
+      const enteredNow = new Set<string>();
+      admittedNow = enteredNow;
       const enter = (id: string, declared: HostDatum): void => {
         const arrived = admitArrival(declared, now(), cycle);
         data.put(id, arrived);
         // Its entry, as it entered, content and all (v0.4.0 §9).
         events.append(recordEntry(id, arrived, now()));
-        admittedNow.add(id);
+        enteredNow.add(id);
       };
       regionInput.signals.forEach((signal, i) => {
         const declared = admit(signal);
@@ -1256,7 +1264,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // ── Collisions that hold → scars in [event] ──
       // Each collision is sourced: a value-mismatch by the entity that resisted,
       // an absence by the region. The source set drives diversity monitoring.
-      const collisions: { source_id: string; e: PredErr; held: readonly string[]; silent?: AbsenceReading }[] = [
+      const collisions: { source_id: string; e: PredErr; held: readonly string[]; silent?: AbsenceReading; first?: boolean }[] = [
         ...pass.t5.results
           .filter((r) => r.predErr.delta > 0)
           // The expecting side is scarred only against what the region returned:
@@ -1266,6 +1274,7 @@ export function createCycle(deps: CycleDeps): Cycle {
           .map((r) => ({
             source_id: r.entity_id,
             e: r.predErr,
+            first: r.neverMet === true,
             held: r.predErr.observed !== null && datumOf.has(r.predErr.observed) ? heldOf.get(r) ?? [] : [],
           })),
         ...pass.t7.absences.map((e) => ({ source_id: absenceSource(e), e, held: heldOfAbsence.get(e) ?? [], silent: e })),
@@ -1300,7 +1309,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             recordProvenance(datumId(), cycle, forwardBuilt ? "projected" : "running", "scar", now()),
           );
         }
-        for (const { source_id, e, held: heldIds, silent } of collisions) {
+        for (const { source_id, e, held: heldIds, silent, first } of collisions) {
           // What collided is the return the expectation was compared against:
           // that datum moves to `scar` (§9 `running → scar`), and the record
           // embeds and names it. Where there is no such return, the cycle
@@ -1334,7 +1343,8 @@ export function createCycle(deps: CycleDeps): Cycle {
               collidedId,
             ),
           );
-          collisionSources.add(source_id);
+          // A thing that came for the first time has not shown that it can contradict.
+          if (first !== true) collisionSources.add(source_id);
           scars += 1;
           // The expecting side met the mismatch too (v0.3.5 §9): each datum the
           // expectation is moves to `scar` with its own record, carrying the same

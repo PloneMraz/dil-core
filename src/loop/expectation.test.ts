@@ -137,7 +137,7 @@ test("an action that did not reach the region casts nothing: a return that could
   assert.equal(l.emissions().find((e) => e.issuingLayer === 5)!.withheld, true);
   assert.equal(l.casts().length, 0);
   l.cycle.run({ signals: [sky(2)], changes: [] });
-  assert.equal(l.scars().length, 0);
+  assert.equal(l.scars().filter((s) => s.event.mismatch_kind === "absence").length, 0);
 });
 
 test("an action with no expectation named carries the least one, that something returns: silence after the first emission is a scar", () => {
@@ -156,7 +156,7 @@ test("an action with no expectation named carries the least one, that something 
   const answered = loop(persistence);
   answered.cycle.run({ signals: [], changes: [] });
   answered.cycle.run({ signals: [sky(2)], changes: [] });
-  assert.equal(answered.scars().length, 0);
+  assert.equal(answered.scars().filter((s) => s.event.mismatch_kind === "absence").length, 0);
 });
 
 test("one expectation stands for an entity at a time: a later cast revises the one that stood", () => {

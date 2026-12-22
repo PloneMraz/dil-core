@@ -519,7 +519,7 @@ test("an expectation that fails on what a query recalled scars the datum recalle
   cycle.run({ signals: [status(1)], changes: [] });
   cycle.run({ signals: [status(2)], changes: [] });
 
-  const scars = events.all().filter((r): r is EventRecord => r.kind === "scar");
+  const scars = events.all().filter((r): r is EventRecord => r.kind === "scar" && r.anchor.cycle === 1);
   assert.equal(scars.length, 1, "one collision");
   assert.equal(scars[0]!.datumId, UNRELATED, "its record names the datum recalled");
   assert.equal(data.get(UNRELATED)!.fixed.provenance, "scar");

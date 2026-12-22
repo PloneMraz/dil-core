@@ -79,16 +79,18 @@ function scars(events: EventLog): EventRecord[] {
 test("a return from the region is a running datum, tagged by what can be seen of it", () => {
   const data = createDataStore();
   const events = createEventLog();
-  cycleOver(data, events).run({ signals: [weather("sun")], changes: [] });
+  const cycle = cycleOver(data, events);
+  cycle.run({ signals: [weather("sun")], changes: [] }); // the first of it: a mismatch (protocol §5)
+  cycle.run({ signals: [weather("sun")], changes: [] });
 
-  const d = data.get("signal-0-0")!;
+  const d = data.get("signal-1-0")!;
   assert.deepEqual(d.payload, { entity: "weather", value: "sun" });
   assert.equal(d.fixed.provenance, "running");
-  assert.equal(d.fixed.cycleMark, 0);
+  assert.equal(d.fixed.cycleMark, 1);
   assert.equal(d.fixed.floorTag, 8, "it left T8 with the cycle datum");
   assert.deepEqual(d.open, { domain: "region", source: "ch", format: "object" });
   // It enters at `running` (v0.3.3): no provenance move, its entry is its tags in the record.
-  assert.deepEqual(moves(events, "signal-0-0"), []);
+  assert.deepEqual(moves(events, "signal-1-0"), []);
 });
 
 test("every layer a return exits is in the log, and its tags are in the cycle's record", () => {
@@ -115,7 +117,7 @@ test("the return the expectation failed on is the datum that becomes the scar, a
   assert.equal(data.get("signal-0-0")!.fixed.provenance, "scar", "the expectation met the mismatch");
   assert.deepEqual(moves(events, "signal-1-0"), ["running→scar"]);
 
-  const [scar, held, ...more] = scars(events);
+  const [scar, held, ...more] = scars(events).filter((s) => s.anchor.cycle === 1);
   assert.equal(more.length, 0);
   assert.equal(held!.datumId, "signal-0-0");
   const same = (r: EventRecord) => ({ ...r.event, t: 0 });

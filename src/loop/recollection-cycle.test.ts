@@ -59,7 +59,7 @@ const situationKey = (u: InfoUnit): string => {
 function seededLog(outcome: string, data: DataStore = createDataStore(), datumId = `signal-${SEEDED_AT_CYCLE}-0`) {
   const events = createEventLog();
   let d = admitHostData(
-    { payload: "cycle", admittingLayer: 1, open: { domain: "weather", phase: "loop", source: "region" } },
+    { payload: { entity: "weather", value: { where: "hall", outcome } }, admittingLayer: 1, open: { domain: "weather", phase: "loop", source: "region" } },
     TS_AT,
   );
   d = toRunning(d, SEEDED_AT_CYCLE);

@@ -113,8 +113,9 @@ test("each cycle records an expectation reading per entity; confidence ramps (IN
 
 test("the expectation reading records the per-probe prediction error (delta), even without a scar", () => {
   const { cycle, events } = freshCycle();
-  cycle.run({ signals: [weather("sun")], changes: [] });  // establish 'weather' → predicts self, no error
+  cycle.run({ signals: [weather("sun")], changes: [] });  // never met: that nothing arrives is what stood
   cycle.run({ signals: [weather("rain")], changes: [] }); // predicts 'sun', observes 'rain' → an error
+  cycle.run({ signals: [weather("rain")], changes: [] }); // predicts 'rain', and it comes
   const exp = events
     .all()
     .filter((r): r is import("../store/resist-event.js").ExpectationActivity =>
@@ -122,8 +123,9 @@ test("the expectation reading records the per-probe prediction error (delta), ev
     )
     .sort((a, b) => a.cycleMark - b.cycleMark);
   assert.ok(exp.every((e) => typeof e.delta === "number"), "every probe carries a numeric delta");
-  assert.equal(exp[0]!.delta, 0, "first probe predicts itself — no prediction error");
+  assert.equal(exp[0]!.delta, 1, "the first of it: the store held nothing of it (protocol §5)");
   assert.equal(exp[1]!.delta, 1, "the mismatch is recorded as the probe's prediction error");
+  assert.equal(exp[2]!.delta, 0, "what holds is recorded too");
   // the expectation line carries an EXPLICIT source — the join key to a scar's
   // source_id (for a value-mismatch, source === entity)
   assert.equal(exp[0]!.source, exp[0]!.entity);
@@ -211,7 +213,7 @@ test("the [event] record inherits the tags of the datum that collided (auditable
   const { cycle, data, events } = freshCycle();
   cycle.run({ signals: [weather("sun")], changes: [] });
   cycle.run({ signals: [weather("rain")], changes: [] });
-  const scar = events.all().find((x): x is import("../store/resist-event.js").EventRecord => x.kind === "scar")!;
+  const scar = events.all().find((x): x is import("../store/resist-event.js").EventRecord => x.kind === "scar" && x.anchor.cycle === 1)!;
   // What collided is the region's return, and the record names it.
   assert.equal(scar.datumId, "signal-1-0");
   assert.equal(scar.scar.open.domain, "region");

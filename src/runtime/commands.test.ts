@@ -95,11 +95,12 @@ test("a mismatch the mind had no thought left for is named in the cycle's record
   const { daemon, events } = agent({ repeats: (h) => (h.at(-1)!.cycle === 4 && thoughts.push(h.at(-1)!.of), steady(h)) }, scriptedSource([both("x"), both("x"), both("x"), both("x"), both("y")]));
   while (daemon.step());
   assert.deepEqual(thoughts, ["panel"], "one thought a cycle: the first that arrived");
-  const [p, ...rest] = passed(events);
+  const [first, p, ...rest] = passed(events);
   assert.deepEqual(rest, []);
+  assert.deepEqual(first, { cycle: 0, entity: "lever", of: "signal-0-1", why: "allowance" }, "both never met: mismatches, and one thought");
   assert.deepEqual(p, { cycle: 4, entity: "lever", of: "signal-4-1", why: "allowance" });
   assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-4-1"), "the datum it names is the one scarred");
-  const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined)!;
+  const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined && r.activity.cycle === 4)!;
   assert.deepEqual(deserializeEventRecord(serializeEventRecord(seal)), seal, "and the durable log keeps it");
 });
 

@@ -72,7 +72,8 @@ export interface Arrival extends Situation {
   /**
    * Present where the return was compared with an expectation cast earlier for
    * it (`Proposal.expects`, §6.4) and not with what the mind expects now: what
-   * that one was. `silence`: nothing was expected to come, and this came.
+   * that one was. `silence`: nothing was expected to come, and this came; so it
+   * is of a thing met for the first time, of which the store held nothing (§5).
    */
   readonly cast?: "value" | "any" | "silence";
 }

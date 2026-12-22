@@ -90,8 +90,9 @@ test("a model that suggests nothing leaves the standing expectation; one that do
     proposes.step(v);
     mute.step(v);
   }
-  assert.equal(proposes.events.all().filter((r) => r.kind === "scar").length > 0, true, "as it returned last, and it did not");
-  assert.equal(mute.events.all().filter((r) => r.kind === "scar").length, 0);
+  const after = (l: typeof mute): number => l.events.all().filter((r) => r.kind === "scar" && r.anchor.cycle > 0).length;
+  assert.equal(after(proposes) > 0, true, "as it returned last, and it did not");
+  assert.equal(after(mute), 0);
   assert.equal(asked, 2);
 });
 
@@ -131,9 +132,11 @@ test("the field reaches the mind, and alertness lets it think more often in a cy
     assert.ok(field !== undefined, "the field reached the model");
     return n;
   };
-  // Cycle 0's field is the host's seed: NEUTRAL thinks once, full alertness twice.
-  assert.equal(thoughtsIn({}), 1);
-  assert.equal(thoughtsIn({ alertness: 1 }), 2);
+  // Cycle 0's field is the host's seed: NEUTRAL thinks once on what failed (the first, never
+  // met) and once on what was not foreseen (the two after it); at full alertness it
+  // may think twice on each, and one failed.
+  assert.equal(thoughtsIn({}), 2);
+  assert.equal(thoughtsIn({ alertness: 1 }), 3);
 });
 
 test("the model is replaceable: another model, the same mind and the same seams", () => {

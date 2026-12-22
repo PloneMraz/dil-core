@@ -49,7 +49,7 @@ import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./tr
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { Thinker } from "../../store/held-model.js";
-import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, SUFFICIENT_RECURRENCE } from "../decisions.js";
+import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, OWN_CHANNEL, SUFFICIENT_RECURRENCE } from "../decisions.js";
 import { ALERTNESS, EXPLORATION, axis, castVotes, falling, shiftedCount } from "../field.js";
 
 export interface T5Result {
@@ -60,6 +60,8 @@ export interface T5Result {
   readonly cast?: number;
   /** Nothing the rule holds said what would come: nothing was expected, and so nothing failed (v0.4.1 §6.6, `Unforeseen`). */
   readonly unforeseen?: true;
+  /** It was met for the first time, and the store held nothing of it: that it came at all is the mismatch (§5). */
+  readonly neverMet?: true;
 }
 
 /**
@@ -163,6 +165,14 @@ export interface T5Input {
    * §6.4), from the driver: what returns for one of them is compared with it.
    */
   readonly standing?: readonly StandingExpectation[];
+  /**
+   * Whether the store held anything of an entity before this cycle, from the
+   * driver. Of one it holds nothing of, and that never came before, the
+   * standing expectation is that nothing arrives (§5): its first return is a
+   * mismatch (`NEVER_MET_LAW`). Absent where T5 is run outside a cycle and there
+   * is no store to ask: then nothing is said of it.
+   */
+  readonly holds?: (entity: string) => boolean;
   /** What the cycle before found silent, from its record (§6.4, `silence.ts`): told to a rule that hears it. */
   readonly silences?: readonly Silence[];
   /** The views of the store for a model on trial beside the rule (v0.4.1 §9): its own, so that its reads are not the mind's. */
@@ -328,7 +338,8 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  * And it receives `stood`: the expectation cast earlier that this return is
  * compared with, where one stood for the entity. What the rule returns is then
  * not used: the expectation was already made, and the rule must know which it
- * was to know whether it failed.
+ * was to know whether it failed. For a thing never met it is `"none"`, cast by
+ * no one: where the store holds nothing, that nothing arrives is what stands (§5).
  *
  * And it receives `passOver`, to say which collision it was told of and did not
  * think on. A rule that thinks a bounded number of times a cycle leaves some,
@@ -418,10 +429,12 @@ export interface Expecting {
 }
 
 /**
- * What a rule returns where nothing it holds says what will come (v0.4.1 §6.6):
- * the arrival was not foreseen. Nothing was expected, so nothing held or failed:
- * no scar, no vote, and a line in the log that says so. It is not the same as
- * silence predicted (`none`), where a return is the mismatch.
+ * What a rule returns where nothing it holds says what will come of a thing met
+ * before (v0.4.1 §6.6): the arrival was not foreseen. Nothing was expected, so
+ * nothing held or failed: no scar, no vote, and a line in the log that says so. It
+ * is not the same as silence predicted (`none`), where a return is the mismatch;
+ * and that is what stands for a thing never met, whatever a rule returns
+ * (`NEVER_MET_LAW`).
  */
 export interface Unforeseen {
   readonly unforeseen: true;
@@ -574,6 +587,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         casts.push({ ...cast, emitted });
       };
       const met: number[] = [];
+      const metNow = new Set<string>();
       // What the cycle before found silent, told before anything that arrived.
       const heard: number[] = [];
       const passedOver: PassOver[] = [];
@@ -604,7 +618,15 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // compared with it, and not with what the rule makes of the entity now.
         const named = namedIn(observed);
         const stood = input.standing?.find((s) => "entity" in s.of && (s.of.entity === id || s.of.entity === named) && !met.includes(s.id));
-        const awaited = stood === undefined || typeof stood.predicted === "string" ? stood?.predicted : setBeside(stood.predicted, observed);
+        // Met never before, and nothing of it in the store: that nothing arrives
+        // is what stood (§5), whatever the rule. What the store itself sends back it
+        // holds, and what its own keeper says is no return of the region's.
+        const name = named ?? id;
+        const neverMet =
+          stood === undefined && input.holds !== undefined && channelOf(observed) !== STORE_CHANNEL && channelOf(observed) !== OWN_CHANNEL &&
+          !metNow.has(name) && (counts.get(name) ?? 0) === 0 && !input.holds(name);
+        metNow.add(name);
+        const awaited = neverMet ? "none" : stood === undefined || typeof stood.predicted === "string" ? stood?.predicted : setBeside(stood.predicted, observed);
 
         // The declared update law. Whatever the rule, what leaves here is an
         // expectation and never a choice.
@@ -636,6 +658,15 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         while (nextWindow.length > windowSize * 2) nextWindow.shift();
         windows.set(id, nextWindow);
         counts.set(id, count + 1);
+        if (neverMet) {
+          const predicted = predictedUnit(name, "none", observed.ref_frame, observed.t, channelOf(observed));
+          return {
+            entity_id: id,
+            expectation: { predicted, confidence, recurrence: count, built_from: [], held_by: [], held_by_declared: true },
+            predErr: { observed, predicted, delta: 1, signed: "+" },
+            neverMet: true,
+          };
+        }
         if (isUnforeseen(out)) {
           // Nothing was expected: nothing to compare. What came is accrued all the same.
           const predicted = predictedUnit(id, "any", observed.ref_frame, observed.t, channelOf(observed));

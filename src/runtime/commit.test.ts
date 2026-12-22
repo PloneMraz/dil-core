@@ -88,7 +88,7 @@ function makeDaemon(
   return { daemon: createDaemon(deps), events, commits, data };
 }
 
-/** Inputs where 'weather' alternates → a scar every cycle after the first. */
+/** Inputs where 'weather' alternates → a mismatch every cycle, the first because it was never met. */
 function alternating(n: number): HostCycleInput[] {
   return Array.from({ length: n }, (_, i) => ({
     signals: [sig("weather", i % 2 ? "rain" : "sun")],
@@ -102,11 +102,12 @@ test("a commit fires automatically after COMMIT_EVERY scars, at a cycle boundary
     const { daemon, commits } = makeDaemon(alternating(8), { commitsDir: dir, commitEvery: 3 });
     daemon.start();
     daemon.run();
-    // 7 mismatches over 8 cycles, each scarring the return and the observation
-    // persistence expected (v0.3.5): 14 scars, 2 a cycle → commits at 4, 8, 12
-    assert.equal(commits!.list().length, 3);
+    // The first return, of a thing never met: 1 scar. Then 7 mismatches, each
+    // scarring the return and the observation persistence expected (v0.3.5):
+    // 15 scars → commits at 3, 7, 11, 15
+    assert.equal(commits!.list().length, 4);
     const head = commits!.getMarker(commits!.head()!);
-    assert.equal(head.scarCount, 12);
+    assert.equal(head.scarCount, 15);
     assert.ok(head.stateHash.length === 64);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -132,7 +133,7 @@ test("markers are parent-linked into a DAG and content-addressed (tamper self-ev
     assert.equal(links, commits!.list().length); // one chain, ending at genesis
     // tamper the head marker file → its content no longer matches its name
     const file = path.join(dir, `${headHash}.json`);
-    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace('"scarCount":12', '"scarCount":1'));
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace('"scarCount":15', '"scarCount":1'));
     assert.throws(() => commits!.getMarker(headHash), /fails its content address/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
