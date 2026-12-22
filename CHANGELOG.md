@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### fix: sau khi khởi động lại, điều đã thấy vẫn là đúng dữ liệu của nó
+**Commit:** `bbce814`
+
+Plone duyệt ngày 2026-12-22. Lỗi này thấy được khi sửa scar của sự im lặng, và đã có từ các bản trước.
+
+- **Lỗi:** driver nhận ra một quan sát là dữ liệu nào nhờ chính đối tượng trong bộ nhớ, còn snapshot chỉ là chữ. Khởi động lại thì mối nối đó mất. Kỳ vọng đầu tiên dựa trên quan sát cũ không nêu được dữ liệu nào, nên khi hụt thì phía kỳ vọng không mang scar (trái §9). Model nào nêu quan sát cũ làm nguồn cho suy nghĩ thì chu kỳ dừng vì lỗi.
+- **Sửa:** T5 và T7 nói rõ mình đang giữ quan sát nào (`HoldsUnits`, [src/loop/layer.ts](src/loop/layer.ts)). Snapshot của driver lưu mã dữ liệu của từng cái (`unitData`), kể cả của kỳ vọng đang chờ và của im lặng chưa kịp báo, rồi nối lại khi chạy tiếp. Phục hồi từ bản sao lưu cũng vậy, tại chỗ hay sang host khác.
+- **Không thêm trường nào vào `InfoUnit`,** vì v0.3.2 đã buộc bỏ `layer_trace` khỏi kiểu này với cùng lý do.
+- **Giới hạn:** snapshot của các bản trước không có mối nối này, nên quan sát trong đó vẫn thiếu cho tới khi quan sát mới thay chỗ.
+- **Không đổi luật.** Log của một lần chạy không khởi động lại giống hệt trước. Trạng thái lưu lại lớn thêm khoảng 10% trong một phép thử nhỏ (20 thực thể, 60 chu kỳ).
+- **Kiểm chứng:** thêm hai test, cả hai hỏng trên code cũ; một test tắt bật host thật trên đĩa qua ba lần chạy. 625 test qua. Test phục hồi sang host khác nay chấp nhận quan sát cũ được dùng lại, miễn là log có ghi.
+
 ### feat!: bỏ hẳn LLM; chỗ của model tư duy để trống, chưa quyết định
 **Commit:** `dd91359`
 
