@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### fix!: lần đầu gặp một thứ mà kho chưa có gì về nó là một mismatch
+**Commit:** `0435149`
+
+Protocol §5 đã nói từ trước: thứ mà kho chưa có gì về nó thì điều đang được chờ là "không có gì đến". Code lại coi lần đến đầu tiên là đúng như mong đợi. Plone duyệt sửa ngày 2026-12-22.
+
+- **T5** ([src/loop/layers/t5.ts](src/loop/layers/t5.ts), `NEVER_MET_LAW`): lần đầu một thứ đến thì để lại scar, đúng một lần, dù T5 chạy luật nào. Không áp dụng khi agent đã chờ sẵn thứ đó, hoặc khi kho đã có dữ liệu về nó.
+- **Đã gặp mà chưa đoán được** vẫn chỉ ghi "chưa biết" (`unforeseen`), không để lại scar.
+- **Lời của keeper không tính:** đó không phải điều vùng tương tác trả về. T7 vốn cũng đã bỏ qua kênh này.
+- **Không tính vào độ đa dạng nguồn va chạm** (tiêu chí 5 và 7, bộ theo dõi đa dạng; [src/conformance/first-meetings.ts](src/conformance/first-meetings.ts)): một thứ mới chỉ xuất hiện thì chưa cho thấy nó có thể phản bác agent. Nếu tính, chỉ cần hai thứ xuất hiện là tiêu chí 5 đã đạt.
+- **Thay đổi phá vỡ:** những vòng đầu có thêm scar, nên commit tự động đến sớm hơn.
+- **Tài liệu:** luật §6.6 và spec §6.4 tách rõ hai trường hợp; log mẫu trong README được chạy lại.
+- **Kiểm chứng:** 666 test qua, trong đó 7 test mới ([src/loop/never-met.test.ts](src/loop/never-met.test.ts)). Các test cũ giả định lần đầu không va chạm đã được sửa theo luật.
+
 ### feat!: việc học là của mind, model chỉ tính toán
 **Commit:** `70602db`
 
@@ -19,7 +32,7 @@ Plone duyệt bản nháp ngày 2026-12-22. Lý do của Plone: thay model thì 
 - **Thay đổi phá vỡ:** `Model` bỏ `expect`, `observe`, `think`, `silent`, `thinkOnSilence`, `acknowledge`; `loadModel` từ chối model còn tự mong đợi hoặc tự học. Hành động vẫn do model đề xuất (`propose`, `proposeOnSilence`) và mind ra lệnh.
 - **Các số tự chọn, chỉnh được, không suy ra từ đâu** ([src/mind/decisions.ts](src/mind/decisions.ts)): xét 16 lần gần nhất, nhận gợi ý theo 4 lần gần nhất, cho model xem 64 điều gần nhất, mỗi lần nghĩ nhận tối đa 8 gợi ý.
 - **Giới hạn:** số phải khớp tuyệt đối; chưa học từ sự im lặng; thứ không đoán được đứng đầu danh sách có thể chiếm lượt nghĩ của thứ khác; log dài thêm theo mỗi lần một phỏng đoán được xét; model đề xuất hành động vẫn đọc được kho, kể cả số đếm.
-- **Chỗ code chưa theo luật, có từ trước:** protocol §5 nói rằng thứ mà kho chưa có gì về nó mà vẫn đến thì là một mismatch. Code chưa làm vậy, và README ghi rõ điều này.
+- **Chỗ code chưa theo luật, có từ trước (đã sửa ở mục trên):** protocol §5 nói rằng thứ mà kho chưa có gì về nó mà vẫn đến thì là một mismatch. Code chưa làm vậy, và README ghi rõ điều này.
 - **Kiểm chứng:** 659 test qua. Phần học được thử với vài quy tắc cố định viết cho test, chưa thử với model tư duy nào.
 
 ### feat: quy trình thay model, gồm báo cáo, hai lần đồng thuận, chạy thử và thời hạn chờ
