@@ -6,6 +6,17 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: checker kiểm hai lời báo về model ngoài host
+**Commit:** `d290fc0`
+
+Plone duyệt ngày 2026-12-22. Tiêu chí 6 giờ kiểm cả lời báo về model của mind (`mind:rented-model`, §9) lẫn lời báo về converter (`sense:converter-outside`, §4).
+
+- **Cách kiểm** ([src/conformance/tellings.ts](src/conformance/tellings.ts)): đặt khai báo của mỗi lần khởi động (`manifest`, `gap`) cạnh lời người giữ cửa đã báo. Lời báo phải nêu đủ từng model và từng converter ở ngoài host, đúng kênh, và đúng tên guardian đang đứng ở vị trí đó. Cùng những chữ ấy mà đến từ region thì không tính.
+- **Hạn:** khi chu kỳ đầu tiên sau cycle-0 của lần khởi động đó khép lại. Lần khởi động chưa khép chu kỳ nào như vậy thì chưa nợ gì.
+- **Chỉ xét những gì ghi dưới v0.4.1 trở đi.** v0.4.0 đã buộc báo về model của mind, nhưng tiêu chí của nó không kiểm điều này, nên log cũ không bị xét thêm.
+- **Luật:** protocol §13, tiêu chí 6, thêm điều tương ứng. Tên hai lời báo nằm ở một nơi ([src/runtime/tellings.ts](src/runtime/tellings.ts)), daemon và checker cùng dùng.
+- **Kiểm chứng:** thêm hai test, 612 test qua.
+
 ### feat: agent được báo khi converter dùng model ngoài host
 **Commit:** `8c70d1d`
 
