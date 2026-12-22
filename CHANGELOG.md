@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-22
 
+### feat: sự im lặng tới được mind, và model nói được hành động của nó sẽ mang gì về
+**Commit:** `a1fac37`
+
+Plone duyệt ngày 2026-12-22. Hai chỗ hở này được thấy khi soạn thiết kế đo giá trị của mismatch: cần gạt ngừng trả lời thì log có scar mà mind không được báo, và hành động do model đề xuất chỉ mang kỳ vọng tối thiểu "có gì đó trả về", nên bất kỳ tín hiệu nào về cũng làm nó khớp.
+
+- **Sự im lặng tới mind** ([src/loop/layers/silence.ts](src/loop/layers/silence.ts), [src/mind/silences.ts](src/mind/silences.ts)): T7 thấy im lặng sau khi T5 đã xong việc, và không lớp nào đọc lớp trên nó (INV-3), nên mind được báo ở chu kỳ sau, trước mọi thứ vừa về. Được báo là đọc bản ghi của scar, và để lại dòng `read-record` như mọi lần đọc; điều viết ra từ đó nêu `event:<seq>`. Điều chưa báo được giữ trong snapshot và qua lúc mind dừng.
+- **Model có thêm** `silent` (được báo mọi lần im lặng) và `thinkOnSilence` (suy nghĩ, và có thể ra lệnh dù không có gì về). Số lượt nghĩ về im lặng tính riêng, bằng số lượt nghĩ về phản hồi. Im lặng trước hành động của chính nó thì lần nào cũng được nghĩ tới; thứ khác im mãi thì chỉ nghĩ một lần cho tới khi nó trở lại.
+- **Kỳ vọng sinh cùng hành động:** `Proposal.expects` nêu thực thể, giá trị, hoặc im lặng, và thời gian chờ. Phản hồi được so với kỳ vọng ấy thì mind biết như vậy (`Arrival.cast`), nên điều mind được báo khớp với điều log ghi.
+- **Sửa lỗi ở T7:** khi có kỳ vọng gieo cho một thực thể đã từng trả lời, một lần im lặng thành hai scar, và im lặng đã được đoán đúng vẫn thành scar (trái §6.4). Nay kỳ vọng được gieo là kỳ vọng duy nhất của thực thể đó. Lỗi này có trong các bản trước; log đã ghi không đổi.
+- **`languageModel`** dùng cả hai đường: prompt có thêm `fell_silent` và `outcome`. Mới kiểm bằng model giả, chưa chạy lại với một LLM thật.
+- **Không đổi luật.** Model không dùng hai đường mới thì log giống hệt trước, trừ các trường hợp thuộc lỗi T7 ở trên.
+- **Kiểm chứng:** thêm 10 test, 622 test qua.
+
 ### feat: checker kiểm hai lời báo về model ngoài host
 **Commit:** `d290fc0`
 
