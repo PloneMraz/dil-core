@@ -1,6 +1,6 @@
 /**
- * Geera-1, the author's model, carried for reference (README.md beside it). It is
- * loaded from its file as any model is. What it reasons to is tried where it was
+ * Geera-1, trial version 1 of the model the author develops for agents that run on
+ * dil-core (README.md beside it). It is loaded from its file as any model is. What it reasons to is tried where it was
  * written; here, that the file is the one that was tried, that a deployment can
  * load it by the package's name, and that an agent's mind can reason by it.
  */

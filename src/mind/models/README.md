@@ -3,13 +3,15 @@
 | File | What it is |
 |---|---|
 | [`standing.ts`](standing.ts) | The *standing model*: a rule of a few lines, part of the implementation. The mind reasons by it until a guardian sets up a model. |
-| [`geera-1.js`](geera-1.js) | **Geera-1**, a model by the author of dil-core, Huỳnh Mai Phúc (Plone Mraz), carried for reference. |
+| [`geera-1.js`](geera-1.js) | **Geera-1**, the first trial version of Geera, the model the author of dil-core, Huỳnh Mai Phúc (Plone Mraz), develops for agents that run on dil-core. |
 
-**Geera-1 is not used unless you set it up.** Nobody has to: the guardian chooses an agent's first model, and whoever chooses answers for the choice. That choice is made once, and to replace a model afterwards takes the agent and its guardian both ([*Before you choose a model*](../../../README.md#before-you-choose-a-model)).
+**What Geera is for.** dil-core needs a model the mind can reason by, or no agent can run on it with more than the standing rule. Geera is that model: the author builds it to run his own agents by, so that dil-core runs without a rented model and without one that brings data from outside with it. Geera-1 is trial version 1, and better ones will follow.
+
+**For anyone else it is there to read and to try.** It is not used unless you set it up, and nobody has to: the guardian chooses an agent's first model, and whoever chooses answers for the choice. That choice is made once. To replace a model afterwards takes a report that it is broken, and the agent and its guardian both ([*Before you choose a model*](../../../README.md#before-you-choose-a-model)); that a later version is better is no such report. So an agent started on Geera-1 stays on it: choose it for a trial, and not yet for an agent meant to last.
 
 ## Geera-1
 
-A set of rules in one file that can be read. It has no weights and no training data, asks no other model, and keeps nothing between two questions. It looks at no word: two values are the same or not.
+Trial version 1. A set of rules in one file that can be read. It has no weights and no training data, asks no other model, and keeps nothing between two questions. It looks at no word: two values are the same or not.
 
 From what the agent has learned it reasons to what will come, in this order, and stops at the first that gives an answer:
 
