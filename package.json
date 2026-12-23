@@ -15,12 +15,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./models/geera-1.js": "./src/mind/models/geera-1.js",
+    "./models/geera-2.js": "./src/mind/models/geera-2.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src/mind/models/geera-1.js",
+    "src/mind/models/geera-2.js",
     "src/mind/models/README.md",
     "README.md",
     "LICENSE"

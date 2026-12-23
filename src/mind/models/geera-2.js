@@ -1,5 +1,5 @@
 /**
- * Geera-1: a model an agent's mind reasons by, from what it has learned, and only
+ * Geera-2: a model an agent's mind reasons by, from what it has learned, and only
  * that (dil-core, protocol v0.4.1 §6.6). Huỳnh Mai Phúc (Plone Mraz), 2026. What it is
  * known to do, and not to do, is written beside it.
  *
@@ -18,6 +18,14 @@
  * (failed + 1); several that say one thing multiply their odds; and beside all that
  * is said there is always the chance, 1, that it is something else.
  *
+ * THE EXCEPTION OUTWEIGHS THE RULE (new in Geera-2). "The lamp is dark" held 15 of its
+ * latest 16 times, and "after a press it is lit" 6 of 6; yet at each press the first
+ * was wrong. How often a guess held in all says nothing of how it holds where
+ * something more is known. So a guess with every condition of another, and more, is
+ * set against it only at the times they said different things, and where it was
+ * clearly the better there, the other is not heard. Two of which neither is narrower
+ * than the other are weighed as ever.
+ *
  * IT CONCLUDES EVEN IN DOUBT (Plone, 2026-12-23). Where anything follows, it
  * concludes what follows most likely, be that less likely than not: what is expected
  * and fails is a mismatch, and is on the record; with no conclusion both the mismatch
@@ -28,6 +36,9 @@
 /** How many steps it follows, and how many ways the unseen may have gone it keeps at once: the likeliest. */
 const STEPS = 8;
 const WAYS = 8;
+/** By how much better odds an exception has to have held than its rule, and over how many of the latest times they said different things. */
+const BETTER = 2;
+const LATEST = 8;
 
 const key = (value) => JSON.stringify(value);
 const same = (a, b) => key(a) === key(b);
@@ -71,10 +82,12 @@ function says({ when, then }, happened) {
   return typeof value === "number" ? { value: value + then.plus, read } : null;
 }
 
+/** By what odds one speaks that held and failed so often. */
+const odds = (held, failed) => (held + 1) / (failed + 1);
 /** By what odds a guess, or a likeness, speaks for what it says: by how it lately held. */
 function oddsOf({ lately }) {
   const held = lately.filter((x) => x).length;
-  return (held + 1) / (lately.length - held + 1);
+  return odds(held, lately.length - held);
 }
 /** By what odds two speak for what neither says without the other: both have to hold. */
 function oddsOfBoth(a, b) {
@@ -117,14 +130,38 @@ function weigh(sayings) {
   return [...byValue.values()].map(({ odds, ...x }) => ({ ...x, likely: odds / all }));
 }
 
-/** What the guesses of a thing say of its next return, weighed. */
-function expected(of, happened, learned) {
-  return weigh(
-    learned.flatMap((g) => {
-      const said = g.then.of === of ? says(g, happened) : null;
-      return said === null ? [] : [{ ...said, odds: oddsOf(g), id: g.id }];
-    }),
-  );
+/** What a guess said of each return its thing has had, and whether it was right; null where it said nothing. Looked up once for each guess. */
+function pastOf(happened) {
+  const kept = new Map();
+  return (g) => {
+    if (!kept.has(g.id)) {
+      kept.set(g.id, happened.flatMap((h, i) => {
+        if (h.of !== g.then.of) return [];
+        const said = says(g, happened.slice(0, i));
+        return [said === null ? null : { value: said.value, right: same(said.value, h.value) }];
+      }));
+    }
+    return kept.get(g.id);
+  };
+}
+
+/** Whether one guess is an exception to another, which holds wherever it does and in other cases too, and was clearly the better where they said different things. */
+function outweighs(narrow, wide, past) {
+  if (narrow.when.length <= wide.when.length || !wide.when.every((c) => narrow.when.some((d) => same(c, d)))) return false;
+  const [its, other] = [past(narrow), past(wide)];
+  const met = its.flatMap((a, i) => (a === null || other[i] === null || same(a.value, other[i].value) ? [] : [[a.right, other[i].right]])).slice(-LATEST);
+  // None at hand: it was last tried too long ago. But the wider one spoke at each of its times too, and was wrong where it was right.
+  if (met.length === 0) return oddsOf(narrow) >= BETTER;
+  return odds(met.filter(([a]) => a).length, met.filter(([, b]) => b).length) >= BETTER;
+}
+
+/** What the guesses of a thing say of its next return, weighed; but for those an exception outweighs. */
+function expected(of, happened, learned, past) {
+  const said = learned.flatMap((g) => {
+    const what = g.then.of === of ? says(g, happened) : null;
+    return what === null ? [] : [{ ...what, odds: oddsOf(g), id: g.id, g }];
+  });
+  return weigh(said.filter((a) => !said.some((b) => !same(a.value, b.value) && outweighs(b.g, a.g, past))));
 }
 
 /** The likeliest, and what it rests on: of two as likely, the one that the strongest guess says, and then the one drawn first; null where there is none. */
@@ -160,7 +197,7 @@ function bearingOn(of, learned) {
  * an answer rests on those it was read from and on no other, and is as likely as
  * they are together; and what two ways draw from the same steps is counted once.
  */
-function follows({ of, happened, learned }) {
+function follows({ of, happened, learned, past = pastOf(happened) }) {
   const bearing = bearingOn(of, learned);
   // What has not come of late comes first: it is the longest since it did.
   const lastCame = (x) => happened.findLastIndex((h) => h.of === x);
@@ -182,7 +219,7 @@ function follows({ of, happened, learned }) {
       let filled = [way];
       for (const other of others) {
         filled = filled.flatMap((w) => {
-          const said = expected(other, w.happened, learned);
+          const said = expected(other, w.happened, learned, past);
           if (said.length === 0) return [w];
           return said.map(({ value, likely, from, read }) => {
             const steps = drawnFrom(read);
@@ -194,7 +231,7 @@ function follows({ of, happened, learned }) {
       }
       for (const w of filled) {
         if (w === way) continue; // Nothing moved: this way leads no further.
-        const said = expected(of, w.happened, learned);
+        const said = expected(of, w.happened, learned, past);
         if (said.length === 0) next.push(w);
         for (const { value, likely, from, read } of said) {
           const steps = drawnFrom(read);
@@ -246,13 +283,17 @@ function ledTo({ of, happened, learned }) {
 }
 
 /** What its guesses say of a thing by themselves, all that say one thing taken together; and where none speaks, what is said of it by a likeness. */
-function byItself({ of, happened, learned, likenesses }) {
-  const own = expected(of, happened, learned);
+function byItself({ of, happened, learned, likenesses, past }) {
+  const own = expected(of, happened, learned, past);
   if (own.length > 0) return likeliest(own);
   return likeliest(weigh(likenesses.flatMap((a) => saysByLikeness(of, happened, learned, a).map(({ value, g }) => ({ value, odds: oddsOfBoth(oddsOf(g), oddsOf(a)), id: [g.id, a.id] })))));
 }
 
 /** What will come; null only where nothing that was learned bears on it. */
-const concludes = (question) => byItself(question) ?? follows(question) ?? ledTo(question);
+function concludes(asked) {
+  // What was imagined on the way is no evidence: what the guesses said is read from what happened.
+  const question = { ...asked, past: pastOf(asked.happened) };
+  return byItself(question) ?? follows(question) ?? ledTo(question);
+}
 
-export default () => ({ name: "Geera-1", concludes });
+export default () => ({ name: "Geera-2", concludes });

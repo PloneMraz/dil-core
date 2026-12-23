@@ -1,8 +1,9 @@
 /**
- * Geera-1, trial version 1 of the model the author develops for agents that run on
- * dil-core (README.md beside it). It is loaded from its file as any model is. What it reasons to is tried where it was
- * written; here, that the file is the one that was tried, that a deployment can
- * load it by the package's name, and that an agent's mind can reason by it.
+ * Geera-2, trial version 2 of the model the author develops for agents that run on
+ * dil-core (README.md beside it). It is loaded from its file as any model is. What it
+ * reasons to is tried where it was written; here, that the file is the one that was
+ * tried, that a deployment can load it by the package's name, and that an agent's mind
+ * can reason by it.
  */
 
 import { test } from "node:test";
@@ -16,22 +17,22 @@ import type { ExpectationActivity } from "../../store/resist-event.js";
 import { fixtureAgent } from "../fixture-agent.js";
 import { heldOf, loadModel } from "../load.js";
 
-const code = fileURLToPath(import.meta.resolve("dil-core/models/geera-1.js"));
+const code = fileURLToPath(import.meta.resolve("dil-core/models/geera-2.js"));
 
 /** An agent is held to the digest of its model and starts with no other: a change is another file, with another number. */
-const SHA256 = "aa710320a1944fd00c093e55054c36dc3bdb5dca7e58f8e06dc5f5b39bff2bc7";
+const SHA256 = "c774877a40767974f490de73a8df74abf2d2ec567ef6e8e464e95de8eca0aa6e";
 /** What the log names it by. */
-const DIGEST = "cf8858884663ebb6d2f3a2f15122ab92ec6ca7c517846c23c634d4656960a4da";
+const DIGEST = "4f25e39c733836aaa2243584dcd0e6ff4d3130ce8752944cde84b703d6dfbc9f";
 
 test("the file is the one that was tried, and its README names it by the same digests", () => {
   assert.equal(createHash("sha256").update(fs.readFileSync(code)).digest("hex"), SHA256);
-  const readme = fs.readFileSync(fileURLToPath(new URL("README.md", import.meta.resolve("dil-core/models/geera-1.js"))), "utf8");
+  const readme = fs.readFileSync(fileURLToPath(new URL("README.md", import.meta.resolve("dil-core/models/geera-2.js"))), "utf8");
   assert.ok(readme.includes(SHA256) && readme.includes(DIGEST));
 });
 
 test("it loads as any model does, held to its file, and proposes nothing", async () => {
   const geera = await loadModel({ code });
-  assert.equal(geera.name, "Geera-1");
+  assert.equal(geera.name, "Geera-2");
   assert.equal(geera.propose, undefined);
   assert.deepEqual([heldOf(geera)!.digest, heldOf(geera)!.files.map((f) => f.name)], [DIGEST, ["code"]]);
 });
