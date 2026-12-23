@@ -48,7 +48,7 @@ test("forward: what no guess says by itself follows from two, and each is named 
   assert.equal(e.heldBy!.length, 2);
   assert.equal((sky[1] as { of: string }).of, "sky", "that it rained, though no one saw it");
   assert.deepEqual(street, [{ value: "rain" }, { of: "street", value: "wet" }]);
-  assert.equal(a.mind().report().concluded, 1);
+  assert.equal(a.mind().report().concluded, 3, "and of each of the two that came, that it would");
   // Criterion 7 is left out: it asks for several sources of resistance, and here only the sky fails what was learned.
   assert.equal(checkConformance(a.events).results.filter((r) => r.verdict === "fail" && r.id !== "7").length, 0);
 });
@@ -88,7 +88,8 @@ test("a conclusion that fails scars what it rested on, and is written nowhere as
 
 test("the mind reasons by its model alone: what is concluded is what is expected, and the learning is the same with another", () => {
   /** It goes by whichever of the guesses that speak it was shown last. */
-  const last: Model = { name: "the last", concludes: (q) => q.learned.flatMap((g) => ((c) => (c === null ? [] : [c]))(standingModel.concludes({ ...q, learned: [g], likenesses: [] }))).at(-1) ?? null };
+  let ofComing = 0;
+  const last: Model = { name: "the last", concludes: (q) => (q.of === "coming:sky" && (ofComing += 1), q.learned.flatMap((g) => ((c) => (c === null ? [] : [c]))(standingModel.concludes({ ...q, learned: [g], likenesses: [] }))).at(-1) ?? null) };
   const run = (model: Model | undefined) => {
     const a = fixtureAgent(model);
     // The order changes half way, and for a while what was learned before and since say different things.
@@ -99,8 +100,8 @@ test("the mind reasons by its model alone: what is concluded is what is expected
   assert.notEqual(a.marks(), b.marks());
   assert.deepEqual(a.guesses(), b.guesses());
   const { concluded, expectations, unconcluded } = a.mind().report();
-  // Beside what was concluded there is one expectation, and it is no conclusion: that what was never met does not come.
-  assert.deepEqual([expectations, unconcluded], [concluded + 1, 0]);
+  // Whether it comes was concluded each time too. Beside what was concluded of what it says there is one expectation, and it is no conclusion: that what was never met does not come.
+  assert.deepEqual([expectations, unconcluded], [concluded - ofComing + 1, 0]);
 });
 
 test("where a guess had spoken and no conclusion is reached, the log says so, and what had spoken", () => {

@@ -149,14 +149,15 @@ test("a thing never met is a mismatch when it first comes; met and not foreseen,
   const scar = a.events.all().find((r) => r.kind === "scar")!;
   assert.ok(scar.kind === "scar" && scar.datumId === "signal-0-0" && (scar.event.expected as { expected: string }).expected === "silence", "that nothing arrives is what stood");
   for (const v of [5, 1, 4, 2, 9, 3]) assert.equal(a.step(["sky", v]).scars, 0);
-  const lines = a.events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation" && r.cycleMark > 0);
+  const lines = a.events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation" && r.cycleMark > 0 && r.entity === "sky");
   assert.equal(lines.length, 6);
   for (const r of lines) {
     assert.ok(r.kind === "activity" && r.activityKind === "expectation" && r.unforeseen === true && r.delta === 0 && r.heldBy === undefined);
     assert.deepEqual(deserializeEventRecord(serializeEventRecord(r)), r);
   }
   assert.equal(measureAbsorption(a.events.all()).perSource.get("sky"), "insufficient", "but for the first, it was not probed");
-  assert.equal(a.mind().report().unforeseen, 6);
+  assert.equal(a.mind().report().unforeseen, 6, "of what it says; that it comes is learned all the same");
+  assert.deepEqual(a.guesses().map((g) => g.then), [{ of: "coming:sky", value: true }]);
   // A line that says both, that nothing was expected and that it failed, is no trace of either.
   assert.equal(checkConformance(a.events).results.filter((r) => r.verdict === "fail").length, 0);
   a.events.append({ ...lines[0]!, delta: 1 } as (typeof lines)[number]);

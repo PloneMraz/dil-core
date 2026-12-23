@@ -118,10 +118,10 @@ test("the field reaches the mind, and alertness lets it think more often in a cy
     return mind.report().thoughts;
   };
   // Cycle 0's field is the host's seed: NEUTRAL thinks once on what failed (the first, never
-  // met) and once on what was not foreseen (the two after it); at full alertness it
-  // may think twice on each, and one failed.
-  assert.equal(thoughtsIn({}), 2);
-  assert.equal(thoughtsIn({ alertness: 1 }), 3);
+  // met), once on what was not foreseen (the two after it) and once on whether it comes;
+  // at full alertness it may think twice on each, and one failed.
+  assert.equal(thoughtsIn({}), 3);
+  assert.equal(thoughtsIn({ alertness: 1 }), 5);
 });
 
 test("the model is replaceable: another model, the same mind and the same seams, and the same learning", () => {

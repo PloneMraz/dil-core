@@ -71,13 +71,18 @@ export const OWN_ACT_LAW =
 
 /** DECIDE@IMPL tag J — how what did not come is among what the mind learns from (mind/coming.ts). */
 export const COMING_LAW =
-  "each silence of a thing that could have come, whatever was expected of it, is among what happened, as something of coming:<the thing> with false, after all that returned in the cycle that found it and before what was done then; and each return of a thing that has been silent in what is kept, there with true, before what it said; whether a thing comes is guessed of apart from what it says, by the same rules, and has thoughts of its own; the silence of a way an act went out by is of no thing, and the body's missing word is told among the acts; what returns under such a name is not learned from" as const;
+  "each silence of a thing that could have come, whatever was expected of it, is among what happened, as something of coming:<the thing> with false, after all that returned in the cycle that found it and before what was done then; and each return, there with true, before what it said, where the thing has been silent in what is kept, and otherwise only where what is asked or looked for is whether that thing comes; that a thing never silent comes is told to a guess that never failed not at each return but at its first silence, of every return in what is kept, all at once; whether a thing comes is guessed of apart from what it says, by the same rules, and has thoughts of its own; the silence of a way an act went out by is of no thing, and the body's missing word is told among the acts; what returns under such a name is not learned from" as const;
 /**
  * Rationale (Plone, 2026-12-23; §6.4, §6.6): a lamp that is out for good and returned nothing was
  * found silent every cycle, and after 170 of them the mind still concluded that a
  * press would light it: the scars stood in the log and nothing was learned from them.
  * A silence kept as a value of the thing would have undone what is learned of what
  * the thing says (79 of 320 foreseen, against all 320), so the two are apart.
+ * That it comes was learned only once it had been silent, until the same day: a die there in
+ * every one of 60 cycles fell silent for the first time with no mismatch in 13 runs of 20. Shown beside everything
+ * else, that a thing always comes tells nothing of it, makes every condition
+ * dearer (evidence.ts `costOf`), and led a model of several steps astray. Told at each return, it
+ * made the log longer by 25 to 80 in a hundred; told once, by 4 at most.
  */
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
@@ -107,7 +112,7 @@ export const MIND_RULE_BEFORE = { held: 4, failed: 1 } as const;
 
 /** DECIDE@IMPL — when the mind reasons by its model, and what is done with what it concludes. */
 export const REASONING_LAW =
-  "the mind reasons by its model to what will come at every return of a thing met before, but where an expectation cast earlier stands, and where there is nothing learned to reason from; the model is shown what happened and what was learned, with how often each held, and never the return; a conclusion is expected by where it names guesses that were shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given, and nothing is expected; where there is none to expect by, and a guess of the thing that was shown said by itself what would come, the log says that nothing was concluded, and names what spoke; of a thing that has been silent in what is kept, and of whose coming something learned speaks, it reasons first to whether it comes, each cycle, in the same words whether it has or not: as it returns, or, where it has not, once all that came this cycle has; where that is no, silence is expected and nothing else of it; where it is yes, or where the thing has not been silent in what is kept and it is concluded what it says, that it comes is expected, and with that value where there is one; where it is neither, nothing is expected and its silence goes against nothing; a conclusion is held by the data it names, and is not written" as const;
+  "the mind reasons by its model to what will come at every return of a thing met before, but where an expectation cast earlier stands, and where there is nothing learned to reason from; the model is shown what happened and what was learned, with how often each held, and never the return, and what was learned of whether a thing comes only beside what is told of its coming; a conclusion is expected by where it names guesses that were shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given, and nothing is expected; where there is none to expect by, and a guess of the thing that was shown said by itself what would come, the log says that nothing was concluded, and names what spoke; of a thing of whose coming something learned speaks, it reasons first to whether it comes, each cycle, in the same words whether it has or not: as it returns, or, where it has not, once all that came this cycle has; where that is no, silence is expected and nothing else of it; where it is yes, that it comes is expected, and with the value it is concluded to say where there is one; where it is neither, nothing is expected and its silence goes against nothing; a conclusion is held by the data it names, and is not written" as const;
 /**
  * Rationale: §6.6 (Plone, 2026-12-23): the mind reasons by its model and by nothing
  * else. Until then a rule beside the model chose among the guesses, and the model was

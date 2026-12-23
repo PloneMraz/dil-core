@@ -78,7 +78,7 @@ test("the mind is told of a silence though its model hears none, and the log say
   learnRed(step);
   step(true);
   step(false);
-  assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[3, "absence"], [3, "absence"]], "the cycle's own, and the guess it was expected by");
+  assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[3, "absence"], [3, "absence"], [3, "absence"]], "the cycle's own, and the guesses it was expected by: that it comes, and what it says");
   assert.deepEqual(heard(events).map((r) => r.cycle), [4], "what does not come is learned from whatever the model (§6.6)");
 });
 
@@ -205,5 +205,5 @@ test("a silence thought on may be foreseen from then on: it comes, and is no sec
   assert.equal(thoughts.length, 1, "the silence it foresaw was no second mismatch");
   assert.deepEqual(thoughts[0]!.expected, lever("red"));
   assert.deepEqual(acted.tests, [{ pull: "lever" }]);
-  assert.deepEqual(scars(events).map((s) => s.cycle), [3, 3], "one silence: the cycle's own scar, and that of the guess it was expected by");
+  assert.deepEqual(scars(events).map((s) => s.cycle), [3, 3, 3], "one silence: the cycle's own scar, and those of the guesses it was expected by");
 });

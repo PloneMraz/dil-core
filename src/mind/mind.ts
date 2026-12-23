@@ -40,6 +40,7 @@
 import type { InfoUnit, ModField } from "../loop/types.js";
 import { bySilence, type Missed, type MissingRule, type SilenceMeans, type SilenceRule } from "../loop/layers/silence.js";
 import { namedRule, type Expecting, type ExpectingSilence, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
+import { INWARD } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
@@ -246,7 +247,7 @@ export function createMind(model: Model = standingModel): Mind {
     // what the guesses say is still set beside what comes, for their tally.
     // Otherwise it is what the mind concludes, by its model, from what was learned (§6.6).
     const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
-    const says = views !== null ? learning.expect(entityId, views, cast === undefined) : null;
+    const says = views !== null ? learning.expect(entityId, views, cast === undefined, !INWARD.has(channelOf(observed))) : null;
     const guessed = says?.concluded ?? null;
     const quiet = says?.silence ?? null;
     const last = window.length > 0 ? valueOf(window[window.length - 1]!) : undefined;

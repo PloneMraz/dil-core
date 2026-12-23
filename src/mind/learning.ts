@@ -86,7 +86,7 @@ export interface Before {
   readonly silence: readonly string[] | null;
   /** The guesses of the thing itself that spoke, where the mind reasoned and came to nothing to expect by. */
   readonly unconcluded: readonly string[];
-  /** What the guesses reasoned from said of whether it would come; absent where it has not been silent in what is at hand. */
+  /** What the guesses reasoned from said of whether it would come; absent where it has not come before in what is at hand, or its not coming would be no silence. */
   readonly coming?: readonly unknown[];
 }
 
@@ -103,8 +103,8 @@ export interface Views {
 }
 
 export interface Learning {
-  /** What will come of this entity, from what was met before. `reason`: whether the model is to be asked. */
-  expect(entityId: string, views: Views, reason: boolean): Before;
+  /** What will come of this entity, from what was met before. `reason`: whether the model is to be asked. `owed`: whether its not coming would be a silence, as of what the keeper or the body sends it is not. */
+  expect(entityId: string, views: Views, reason: boolean, owed: boolean): Before;
   /** What came, and the datum it is. Every guess that spoke of it is told. A return the host kept out of the store teaches nothing, and is none. */
   met(entityId: string, value: unknown, unit: InfoUnit, views: Views): string | undefined;
   /** What did not come where it was expected to (§6.4): every guess that spoke of whether it would is told. What those reasoned from said; undefined where it is no longer at hand. */
@@ -287,9 +287,9 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
   }
 
   /** A datum told whether it held. */
-  function told(id: string, was: Tally, held: boolean, by: string, v: Views): void {
+  function told(id: string, was: Tally, held: boolean, by: readonly string[], v: Views): void {
     const lately = [...was.lately, held].slice(-MIND_TALLY_LATELY);
-    keep(id, { ...was, held: was.held + (held ? 1 : 0), failed: was.failed + (held ? 0 : 1), lately }, [by], v);
+    keep(id, { ...was, held: was.held + (held ? 1 : 0), failed: was.failed + (held ? 0 : 1), lately }, by, v);
   }
   /** Revise a guess or a likeness, set aside where it lately failed more often than it held. */
   function keep(id: string, payload: Tally, builtFrom: readonly string[], v: Views): void {
@@ -303,12 +303,11 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
   const tagsOf = (kind: Kind, aside: boolean, about: string): OpenTags => ({ ...MIND_TAGS, kind: aside ? `${kind}${ASIDE}` : kind, about });
 
   /** Take a guess or a likeness that fits what was shown: written anew, or taken up again. */
-  function take(kind: Kind, about: string, form: Guess | Alike, trials: readonly Trial[], heldAs: (id: string) => (Guess | Alike) | undefined, v: Views): boolean {
+  function take(kind: Kind, about: string, form: Guess | Alike, trials: readonly Trial[], shown: readonly Kept[], heldAs: (id: string) => (Guess | Alike) | undefined, v: Views): boolean {
     const tally = tallyOf(trials);
     if (count(tally.lately).held <= count(tally.lately).failed) return false;
     const key = JSON.stringify([kind, form]);
     if (anew.includes(key)) return false;
-    const shown = withComings(recent);
     const from = [...new Set(trials.flatMap((x) => [...x.from, x.at]).sort((a, b) => a - b).map((i) => shown[i]!.id))];
     for (const aside of [false, true]) {
       for (const id of ids(kind, aside, about)) {
@@ -349,42 +348,59 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
     return { each: [...own, ...like], handed, said: [...handed, ...like].map((s) => s.value) };
   }
   const tellAll = (spoke: readonly Spoke[], value: unknown, by: string, v: Views): void => {
-    for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), by, v);
+    for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), [by], v);
   };
 
+  /** Whether it has been silent in what is at hand. */
+  const beenSilent = (thing: string): boolean => recent.some((h) => h.of === comingOf(thing));
+  /** What is told at a first silence: of a guess that never failed, how often it held in what is at hand, and then the silence. */
+  function toldAll(id: string, past: readonly Kept[], held: boolean, by: string, v: Views): void {
+    const was = read<Tally>(id, v)!;
+    const g = was.failed > 0 ? undefined : guessAt(id, v);
+    const trials = g === undefined ? [] : tryOn(formOf(g), past);
+    if (trials.length <= was.held) return told(id, was, held, [by], v);
+    told(id, { ...was, held: trials.length, lately: trials.map((x) => x.held).slice(-MIND_TALLY_LATELY) }, held, [...new Set([...trials.map((x) => past[x.at]!.id), by])], v);
+  }
+
   type From = Pick<Question, "learned" | "likenesses">;
+  /** What was learned of whether a thing comes, only beside what is told of it. */
+  const inView = ({ learned, likenesses }: From, happened: readonly Kept[]): From => {
+    const told = new Set(happened.map((h) => h.of));
+    return { learned: learned.filter((g) => !isComing(g.then.of) || told.has(g.then.of)), likenesses };
+  };
   const reasonTo = (of: string, happened: readonly Kept[], from: From): Conclusion | null =>
-    reasoning.conclude({ of, happened: happened.map(({ of, value, cycle }) => ({ of, value, cycle })), ...from });
+    reasoning.conclude({ of, happened: happened.map(({ of, value, cycle }) => ({ of, value, cycle })), ...inView(from, happened) });
   /** Whether a thing comes now, reasoned by the model where something learned speaks of it; null: it is not concluded. */
   const whetherComes = (coming: string, happened: readonly Kept[], from: From): Conclusion | null =>
     from.learned.some((g) => g.then.of === coming) || from.likenesses.some((a) => a.alike.includes(coming)) ? reasonTo(coming, happened, from) : null;
 
-  /** What is expected of a thing that has not come. One never silent in what is at hand is expected where what it says is; one that has been, where it is concluded that it comes. */
+  /** What is expected of a thing that has not come: that it comes, or that it does not, where that is concluded, and else nothing. */
   function expectedOf(thing: string, shown: readonly Kept[], from: From, v: Views): Expected {
     const coming = comingOf(thing);
     const been = shown.some((h) => h.of === coming);
-    const comes = been ? whetherComes(coming, shown, from) : null;
-    const nothing = (of: string, happened: readonly Kept[]): Expected => ({ of: thing, comes: null, unconcluded: spoken(of, happened, from, v).handed.map((s) => s.id) });
-    if (comes?.value === false) return { of: thing, comes: false, heldBy: comes.from };
-    if (been && comes === null) return nothing(coming, shown);
+    const asked = been ? shown : withComings(recent, coming);
+    const comes = whetherComes(coming, asked, from);
+    if (comes === null) return { of: thing, comes: null, unconcluded: spoken(coming, asked, from, v).handed.map((s) => s.id) };
+    if (comes.value === false) return { of: thing, comes: false, heldBy: comes.from };
     const before: readonly Kept[] = been ? [...shown, { of: coming, value: true, cycle: v.cycle, id: "" }] : shown;
     const says = reasonTo(thing, before, from);
-    if (says === null && comes === null) return nothing(thing, before);
-    return { of: thing, comes: true, heldBy: [...new Set([...(comes?.from ?? []), ...(says?.from ?? [])])], ...(says !== null ? { says: { value: says.value } } : {}) };
+    return { of: thing, comes: true, heldBy: [...new Set([...comes.from, ...(says?.from ?? [])])], ...(says !== null ? { says: { value: says.value } } : {}) };
   }
 
   return {
-    expect(entityId, v, reason) {
+    expect(entityId, v, reason, owed) {
       wake(v);
       const from = trusted(v);
       const shown = withComings(recent);
       const coming = comingOf(entityId);
-      const whether = shown.some((h) => h.of === coming) ? spoken(coming, shown, from, v) : null;
+      const been = shown.some((h) => h.of === coming);
+      const asked = been ? shown : withComings(recent, coming);
+      const whether = owed && ofAThing(entityId) && asked.some((h) => h.of === coming) ? spoken(coming, asked, from, v) : null;
       spokeOfComing = whether?.each ?? [];
-      const comes = reason && whether !== null ? whetherComes(coming, shown, from) : null;
+      const comes = reason && whether !== null ? whetherComes(coming, asked, from) : null;
       const silence = comes?.value === false ? comes.from : null;
       // It has come; what is asked is what it says.
-      const before = whether === null ? shown : [...shown, { of: coming, value: true, cycle: v.cycle, id: "" }];
+      const before = !been ? shown : [...shown, { of: coming, value: true, cycle: v.cycle, id: "" }];
       const { each, handed, said } = spoken(entityId, before, from, v);
       spoke = each;
       const c = reason && silence === null ? reasonTo(entityId, before, from) : null;
@@ -399,7 +415,9 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
     met(entityId, value, unit, v) {
       const id = v.memory.idOf(unit);
       if (id === undefined || isTheMinds(entityId)) return undefined;
-      tellAll(spokeOfComing, true, id, v);
+      // That it came, of a thing never silent in what is at hand, is told at its first silence, all at once: until then nothing goes against it. A guess that ever failed is told each time.
+      const been = beenSilent(entityId);
+      tellAll(spokeOfComing.filter((s) => been || read<Tally>(s.id, v)!.failed > 0), true, id, v);
       tellAll(spoke, value, id, v);
       recent.push({ of: entityId, value, cycle: v.cycle, id });
       recent = latest();
@@ -412,8 +430,9 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       const shown = withComings(recent);
       const at = shown.findIndex((h) => h.id === `event:${s.scar}`);
       if (at < 0) return undefined;
-      const { each, said } = spoken(comingOf(s.entity_id), shown.slice(0, at), trusted(v), v);
-      tellAll(each, false, `event:${s.scar}`, v);
+      const past = shown.slice(0, at);
+      const { each, said } = spoken(comingOf(s.entity_id), past, trusted(v), v);
+      for (const x of each) toldAll(x.id, past, same(x.value, false), `event:${s.scar}`, v);
       return said;
     },
     ofMissing(missing, v) {
@@ -422,25 +441,25 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       const from = trusted(v);
       return [...missing].filter(ofAThing).map((thing) => expectedOf(thing, shown, from, v));
     },
-    atHand: (w) => placeIn(withComings(recent), w) >= 0,
+    atHand: (w) => placeIn(withComings(recent, w.of), w) >= 0,
     cameBefore(w) {
-      const shown = withComings(recent);
+      const shown = withComings(recent, w.of);
       return shown.slice(0, Math.max(0, placeIn(shown, w))).some((h) => h.of === w.of);
     },
     think(v, waits) {
       // As things stood when it came; what is found is then tried on all that came since, too.
-      const shown = withComings(recent);
+      const shown = withComings(recent, waits.of);
       const then = shown.slice(0, placeIn(shown, waits) + 1);
       let room = MIND_TAKEN_PER_THOUGHT;
       for (const g of find(then).slice(0, MIND_TAKEN_PER_THOUGHT)) {
-        if (take("guess", g.then.of, g, tryOn(g, shown), (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
+        if (take("guess", g.then.of, g, tryOn(g, shown), shown, (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
       }
       const guesses = ids("guess", false).flatMap((id) => ((g) => (g === undefined ? [] : [formOf(g)]))(guessAt(id, v)));
       for (const a of findAlike(guesses)) {
         if (room === 0) break;
         // A likeness fits where a guess held with the one put in the other's place.
         const moved = guesses.flatMap((g) => a.alike.flatMap((p) => a.alike.filter((q) => !same(p, q)).map((q) => inPlace(g, a.things, p, q))).filter((m) => !same(m, g)));
-        if (take("alike", a.things, a, moved.flatMap((m) => tryOn(m, shown)), (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)), v)) {
+        if (take("alike", a.things, a, moved.flatMap((m) => tryOn(m, shown)), shown, (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)), v)) {
           taken += 1;
           room -= 1;
         }

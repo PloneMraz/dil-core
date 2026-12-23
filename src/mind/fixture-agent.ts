@@ -45,7 +45,7 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
     data.entries().filter(([, d]) => d.open.domain === "mind" && (d.open.kind === kind || d.open.kind === `${kind}-set-aside`))
       .map(([id, d]) => ({ ...(d.payload as T), id, aside: d.open.kind !== kind }));
   return {
-    step, data, events, marks,
+    step, run: cycle.run, data, events, marks,
     guesses: () => kept<GuessDatum>("guess"),
     likenesses: () => kept<AlikeDatum>("alike"),
     mind: () => mind,

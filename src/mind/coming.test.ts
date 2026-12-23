@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
 import { readForeseenSilences } from "../conformance/foreseen-silences.js";
+import { OWN_CHANNEL } from "../loop/decisions.js";
 import { silentAt, type ExpectationActivity } from "../store/resist-event.js";
 import { fixtureAgent } from "./fixture-agent.js";
 import { isOwnAct, type Happening } from "./guess.js";
@@ -147,15 +148,87 @@ test("a mind that concludes nothing expects nothing, and no silence is a mismatc
 test("what always came is expected, and its first silence is a mismatch; what came but once is not", () => {
   const always = fixtureAgent(geera, undefined, true);
   for (let k = 0; k < 10; k++) always.step(["still", "here"], ["lamp", "lit"]);
-  for (let k = 0; k < 3; k++) always.step(["still", "here"]);
+  for (let k = 0; k < 12; k++) always.step(["still", "here"]);
   const failed = (a: typeof always) => a.events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.silent ?? []).flatMap((s) => (s.scar === undefined ? [] : [a.events.all()[s.scar]!])) : []));
-  assert.equal(failed(always).length, 1);
-  assert.ok(failed(always).every((r) => r.kind === "scar" && r.anchor.cycle === 10 && JSON.stringify(r.event.expected).includes("lit")), "and what was expected is what it would have said");
+  // One silence does not undo what so many returns taught; a few do, and then silence is what is expected.
+  assert.deepEqual(failed(always).map((r) => r.kind === "scar" && r.anchor.cycle), [10, 11, 12, 13]);
+  assert.ok(failed(always).every((r) => r.kind === "scar" && JSON.stringify(r.event.expected).includes("lit")), "and what was expected is what it would have said");
+  const first = always.events.all().find((r) => r.kind === "activity" && r.activityKind === "expectation" && r.silence === true);
+  assert.ok(first?.kind === "activity" && first.activityKind === "expectation" && first.cycleMark === 14 && first.unforeseen === undefined);
 
   const once = fixtureAgent(geera, undefined, true);
   once.step(["still", "here"], ["lamp", "lit"]);
   for (let k = 0; k < 8; k++) once.step(["still", "here"]);
   assert.deepEqual(failed(once), []);
+});
+
+/** A thing that is there in each of so many cycles and says what no one could tell, and what is asked of it. */
+function die(cycles: number, model: Model = geera) {
+  const agent = fixtureAgent(model, undefined, true);
+  for (let k = 0; k < cycles; k++) agent.step(["still", "here"], ["die", ((k * 2654435761) >>> 9) % 6]);
+  return { agent, coming: () => agent.guesses().filter((g) => g.then.of === "coming:die") };
+}
+
+test("what is always there is expected though no one can tell what it will say", () => {
+  for (const cycles of [5, 20, 60, 100]) {
+    const { agent, coming } = die(cycles);
+    const [comes] = coming();
+    agent.step(["still", "here"]);
+    const at = agent.events.all().find((r) => r.kind === "activity" && r.activityKind === "resistance-reading" && r.entity === "die");
+    assert.ok(at?.kind === "activity" && at.activityKind === "resistance-reading" && at.cycleMark === cycles && at.heldBy!.includes(comes!.id), `after ${cycles} cycles`);
+  }
+});
+
+test("that a thing comes is written once, and told at its first silence of every return at hand", () => {
+  const { agent, coming } = die(30);
+  assert.deepEqual(coming().map(({ when, then, held, failed }) => ({ when, then, held, failed })), [{ when: [], then: { of: "coming:die", value: true }, held: 2, failed: 0 }]);
+  const { id } = coming()[0]!;
+  const revisions = () => agent.events.all().filter((r) => r.kind === "activity" && r.activityKind === "revision" && r.datumId === id);
+  assert.equal(revisions().length, 0);
+  agent.step(["still", "here"]);
+  agent.step(["still", "here"]);
+  const [g] = coming();
+  assert.deepEqual([g!.held, g!.failed, g!.lately.length], [30, 1, 16]);
+  assert.equal(revisions().length, 1);
+  const seal = agent.events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.cycle === 31 ? [r.activity] : []))[0]!;
+  const from = seal.written!.find((x) => x.datumId === id)!.builtFrom;
+  assert.ok(from.length === 31 && from.filter((x) => x.startsWith("signal-")).length === 30 && from.at(-1)!.startsWith("event:"), "each return it rests on, and the silence");
+  // One that has failed is told at every return, and goes on being when its silence is no more at hand.
+  for (let k = 0; k < 90; k++) agent.step(["still", "here"], ["die", k % 5]);
+  assert.ok(coming()[0]!.held >= 30 + 85, `${coming()[0]!.held}`);
+});
+
+test("the model is asked whether a thing comes in the same words whether it has or not", () => {
+  const asked: Question[][] = [[], []];
+  for (const [i, there] of [true, false].entries()) {
+    const { agent } = die(20, { ...geera, concludes: (q) => (q.of === "coming:die" && asked[i]!.push(structuredClone(q)), geera.concludes(q)) });
+    agent.step(["still", "here"], ...(there ? [["die", 1] as const] : []));
+  }
+  assert.equal(asked[0]!.length, asked[1]!.length);
+  assert.deepEqual(asked[0]!.at(-1), asked[1]!.at(-1));
+});
+
+test("that a thing never silent comes is no part of what anything else is reasoned from", () => {
+  const seen: Question[] = [];
+  die(40, { ...geera, concludes: (q) => (seen.push(structuredClone(q)), geera.concludes(q)) });
+  const others = seen.filter((q) => !q.of.startsWith("coming:"));
+  assert.ok(others.length > 0 && others.every((q) => !JSON.stringify([q.happened, q.learned]).includes("coming:")));
+  assert.ok(seen.filter((q) => q.of.startsWith("coming:")).every((q) => q.happened.every((h) => h.of === q.of || !h.of.startsWith("coming:"))));
+});
+
+test("of what the keeper sends, that it comes is not learned: its not coming is no silence", () => {
+  const agent = fixtureAgent(geera, undefined, true);
+  const sent = (from: string, entity: string) => ({ source_id: from, raw_payload: { entity, value: "word" }, t: 0 });
+  for (let k = 0; k < 10; k++) agent.run({ signals: [sent(OWN_CHANNEL, "keeper"), sent("ch", "still")], changes: [] });
+  assert.deepEqual(agent.guesses().map((g) => g.then.of).filter((of) => of.startsWith("coming:")), ["coming:still"]);
+});
+
+test("a mind that starts anew before the first silence learns from it the same", () => {
+  const [a, b] = [die(40), die(40)];
+  b.agent.use(geera);
+  for (const x of [a, b]) for (let k = 0; k < 6; k++) x.agent.step(["still", "here"]);
+  assert.deepEqual(a.agent.guesses(), b.agent.guesses());
+  assert.ok(a.coming().some((g) => g.failed > 0));
 });
 
 test("a silence where it was concluded that the thing comes goes against what said so, and what said with what", () => {
@@ -299,7 +372,8 @@ test("the cycle's record names what fell silent, and each guess of it what it wa
 test("what returns under the name the mind keeps for it is not learned from", () => {
   const agent = fixtureAgent(geera, undefined, true);
   for (let k = 0; k < 20; k++) agent.step(["coming:lamp", k % 2 === 0], ["still", "here"]);
-  assert.ok(!agent.guesses().some((g) => JSON.stringify(g).includes("coming:")));
+  assert.ok(!agent.guesses().some((g) => JSON.stringify(g).includes("coming:lamp")));
+  assert.ok(agent.guesses().some((g) => g.then.of === "coming:still"), "as is learned of what came by its own name");
 });
 
 test("the hand's missing word is no silence of a thing: that it is not known what was done says it already", () => {
