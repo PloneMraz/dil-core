@@ -1376,6 +1376,8 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const reactions = (deps.host.reactions ?? []).map((r) => ({ id: r.id, to: r.to, ...(r.via !== undefined ? { via: r.via } : {}) }));
       // And what changes the form of what its organs take in, before the mind reads it (v0.4.1 §4).
       const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model } }));
+      // And what the mind can act by, and what each can do: never what that brings (v0.4.1 §4).
+      const effectors = (deps.host.effectors ?? []).map((e) => ({ id: e.id, ...(e.does !== undefined ? { does: structuredClone(e.does) } : {}) }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.
@@ -1426,7 +1428,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (fresh) {
         const { defect } = desk.start();
         if (defect !== null) throw new Error(`the loop does not start: ${defect}`);
-        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters, models);
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters, models, effectors);
         events.append(manifest);
         readInto(0, manifest);
       } else {
@@ -1504,7 +1506,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect(), converters, models);
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect(), converters, models, effectors);
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         // Another person in the position — taken up where it was empty, or in
         // place of the one before — and not the same person under another key.
@@ -1748,6 +1750,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         provider: () => standingGuardian()?.name ?? "the guardian's position",
         reactions: new Map(reactions.map((r) => [r.id, r.via !== undefined ? { via: r.via } : {}])),
         converters: new Set(converters.map((c) => c.id)),
+        effectors,
       });
       running = true;
       // The store is marked while its loop runs (v0.4.0 §9): no key reads its files

@@ -237,6 +237,8 @@ function checkOut(host: HostDeclaration): ConditionResult {
   if (stray) return fail(`the substrate's reaction ${stray.id} leaves by ${stray.via}, a channel the host does not declare`);
   const converter = converterDefect(host.converters ?? []);
   if (converter !== null) return fail(converter);
+  const effector = effectorDefect(host.effectors ?? []);
+  if (effector !== null) return fail(effector);
   return {
     id: "OUT",
     passed: true,
@@ -264,6 +266,28 @@ function converterDefect(converters: NonNullable<HostDeclaration["converters"]>)
     const fixedBy = [c.model.weights, c.model.version].filter((x) => x !== undefined);
     if (fixedBy.length !== 1 || !said(fixedBy[0])) return `the converter ${c.id} does not say what fixes its model: the digest of its weights or the version of its rule, one of the two`;
     if (c.model.weights !== undefined && !/^[0-9a-f]{64}$/.test(c.model.weights)) return `the converter ${c.id} names its model's weights by something other than a sha256 digest`;
+  }
+  return null;
+}
+
+/**
+ * What a declaration of effectors lacks (v0.4.1 §4), or null: each by a name of
+ * its own, and what can be done with it, each thing once. It says no more: what an
+ * act brings is not the host's to say, since the agent would then hold what it
+ * never met (INV-5).
+ */
+function effectorDefect(effectors: NonNullable<HostDeclaration["effectors"]>): string | null {
+  if (!Array.isArray(effectors)) return "the host's effectors are not a list";
+  if (effectors.some((e) => typeof e?.id !== "string" || e.id.length === 0)) return "an effector has no name";
+  if (new Set(effectors.map((e) => e.id)).size !== effectors.length) return "two effectors bear one name";
+  for (const e of effectors) {
+    const more = Object.keys(e).find((k) => k !== "id" && k !== "does");
+    if (more !== undefined) return `the effector ${e.id} says "${more}" of itself: a host declares an effector and what can be done with it, and nothing of what that brings (§4)`;
+    if (e.does === undefined) continue;
+    if (!Array.isArray(e.does) || e.does.length === 0) return `the effector ${e.id} does not list what can be done with it: where that cannot be listed, it is left out`;
+    const written = e.does.map((x: unknown) => JSON.stringify(x) as string | undefined);
+    if (written.some((w: string | undefined) => w === undefined || w === "null")) return `the effector ${e.id} lists as an act what cannot be written down, or null, which stands for doing nothing`;
+    if (new Set(written).size !== written.length) return `the effector ${e.id} lists one act twice`;
   }
   return null;
 }

@@ -14,12 +14,22 @@
  * an agent has learned: it is declared (`GUESS_FORM`), and not to be changed lightly.
  */
 
-/** One thing that returned, as the mind learns from it: of what, what value, in which cycle. */
+/** One thing that returned, or that the agent did (`actAs`), as the mind learns from it: of what, what value, in which cycle. */
 export interface Happening {
   readonly of: string;
   readonly value: unknown;
   readonly cycle: number;
 }
+
+/** Under what name the mind learns from what it did. Nothing that returns is learned from under it (learning.ts): what the agent did is told by its own record alone (INV-6). */
+const OWN_ACT = "own act";
+export const isOwnAct = (of: string): boolean => of === OWN_ACT || of.startsWith(`${OWN_ACT}:`);
+/** An act as something that happened: of the effector it names (`by`), what it did (`do`); of one that names none, the act whole. */
+export function actAs(act: unknown): Omit<Happening, "cycle"> {
+  return isRecord(act) && typeof act.by === "string" && "do" in act ? { of: `${OWN_ACT}:${act.by}`, value: act.do } : { of: OWN_ACT, value: act };
+}
+/** That nothing was done by an effector, as something that happened. */
+export const actedNot = (by: string): Omit<Happening, "cycle"> => ({ of: `${OWN_ACT}:${by}`, value: null });
 
 /** A return, by what it was of and how far back: 1 is the last of that entity before the one expected. */
 export interface Back {

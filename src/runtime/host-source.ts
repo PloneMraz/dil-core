@@ -25,7 +25,8 @@ export interface HostSource {
    * `commands` are the actions the mind itself commanded, T5's tests (§6.4), in
    * the order it commanded them, and most cycles there are none: a host with
    * hands carries these out. The log records each as gone out to the region, so
-   * a host that leaves them undone leaves the record saying more than was done.
+   * a host that leaves them undone leaves the record saying more than was done,
+   * and the mind learning from what never happened (§6.6).
    *
    * Not called where nothing reaches the region: the mind or the effector is
    * stopped. What the agent addressed to its own keeper is not among them.

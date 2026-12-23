@@ -111,6 +111,14 @@ export interface ActivityEvent {
    */
   readonly takenUp?: readonly { readonly entity: string; readonly of: string; readonly unforeseen?: true }[];
   /**
+   * What the mind commanded in this cycle that reached the region, in order: the
+   * act, and the place in the log of its emission. By it the mind learns from what
+   * it did, and from having done nothing (v0.4.1 §6.6), and makes that again at a
+   * start. What was withheld is not among it, nor what went to the agent's store or
+   * its keeper. Absent: nothing was, or the seal was written before this was kept.
+   */
+  readonly did?: readonly { readonly act: unknown; readonly emission: number }[];
+  /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
    * Absent on records written before it was kept.
@@ -628,6 +636,8 @@ export interface ManifestRecord {
   readonly reactions?: readonly ReactionDeclared[];
   /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
   readonly converters?: readonly ConverterDeclared[];
+  /** The effectors the host declares at this start, and what each can do (v0.4.1 §4); absent where it says of none, and on a log written before. */
+  readonly effectors?: readonly EffectorDeclared[];
   /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
   readonly models?: readonly ModelDeclared[];
   /**
@@ -671,6 +681,12 @@ export interface ConverterDeclared {
   readonly takes: string;
   readonly gives: string;
   readonly model: { readonly name: string; readonly weights?: string; readonly version?: string };
+}
+
+/** An effector as the host declared it (v0.4.1 §4): its name, and what can be done with it, where that can be listed. */
+export interface EffectorDeclared {
+  readonly id: string;
+  readonly does?: readonly unknown[];
 }
 
 /**
@@ -977,6 +993,8 @@ export interface GapRecord {
   readonly reactions?: readonly ReactionDeclared[];
   /** The converters the host declares at this start (v0.4.1 §4); absent where it declares none, and on a log written before. */
   readonly converters?: readonly ConverterDeclared[];
+  /** The effectors the host declares at this start, and what each can do (v0.4.1 §4); absent where it says of none, and on a log written before. */
+  readonly effectors?: readonly EffectorDeclared[];
   /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
   readonly models?: readonly ModelDeclared[];
   /**
@@ -1561,6 +1579,7 @@ export function recordManifest(
   reactions?: readonly ReactionDeclared[],
   converters?: readonly ConverterDeclared[],
   models?: readonly ModelDeclared[],
+  effectors?: readonly EffectorDeclared[],
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
@@ -1570,6 +1589,7 @@ export function recordManifest(
     ...(identity !== undefined ? { identity } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
+    ...(effectors !== undefined && effectors.length > 0 ? { effectors } : {}),
     ...(models !== undefined ? { models } : {}),
   };
 }
@@ -1676,6 +1696,7 @@ export function recordGap(
   inEffect?: Readonly<Record<string, number | string>>,
   converters?: readonly ConverterDeclared[],
   models?: readonly ModelDeclared[],
+  effectors?: readonly EffectorDeclared[],
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
@@ -1684,6 +1705,7 @@ export function recordGap(
     ...(guardian !== undefined ? { guardian } : {}),
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
+    ...(effectors !== undefined && effectors.length > 0 ? { effectors } : {}),
     ...(models !== undefined ? { models } : {}),
     ...(inEffect !== undefined ? { inEffect: { ...inEffect } } : {}),
   };

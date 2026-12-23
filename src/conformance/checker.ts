@@ -24,6 +24,7 @@
 
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
+import { readOwnActs } from "./own-acts.js";
 import { resisting } from "./first-meetings.js";
 import { readLocalModels } from "./local-models.js";
 import { readDelegatedOpenings } from "./delegated-openings.js";
@@ -1032,6 +1033,11 @@ export function checkConformance(
     const namedModelClaims: ClaimCheck[] = namedModels.asked
       ? [claim("each start names what the mind thinks with by the digest of its files, or that nothing stands there, and once a model stood there no cycle ran with another, but one put in its place by the agreement of the agent and its guardian: on a report with evidence, after a trial, a term and a commit, each step on record; or one a recovery brought back from its own place (§9, v0.4.1)", "trace", namedModels.defect !== undefined ? "fail" : "pass")]
       : [];
+    // v0.4.1 §6.6: what the mind learns from as done was done.
+    const ownActs = readOwnActs(records);
+    const ownActClaims: ClaimCheck[] = ownActs.asked
+      ? [claim("every act a cycle's seal says the mind did is an emission of the mind's in that cycle that reached the region (§6.6, v0.4.1)", "trace", ownActs.defect !== undefined ? "fail" : "pass")]
+      : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
@@ -1275,6 +1281,7 @@ export function checkConformance(
       ...conversionClaims,
       ...localModelClaims,
       ...namedModelClaims,
+      ...ownActClaims,
       ...openingClaims,
       ...recoveryClaims,
       ...delegationClaims,
@@ -1325,6 +1332,8 @@ export function checkConformance(
                 ? `${localModels.defect} (§4, §9, v0.4.1)`
               : namedModels.defect !== undefined
                 ? `${namedModels.defect} (§9, v0.4.1)`
+              : ownActs.defect !== undefined
+                ? `${ownActs.defect} (§6.6, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : unheldInSilence

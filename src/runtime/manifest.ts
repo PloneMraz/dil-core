@@ -18,7 +18,7 @@
  * of a probe's marker.
  */
 
-import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared, type ConverterDeclared, type ModelDeclared } from "../store/resist-event.js";
+import { recordManifest, type ChannelDeclared, type GuardianDeclared, type ManifestRecord, type OutwardDeclared, type ReactionDeclared, type ConverterDeclared, type EffectorDeclared, type ModelDeclared } from "../store/resist-event.js";
 import { DIL_CLAIM } from "../store/substrate.js";
 import {
   SCHEMA_VERSION,
@@ -86,7 +86,7 @@ import {
   REQUEST_WAIT_MS,
   DELEGATE_WAIT_MS,
 } from "../loop/decisions.js";
-import { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, STANDING_MODEL_LAW, MIND_RULE_BEFORE, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_LIKENESS_SHARED } from "../mind/decisions.js";
+import { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, OWN_ACT_LAW, FINDING_LAW, REASONING_LAW, STANDING_MODEL_LAW, MIND_RULE_BEFORE, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_LIKENESS_SHARED } from "../mind/decisions.js";
 import { PROBEABLE_CONDITIONS, E3_PROBE_DESIGN, E4_PROBE_DESIGN } from "../precondition/decisions.js";
 import {
   MODE_B_SOURCE, REFLECTION_MECHANISM, DIVERSITY_WINDOW, MIN_DIVERSITY_SOURCES, OPENING_MAX_TERM_MS, ASK_FRESH_MS, HOLD_TERM_MS,
@@ -106,6 +106,7 @@ export function collectManifest(
   inEffect?: Readonly<Record<string, number | string>>,
   converters?: readonly ConverterDeclared[],
   models?: readonly ModelDeclared[],
+  effectors?: readonly EffectorDeclared[],
 ): ManifestRecord {
   const decisions: Record<string, Record<string, unknown> | unknown> = {
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
@@ -134,7 +135,7 @@ export function collectManifest(
     loopLaws: { EXPECTATION_UPDATE_LAW, NEVER_MET_LAW, MULTI_STREAM_SCHEDULE, T8_COMPARISON },
     globMod: { GLOB_MOD_REPRESENTATION, GLOB_MOD_UPDATE_LAW, GLOB_MOD_AXES, FIELD_CARRY, FIELD_READING_LAW, FIELD_WIRING },
     tagI_reasoning: { STANDING_MODEL_LAW },
-    tagJ_learning: { GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, MIND_RULE_BEFORE, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_LIKENESS_SHARED },
+    tagJ_learning: { GUESS_FORM, LEARNING_LAW, OWN_ACT_LAW, FINDING_LAW, REASONING_LAW, MIND_RULE_BEFORE, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_LIKENESS_SHARED },
     mind: { MIND_SEAT, THOUGHT_ORDER_LAW },
     precondition: { PROBEABLE_CONDITIONS, E3_PROBE_DESIGN, E4_PROBE_DESIGN },
     diversity: { window: DIVERSITY_WINDOW, minSources: MIN_DIVERSITY_SOURCES },
@@ -160,7 +161,7 @@ export function collectManifest(
     }
     if (Object.keys(overridden).length > 0) decisions.overridden = overridden;
   }
-  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions, converters, models);
+  return recordManifest(DIL_CLAIM.protocol, SCHEMA_VERSION, decisions, t, outward, channels, guardian, identity, reactions, converters, models, effectors);
 }
 
 /** Where in the manifest each value a builder may set otherwise is declared. */

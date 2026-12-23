@@ -105,6 +105,25 @@ export interface ReactionFaculty {
 }
 
 /**
+ * An effector of the host (protocol v0.4.1 §4): something the mind can act on the
+ * region by, a button or a wheel. The host says that it is there and what can be
+ * done with it. What doing it brings is not said here, and has no place to be:
+ * the agent finds that out by doing it (INV-5).
+ *
+ * The mind commands one by the action `{ by: <its id>, do: <one of these> }`.
+ */
+export interface EffectorFaculty {
+  /** The name the mind and the log know it by. */
+  readonly id: string;
+  /**
+   * What can be done with it, each as the value the mind commands. Absent where
+   * that cannot be listed, a mouth or a pointer for one. Never `null`: that is how
+   * the mind holds that it did nothing by it (mind/guess.ts).
+   */
+  readonly does?: readonly unknown[];
+}
+
+/**
  * A converter (protocol v0.4.1 §4): the faculty of the host that changes the
  * form of what a sense organ recorded before the mind reads it — writes sound
  * out as words, takes noise out, cuts silence away. It changes form and judges
@@ -271,6 +290,12 @@ export interface HostDeclaration {
    * agent has learned is the mind.
    */
   readonly reactions?: readonly ReactionFaculty[];
+  /**
+   * Every effector the mind's commands are carried out by (v0.4.1 §4), and what
+   * each can do. Absent: the host says of none, and the mind does not know what
+   * it could do. It then learns from what it did, and not from having done nothing.
+   */
+  readonly effectors?: readonly EffectorFaculty[];
   /**
    * Every converter among the host's faculties (v0.4.1 §4): what changes the
    * form of what an organ recorded before the mind reads it, and of the words

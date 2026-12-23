@@ -52,7 +52,7 @@ import { DELEGATE_WAIT_MS, EXPECTATION_WAIT_CYCLES, OWN_CHANNEL, REQUEST_WAIT_MS
 import { EXPLORATION, NEUTRAL, axis, rising, shiftedCount } from "./field.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
-import type { ContextAnchor, RecalledTags, WrittenTags } from "../store/resist-event.js";
+import type { ContextAnchor, EffectorDeclared, RecalledTags, WrittenTags } from "../store/resist-event.js";
 import type { TaggedDatum } from "../store/tags.js";
 
 import { holdsUnits, runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
@@ -76,6 +76,7 @@ import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } 
 import { answerQuery, matchesCue, type StoreReturn } from "./store-query.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
 import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
+import { testedAct } from "./layers/t5.js";
 import type { TrialAnswer, TrialViews } from "./layers/trial.js";
 import { createRecordView, recordSeq } from "./record-view.js";
 import type { T6Input, T6Output } from "./layers/t6.js";
@@ -149,6 +150,8 @@ export interface CycleDeps {
    * the host reports by one it did not declare is recorded as not declared.
    */
   readonly converters?: ReadonlySet<string>;
+  /** The effectors the host declared, and what each can do (v0.4.1 §4): the mind is told, each cycle. Absent: the host says of none. */
+  readonly effectors?: readonly EffectorDeclared[];
   /** How long the agent waits for that word, in time the loop ran. Defaults to REQUEST_WAIT_MS. */
   readonly requestWait?: number;
   /** How long the agent waits for the one it named a delegate to answer, in time the loop ran. Defaults to DELEGATE_WAIT_MS. */
@@ -594,7 +597,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -669,7 +672,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -997,7 +1000,13 @@ export function createCycle(deps: CycleDeps): Cycle {
       // it; any other is for the region, and with the effector stopped is withheld.
       const heldBack = (action: unknown): boolean =>
         effectorStopped && !isStoreQuery(action) && ownActionOf(action) === undefined;
-      for (const e of pass.emissions) emit(e.issuingLayer, e.action, heldBack(e.action));
+      // What the mind commanded that reaches the region: what it did (v0.4.1 §6.6).
+      const did: { readonly act: unknown; readonly emission: number }[] = [];
+      for (const e of pass.emissions) {
+        const act = e.issuingLayer === 5 && !effectorStopped && ownActionOf(e.action) === undefined ? testedAct(e.action) : undefined;
+        if (act !== undefined) did.push({ act, emission: events.size() });
+        emit(e.issuingLayer, e.action, heldBack(e.action));
+      }
 
       // ── What T5 read of `[data]` (v0.3.7 §9, "Reading memory") ──
       // One line for each purpose, naming the data read, in the order first read.
@@ -1507,6 +1516,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             scars,
             ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(takenUp.length > 0 ? { takenUp } : {}),
+            ...(did.length > 0 ? { did } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

@@ -19,6 +19,7 @@ export type {
   OutwardChannel,
   ReactionFaculty,
   ConverterFaculty,
+  EffectorFaculty,
   StoreProbe,
   TraceProbe,
 } from "./host/declaration.js";

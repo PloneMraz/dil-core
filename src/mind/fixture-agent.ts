@@ -1,6 +1,6 @@
 /** For tests: one loop over a store in RAM, whose mind may be changed for another over the same store. */
 
-import { createCycle, type AdmitPolicy } from "../loop/cycle.js";
+import { createCycle, type AdmitPolicy, type CycleDeps } from "../loop/cycle.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import type { PredictRule } from "../loop/layers/t5.js";
@@ -11,7 +11,7 @@ import { createMind, type Mind } from "./mind.js";
 import type { Model } from "./model.js";
 import type { AlikeDatum, GuessDatum } from "./learning.js";
 
-export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false) {
+export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false, more: Pick<CycleDeps, "effectors" | "parts"> = {}) {
   let mind: Mind = createMind(first);
   const data = createDataStore();
   const events = createEventLog();
@@ -21,6 +21,7 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
   const cycle = createCycle({
     layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: standsIn }), t6: createT6(), t7: createT7(), t8: createT8() },
     data, events, glob: createGlobMod({}, 0), initialEmission: { action: "boot" }, now: () => ++t,
+    ...more,
     admit: admit ?? ((s) => ({
       payload: s.raw_payload, admittingLayer: 1,
       open: { domain: "region", source: s.source_id, about: (s.raw_payload as { entity: string }).entity },

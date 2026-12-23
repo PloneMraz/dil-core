@@ -37,9 +37,9 @@
  * fare, and is given no reward. It is to keep nothing: asked the same again, it answers
  * the same.
  *
- * Commands are still the model's to propose (`propose`): who chooses an action is
- * not settled (Plone, 2026-12-22). There it is handed more, the store to read
- * among it. The model writes nothing and acts on nothing: what it proposes, the
+ * Commands are still the model's to propose (`propose`). That is to go: choosing an
+ * action belongs to the part of the mind that stays (Plone, 2026-12-23; not built).
+ * There it is handed more, the store to read among it. The model writes nothing and acts on nothing: what it proposes, the
  * mind does through the loop's seams, so every command is the mind's, in `[event]`.
  */
 
@@ -123,7 +123,7 @@ export interface Likeness extends Alike, Tally {
 export interface Question {
   /** The entity whose next return is asked for. */
   readonly of: string;
-  /** What happened, oldest first. */
+  /** What happened, oldest first: what returned, and what the agent did, or did not do, as `own act:<effector>` (decisions.ts, OWN_ACT_LAW). */
   readonly happened: readonly Happening[];
   /** What the agent has learned, but for what lately failed as often as it held. */
   readonly learned: readonly Learned[];
@@ -158,7 +158,8 @@ export interface Outcome {
 /** What the model proposes the host do next. */
 export interface Proposal {
   /**
-   * An action for the region, or one addressed to the agent's own keeper
+   * An action for the region, `{ by: <an effector the host declared>, do: <what> }`
+   * where it is done by one of these (§4), so that the mind learns from it; or one addressed to the agent's own keeper
    * (`OWN_ACTIONS`). A step in replacing this very model (§9: `report-model`,
    * `answer-model`, `propose-model`) says what it was built from (`builtFrom`):
    * units the mind handed it, or datum ids.

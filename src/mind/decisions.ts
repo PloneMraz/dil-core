@@ -55,6 +55,18 @@ export const LEARNING_LAW =
  * inward collapse of §8. The rate and its estimate are dil-arc3's FIT_LAW.
  */
 
+/** DECIDE@IMPL tag J — how what the agent did is among what the mind learns from (mind/learning.ts). */
+export const OWN_ACT_LAW =
+  "each act of the mind's that reached the region is among what happened, after all that returned in its cycle and before what returns in the next, as something of the effector it names ({ by, do }) with what was done as its value, and an act that names none as a whole; an effector the host declared by which nothing was done in a cycle is there with null; both are read from that cycle's seal; what returns under such a name is not learned from; no return is expected of it, and no guess says it will come" as const;
+/**
+ * Rationale (Plone, 2026-12-23; §6.6): what comes may hang on what the agent did. In a
+ * world where a lamp is lit by its press, the mind that left its acts out foresaw 79
+ * of 600 returns, and with them all 600. Where the lamp is lit a cycle later, acts
+ * alone gave 210 and acts with the cycles of doing nothing all 600: with no trace of a
+ * cycle without an act, "two back" is another time each time. The form of a guess
+ * needed no change.
+ */
+
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
 export const FINDING_LAW =
   "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
@@ -130,12 +142,13 @@ export const MIND_FITS_LATELY = 4;
  * and at once where nothing speaks against it. Tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — how many of the latest returns the mind keeps at hand, looks for guesses in, and reasons from. */
+/** DECIDE@IMPL tag J — how many of the latest returns, and of each effector's latest acts, the mind keeps at hand, looks for guesses in, and reasons from. */
 export const MIND_SHOWN = 64;
 /**
  * Rationale: long enough for a regularity among a few things to come round some
  * times, short enough that a guess is tried on all of it at each thought. What
- * recurs only beyond it is not learned. Tunable, NOT derived.
+ * recurs only beyond it is not learned. Acts are counted apart, so that an agent with
+ * many effectors keeps as many returns as one with none. Tunable, NOT derived.
  */
 
 /** DECIDE@IMPL tag J — how many guesses, and how many likenesses, one act of thinking takes: the best first. */

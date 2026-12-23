@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **699 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **709 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -184,6 +184,8 @@ const host = {
   trace: { externallyReadable: true },
   emitter: { canEmitFirstAction: true },
   outward: [{ id: "out", kind: "region", to: "the region" }], // every way content can leave the host
+  // what the agent can act by, and what can be done with it: never what that brings
+  effectors: [{ id: "button", does: ["press"] }],
   resilience: { wipesStateOnMismatch: false },
   guardian, // its grounds, its anchored identity, its acceptance — checked at the gate
 };
@@ -342,6 +344,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 **v0.4.1, built: learning in the mind (§6.6, tag J).** The mind finds what repeats, and learns by guesses it keeps in the store, the same whatever model it reasons by; `createMind()` alone learns, and reasons by the standing model. Reasoning through more steps than one was tested with a few fixed rules written for the tests ([`src/mind/fixture-model.ts`](src/mind/fixture-model.ts)); the model that does it is [Geera](src/mind/models/README.md), whose first trial version is carried here and used where it is set up. What it does not do, or does not see to:
 
+- What the agent did is learned from as well: each act that reached the region and, for each effector the host declares (`host.effectors`), each cycle in which it did nothing by it (`OWN_ACT_LAW`). That needs acts of the form `{ by: "button", do: "press" }`, which reach the host's `deliver` as they are. The mind learns what follows an act; it does not yet choose one by that.
 - What the finding does not look for is not learned: two conditions of which neither helps alone, for one.
 - What comes by chance still leaves some guesses in the store: about four in 200 tosses of a coin, and twenty-five in 200 throws of a die of four sides.
 - What holds only mostly, some seven times in ten, is often not found: in 64 returns it cannot be told from chance.
@@ -349,7 +352,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 - Nothing is learned from a silence, and nothing that recurs only beyond the last 64 returns.
 - With one thought a cycle, the more things wait for one, the longer each waits.
 - Each guess that speaks is revised at each return, and each revision is a record, so the log grows with what is learned.
-- A model on which `propose` is asked reads the store, the counts among it, and is told whether what was expected came. Who chooses an action is not settled, and nothing in the code keeps that model from acting to be right. The code cannot see that a model keeps nothing between two askings, either.
+- A model on which `propose` is asked reads the store, the counts among it, and is told whether what was expected came. That is to change: choosing an action belongs to the part of the mind that stays, and not to the model (Plone, 2026-12-23), which is not built yet. Until it is, nothing in the code keeps that model from acting to be right. The code cannot see that a model keeps nothing between two askings, either.
 
 **v0.4.1, built: replacing the model (§9).** The guardian sets up the agent's first model. After that a model is replaced only by the steps above, and what holds it in place meanwhile is its digest: it is loaded from its files (`loadModel`), each start names it in the log by the digest of the bytes that run, a start with another does not run, and the backup keeps every model the log names. What *broken* means the protocol leaves undefined, and nothing in the code measures it. The steps were tested with small models made for the tests, not with one that thinks: none is chosen yet. What is not covered: a transducer given to T3, where a bridge will stand, is not yet named by a digest and has no such steps; and a model on trial runs in the daemon's own process, with its powers, before anyone has agreed to it.
 

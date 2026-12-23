@@ -48,6 +48,7 @@ import type { Silence, SilenceRule } from "./silence.js";
 import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
+import type { EffectorDeclared } from "../../store/resist-event.js";
 import type { Thinker } from "../../store/held-model.js";
 import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, OWN_CHANNEL, SUFFICIENT_RECURRENCE } from "../decisions.js";
 import { ALERTNESS, EXPLORATION, axis, castVotes, falling, shiftedCount } from "../field.js";
@@ -177,6 +178,8 @@ export interface T5Input {
   readonly holds?: (entity: string) => boolean;
   /** What the cycle before found silent, from its record (§6.4, `silence.ts`): told to a rule that hears it. */
   readonly silences?: readonly Silence[];
+  /** The effectors the host declared, and what each can do (v0.4.1 §4), from the driver. */
+  readonly effectors?: readonly EffectorDeclared[];
   /** The views of the store for a model on trial beside the rule (v0.4.1 §9): its own, so that its reads are not the mind's. */
   readonly trial?: TrialViews;
 }
@@ -351,6 +354,10 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  * record then says it. And `takeUp`, to say that one left before was thought on now:
  * from the two, a mind that starts again knows what still waits.
  *
+ * And it receives `effectors`, what the host declared the agent can act by and what
+ * each can do (v0.4.1 §4). **Why a rule needs it.** To know that it did nothing, it
+ * must know what it could have done.
+ *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
  * of the rule itself could carry it (`silence.ts`).
@@ -371,6 +378,7 @@ export type PredictRule = ((
   stood?: Predicted,
   passOver?: PassOverFn,
   takeUp?: TakeUpFn,
+  effectors?: readonly EffectorDeclared[],
 ) => InfoUnit | Expecting | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
@@ -442,6 +450,12 @@ function channelOf(unit: InfoUnit | null): unknown {
 
 export function regionTest(action: unknown): RegionTest {
   return { kind: "test", action };
+}
+
+/** What an emission commands, where it is a test of T5's; undefined: it is none. */
+export function testedAct(emitted: unknown): unknown {
+  const e = emitted as { readonly kind?: unknown; readonly action?: unknown } | null | undefined;
+  return e !== null && typeof e === "object" && e.kind === "test" ? e.action : undefined;
 }
 
 /** An expectation, with the held data it is (v0.3.5 §6.1). */
@@ -665,9 +679,9 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp, input.effectors);
         // And the one on trial, of the same arrival, after it: it is told nothing of what this one said.
-        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}));
+        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}, input.effectors));
         const confidence = Math.min(1, count / recurrence);
         if (stood !== undefined && awaited !== undefined && "entity" in stood.of) {
           met.push(stood.id);
