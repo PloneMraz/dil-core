@@ -272,6 +272,12 @@ export interface RevisionActivity {
   readonly by?: string;
 }
 
+/** What memory was looked for by: the tags every datum had to carry, and of which cycles. */
+export interface Sought {
+  readonly tags: Readonly<Record<string, string>>;
+  readonly cycles?: { readonly from?: number; readonly to?: number };
+}
+
 /**
  * A read of `[data]` (v0.3.7, §9 "Reading memory"): T5's rule read these data
  * directly, through the cycle's read-only view — no query, no pass through the
@@ -291,6 +297,8 @@ export interface ReadActivity {
   readonly purpose: string;
   /** The data read, by id, in the order first read. */
   readonly read: readonly string[];
+  /** What data were looked for by, where they were not read by their ids (Plone, 2026-12-23). Absent on a line written before, or where none were. */
+  readonly sought?: readonly Sought[];
   readonly t: number;
 }
 
@@ -1480,8 +1488,9 @@ export function recordRead(
   purpose: string,
   read: readonly string[],
   t: number,
+  sought: readonly Sought[] = [],
 ): ReadActivity {
-  return { kind: "activity", activityKind: "read", datumId, cycleMark, issuingLayer, purpose, read: [...read], t };
+  return { kind: "activity", activityKind: "read", datumId, cycleMark, issuingLayer, purpose, read: [...read], ...(sought.length > 0 ? { sought: [...sought] } : {}), t };
 }
 
 /** Build a `read-record` line: at cycle N, layer L read these records of `[event]` for this purpose (no content). */

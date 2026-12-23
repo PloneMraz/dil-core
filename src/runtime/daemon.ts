@@ -1738,6 +1738,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         glob: deps.glob,
         data,
         events,
+        ...(hostStore ? { index: hostStore.index } : {}),
         initialEmission: deps.initialEmission,
         ...(deps.now ? { now: deps.now } : {}),
         resume,

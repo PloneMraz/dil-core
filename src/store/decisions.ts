@@ -112,10 +112,9 @@ export const STORE_REPRESENTATION =
  *
  * `event-log/` and `commits/` sit BESIDE memory/, not inside it: they are
  * outside the loop's mutable reach, which is what makes them trustworthy as
- * evidence about it. (The protocol names the whole store the agent's history
- * and `[data]` its memory, v0.3.8: the folder named memory/ is that memory, the
- * mutable working state; the record beside it the agent reads and never
- * alters.) Store-kind is
+ * evidence about it. (The whole store is the agent's memory, v0.4.1 §9; the folder named memory/
+ * holds the part of it that is revised, and what can be made again from the log,
+ * the index by tags. The history beside it the agent reads and never alters.) Store-kind is
  * carried by *location*, not by a name prefix; an item's human-readable name is
  * the derived projection of its tags (display-name.ts), not a place tags live.
  */
@@ -257,6 +256,34 @@ export const INDEX_KEYS = ["source_id", "provenance"] as const;
  * the open-tag registry below.
  */
 
+/** DECIDE@IMPL tag F — what `[data]` is found by its tags with, and of which cycles (Plone, 2026-12-23). */
+export const TAG_INDEX =
+  "an index of the [event] log beside [data] (memory/index.sqlite): for each tag, the places of the log at which data came to carry it, each tag kept as a mark (HMAC-SHA256 under a secret of the store, cut short); made from the log alone, only added to, thrown away and made again where it is not of the log it lies beside; what it names is looked up in [data] before it is an answer" as const;
+/**
+ * Rationale: from the log first, and then `[data]`, as Plone put it: the log lies in the
+ * order things happened, so a time is found in it at once. Read line by line it is slow
+ * where what is looked for is long past, since it holds some fifteen lines for each datum.
+ * Measured on an encrypted store of 9,000 data and 134,000 records, for at most 64 data:
+ * all of `[data]` opened, as before, 1,050 ms; the log read back, 70 ms where the time is
+ * known and 3,000 where it is not; by the index, 1 ms or less.
+ */
+/** How it is made: an index made otherwise is made again. */
+export const TAG_INDEX_VERSION = 1;
+/** Of the digest of a tag, how many bytes are its mark. */
+export const TAG_INDEX_MARK_BYTES = 16;
+/** How many data it names at a time, to whoever is looking. */
+export const TAG_INDEX_PAGE = 64;
+/** How far it counts the data that carry a tag, to begin from the rarest of those looked for. */
+export const TAG_INDEX_COUNTED = 4096;
+/** Of how many of the tags met last it keeps the number at hand. */
+export const TAG_INDEX_AT_HAND = 4096;
+/**
+ * Rationale: two tags of one mark would only cost a look at a datum that does not carry
+ * the one looked for, and at 16 bytes none are expected to meet. It is committed when
+ * the log is synced, without waiting for a disk (SQLite's write-ahead log): what is lost
+ * with the power is read from the log again at the next start. Tunable, NOT derived.
+ */
+
 /** DECIDE@IMPL tag F — [event] durability. */
 export const EVENT_DURABILITY =
   "in-memory by default; optional append-only JSONL file sink (event-sink.ts)" as const;
@@ -300,12 +327,18 @@ export const EVENT_WRITE_POLICY = "store-all" as const;
  */
 export const OPEN_TAG_REGISTRY = "free-form" as const;
 /**
- * Declared well-known keys for this host. Empty under the free-form choice. The
- * shape is fixed so a deployment can fill it: key → human-readable definition.
+ * Declared well-known keys: those the reference gives of itself, the first four by the
+ * host for a return of the region (loop/cycle.ts, `admitReturn`), the last by the mind.
+ * A deployment adds its own: key → human-readable definition. A tag is for finding a
+ * datum again, and defines nothing (§9).
  */
-export const OPEN_TAG_DEFINITIONS: Readonly<Record<string, string>> = Object.freeze(
-  {},
-);
+export const OPEN_TAG_DEFINITIONS: Readonly<Record<string, string>> = Object.freeze({
+  about: "the thing the datum is of",
+  says: "what it says of that thing, where that is short enough to look for",
+  source: "the channel it came by, or the part of the agent that made it",
+  format: "the form its content has",
+  kind: "what it was taken to be when it was tagged: a guess, a likeness; with -set-aside, one no longer reasoned from",
+});
 
 /** DECIDE@IMPL tag F — store scope. */
 export const STORE_SCOPE = "private" as const;

@@ -49,6 +49,7 @@ import type { Missed, MissingRule, Silence, SilenceMeans, SilenceRule } from "./
 import { tryArrival, tryMissing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
+import type { Cycles } from "../../store/tag-index.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
 import type { Thinker } from "../../store/held-model.js";
 import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, OWN_CHANNEL, SUFFICIENT_RECURRENCE } from "../decisions.js";
@@ -99,8 +100,8 @@ export type ExpectFn = (cast: Cast) => void;
 
 /**
  * The rule's read-only view of `[data]`, for one cycle (v0.3.7 §9, "Reading
- * memory"). `[data]` is the agent's memory, and what the mind computes
- * from it may take from it directly: `ask` answers a cycle later and runs every
+ * memory"). The whole store is the agent's memory, and what the mind computes
+ * from it may take from `[data]` directly: `ask` answers a cycle later and runs every
  * layer; `read` returns a datum as `[data]` holds it, in the cycle. Memory
  * alone: a datum admitted in the cycle reading is met in it, not recalled, and
  * is not returned — nor is anything written in the cycle, which the driver takes
@@ -108,12 +109,14 @@ export type ExpectFn = (cast: Cast) => void;
  * purpose. `idOf` names the datum an observation unit came from, so the rule can
  * read it in a later cycle by its id. `find` reads by what a datum is: every
  * datum that carries the cue, as `ask` matches one (its open tags, and
- * `provenance`), the latest to enter first, at most `limit`. Without it a rule
- * that wrote none of what memory holds could not reach it: it knows no id.
+ * `provenance`), the latest to enter first, at most `limit`; and by when, where
+ * `cycles` is given: of the data that bear the mark of those cycles. Without it a rule
+ * that wrote none of what memory holds could not reach it: it knows no id. What was
+ * looked for is recorded with what was read.
  */
 export interface StoreView {
   read(datumId: string, purpose: string): TaggedDatum | undefined;
-  find(cue: Description, purpose: string, limit?: number): readonly Found[];
+  find(cue: Description, purpose: string, limit?: number, cycles?: Cycles): readonly Found[];
   idOf(unit: InfoUnit): string | undefined;
 }
 
@@ -125,8 +128,8 @@ export interface Found {
 
 /**
  * The rule's read-only view of `[event]`, for one cycle (v0.3.9 §9, "Reading the
- * record"). The whole store is the agent's history; `[data]` is its memory and
- * `[event]` the record of what happened, which the agent reads and never alters.
+ * record"). The whole store is the agent's memory; `[data]` is its knowledge and
+ * `[event]` its history, the record of what happened, which the agent reads and never alters.
  * The link is open: the driver hands it to the rule every cycle, and whether to
  * read is the rule's. Each way of reading goes back from a place in the chain
  * (`from`; by default `before`, the newest record before the cycle that reads),

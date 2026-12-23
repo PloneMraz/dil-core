@@ -177,7 +177,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       case "entry":
         return `  #${i}  [entry] ${r.datumId} ${displayName(r.datum)} payload=${preview(r.datum.payload)} (c${r.cycleMark ?? "-"}) ${clock(r.t)}`;
       case "read":
-        return `  #${i}  [read] ${r.datumId} @T${r.issuingLayer} ${r.purpose}: ${r.read.join(",") || "-"} (c${r.cycleMark}) ${clock(r.t)}`;
+        return `  #${i}  [read] ${r.datumId} @T${r.issuingLayer} ${r.purpose}: ${r.read.join(",") || "-"}${(r.sought ?? []).map((s) => ` by ${JSON.stringify(s.tags)}${s.cycles !== undefined ? ` of cycles ${s.cycles.from ?? 0}–${s.cycles.to ?? "the last"}` : ""}`).join("")} (c${r.cycleMark}) ${clock(r.t)}`;
       case "read-record":
         return `  #${i}  [read-record] ${r.datumId} @T${r.issuingLayer} ${r.purpose}: ${r.records.map((n) => `#${n}`).join(",") || "-"} (c${r.cycleMark}) ${clock(r.t)}`;
       case "crystallization":

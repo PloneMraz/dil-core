@@ -1,8 +1,8 @@
 /**
  * The cycle's view of `[event]` for T5 (v0.3.9 §9, "Reading the record").
  *
- * The whole store is the agent's history: `[data]` its memory, which it revises,
- * and `[event]` the record of what happened to it, which it reads and never
+ * The whole store is the agent's memory: `[data]` its knowledge, which it revises,
+ * and `[event]` its history, the record of what happened to it, which it reads and never
  * alters. This is the reading. It is an open link, not a switch: the driver
  * builds one every cycle and hands it to the rule, and whether to read is the
  * rule's.

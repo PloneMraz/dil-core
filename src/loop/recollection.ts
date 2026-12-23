@@ -22,9 +22,9 @@
  * record holds the region's exceptions, faithfully.
  *
  * THE LOG IS HISTORY, READ BACK AS AN OTHER (protocol v0.3.8; Plone,
- * 2026-10-25). The whole store is the agent's history, `[data]` its memory and
- * the log the record that is only appended to and read: the agent reads it, and
- * what it takes from it is held in its memory. That record is the real past of
+ * 2026-10-25). The whole store is the agent's memory, `[data]` its knowledge and
+ * the log its history, only appended to and read: the agent reads it, and
+ * what it takes from it is held in its knowledge. That record is the real past of
  * what happened: a trace that can be followed and inspected as any program's
  * trace can. It asserts
  * nothing about a self that continues — §7 still forbids an implementation to

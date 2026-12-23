@@ -29,7 +29,7 @@ import type { LogRecord, ResistEvent, ActivityEvent, ContextAnchor, MismatchKind
   EffectorDeclared,
   ModelDeclared,
   LawRecord,
-  UnkeptRecording, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
+  UnkeptRecording, Sought, ChannelDeclared, GuardianDeclared, OpeningRecord, DelegationRecord, DelegateAnswerRecord, ObjectionRecord,
   CommitRecord, RecoveryRecord, TogetherRecord, NoticeRecord, HoldRecord, RefusalRecord, RefusedRecord, RefusalWithdrawnRecord, ReacceptanceRecord, TakingUpRecord, TurnedAwayRecord, SettledRecord, ModelRecord, WithdrawalRecord, ArchiveRecord,
 } from "./resist-event.js";
 import type { OpenTags, Provenance, TaggedDatum } from "./tags.js";
@@ -140,6 +140,7 @@ export interface SerializedRead {
   readonly issuingLayer: LayerIndex;
   readonly purpose: string;
   readonly read: readonly string[];
+  readonly sought?: readonly Sought[];
   readonly t: number;
 }
 
@@ -479,6 +480,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         issuingLayer: rec.issuingLayer,
         purpose: rec.purpose,
         read: rec.read,
+        ...(rec.sought !== undefined ? { sought: rec.sought } : {}),
         t: rec.t,
       };
     case "read-record":
@@ -997,6 +999,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       issuingLayer: rec.issuingLayer,
       purpose: rec.purpose,
       read: rec.read,
+      ...(rec.sought !== undefined ? { sought: rec.sought } : {}),
       t: rec.t,
     };
   }

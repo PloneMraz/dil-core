@@ -58,8 +58,8 @@ export interface Situation {
   readonly cycle: number;
   readonly field: ModField | undefined;
   /**
-   * The agent's memory, `[data]`, to read (§9 *Reading memory*): by id, or by
-   * what a datum is (`find`). What arrived in this cycle is not in it, so it
+   * The agent's knowledge, `[data]`, to read (§9 *Reading memory*): by id, or by
+   * its tags and when it came (`find`). What arrived in this cycle is not in it, so it
    * cannot show the answer (INV-8). For this cycle only; each read is recorded.
    * Absent where the mind's rule is run outside a cycle.
    */

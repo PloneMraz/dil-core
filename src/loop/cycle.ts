@@ -52,14 +52,15 @@ import { DELEGATE_WAIT_MS, EXPECTATION_WAIT_CYCLES, OWN_CHANNEL, REQUEST_WAIT_MS
 import { EXPLORATION, NEUTRAL, axis, rising, shiftedCount } from "./field.js";
 import type { DataStore } from "../store/data-store.js";
 import type { EventLog } from "../store/event-log.js";
-import type { ContextAnchor, EffectorDeclared, RecalledTags, WrittenTags } from "../store/resist-event.js";
+import type { ContextAnchor, EffectorDeclared, RecalledTags, Sought, WrittenTags } from "../store/resist-event.js";
 import type { TaggedDatum } from "../store/tags.js";
+import type { TagIndex } from "../store/tag-index.js";
 
 import { holdsUnits, runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
 import { appraise } from "./appraisal.js";
 import { actsDefect, admitReport, answered, commandedUnit, effectorOf, isBody, ofAct, reportOf, reportSignal } from "./acts.js";
 import { testedAct } from "./layers/t5.js";
-import { formatOf, takenApart, takenDefect } from "./taken-in.js";
+import { formatOf, takenApart, takenDefect, toldOf } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
 import {
   actsReported,
@@ -78,9 +79,9 @@ import type { Appraisal, Signal, PredErr, ModField, LayerIndex, Directive, InfoU
 import type { ActivityEnvironment } from "./types.js";
 import type { Emission, ObservedChange, T2Input, T2Output } from "./layers/t2.js";
 import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } from "./layers/t3.js";
-import { answerQuery, matchesCue, type StoreReturn } from "./store-query.js";
+import { answerQuery, carrying, holdsOf, type StoreReturn } from "./store-query.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
-import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
+import type { Found, RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
 import type { TrialAnswer, TrialViews } from "./layers/trial.js";
 import { createRecordView, recordSeq } from "./record-view.js";
 import type { T6Input, T6Output } from "./layers/t6.js";
@@ -165,6 +166,8 @@ export interface CycleDeps {
    * what they bring is still owed while the effector is stopped. Absent: none.
    */
   readonly selfSending?: ReadonlySet<string>;
+  /** The index of `events` by tags, which data are found by (§9, "Reading memory"). Absent on a fixture: `data` is looked through whole. */
+  readonly index?: TagIndex;
   /** The stretches of the log a recovery abandoned, for the record's view to mark (v0.4.0 §9). */
   readonly abandoned?: () => readonly (readonly [number, number])[];
 }
@@ -188,12 +191,13 @@ export type AdmitPolicy = (signal: Signal) => HostDatum | null;
 /**
  * The reference admission: every return, described by what the driver can see
  * of it without interpreting it — that it came from the region, by which
- * channel, in what form. A host with a vocabulary of its own declares its own.
+ * channel, in what form, and, where it names them, of what thing it is and what it
+ * says (`toldOf`). A host with a vocabulary of its own declares its own.
  */
 export const admitReturn = (signal: Signal): HostDatum => ({
   payload: signal.raw_payload,
   admittingLayer: 1,
-  open: { domain: "region", source: signal.source_id, format: formatOf(signal.raw_payload) },
+  open: { domain: "region", source: signal.source_id, format: formatOf(signal.raw_payload), ...toldOf(signal.raw_payload) },
 });
 
 /** The cycle driver's own accrued state (part of the §9 snapshot). */
@@ -231,6 +235,9 @@ export interface DriverState {
   /** What the rule wrote last cycle, arriving at T1 now (v0.3.3). */
   readonly pendingWrites?: readonly PendingWrite[];
 }
+
+/** What was read of `[data]` in a cycle, by purpose: which data, and what was looked for by. */
+type Reads = Map<string, { readonly ids: Set<string>; readonly sought: Map<string, Sought> }>;
 
 /** What T2 reads as the agent's act when a datum it wrote arrives (v0.3.3). */
 export interface WriteAction {
@@ -453,7 +460,7 @@ export function createCycle(deps: CycleDeps): Cycle {
    * §9, "Reading memory"). Open for the pass only.
    */
   let view: StoreView | undefined;
-  let reads: Map<string, Set<string>> | null = null;
+  let reads: Reads | null = null;
   /**
    * The cycle's view of `[event]` for T5, and what it read, by purpose (v0.3.9
    * §9, "Reading the record"). An open link: built every cycle, never declared
@@ -492,31 +499,36 @@ export function createCycle(deps: CycleDeps): Cycle {
    * written this cycle is taken after the pass. Each read is kept, by purpose,
    * for the cycle's `read` lines.
    */
-  function storeView(admittedNow: ReadonlySet<string>, mine: Map<string, Set<string>>, isOpen: () => boolean): StoreView {
+  function storeView(admittedNow: ReadonlySet<string>, mine: Reads, isOpen: () => boolean): StoreView {
     const open = (): void => {
       if (!isOpen()) throw new Error("the store's view is read within its cycle only");
     };
-    const wasRead = (id: string, purpose: string): void => {
-      const ids = mine.get(purpose) ?? new Set<string>();
-      ids.add(id);
-      mine.set(purpose, ids);
+    const readFor = (purpose: string): { readonly ids: Set<string>; readonly sought: Map<string, Sought> } => {
+      const of = mine.get(purpose) ?? { ids: new Set(), sought: new Map() };
+      mine.set(purpose, of);
+      return of;
     };
     return {
       read(id: string, purpose: string): TaggedDatum | undefined {
         open();
         if (admittedNow.has(id)) return undefined;
         const held = data.get(id);
-        if (held !== undefined) wasRead(id, purpose);
+        if (held !== undefined) readFor(purpose).ids.add(id);
         return held;
       },
-      find(cue, purpose, limit = Infinity) {
+      find(cue, purpose, limit = Infinity, cycles) {
         open();
-        const found = data.entries()
-          .filter(([id, datum]) => !admittedNow.has(id) && matchesCue(datum, cue))
-          .reverse()
-          .slice(0, Math.max(0, limit))
-          .map(([id, datum]) => ({ id, datum }));
-        for (const { id } of found) wasRead(id, purpose);
+        const { ids, sought } = readFor(purpose);
+        const what: Sought = { tags: { ...cue }, ...(cycles !== undefined ? { cycles: { ...cycles } } : {}) };
+        sought.set(JSON.stringify(what), what);
+        const found: Found[] = [];
+        if (limit <= 0) return found;
+        for (const f of carrying(data, deps.index, cue, cycles)) {
+          if (admittedNow.has(f.id)) continue;
+          found.push(f);
+          ids.add(f.id);
+          if (found.length >= limit) break;
+        }
         return found;
       },
       idOf: (unit: InfoUnit) => unitDatum.get(unit),
@@ -525,9 +537,7 @@ export function createCycle(deps: CycleDeps): Cycle {
   /** Whether the store held anything of an entity before this cycle (`NEVER_MET_LAW`): what entered in it is met in it. */
   let admittedNow: ReadonlySet<string> = new Set();
   function holds(entity: string): boolean {
-    return data.entries().some(
-      ([id, d]) => !admittedNow.has(id) && (id === entity || d.open.about === entity || (d.payload as { entity?: unknown } | null | undefined)?.entity === entity),
-    );
+    return holdsOf(data, deps.index, entity, admittedNow);
   }
   const admit = deps.admit ?? admitReturn;
   /** Log one `layer-exit` line per datum as it leaves a layer (§9: path in [event]). */
@@ -952,13 +962,13 @@ export function createCycle(deps: CycleDeps): Cycle {
       });
       runningAdmitted = [...admittedAt.values()];
       arrivedAt = admittedAt;
-      const mineRead = new Map<string, Set<string>>();
+      const mineRead: Reads = new Map();
       const mineRecords = new Map<string, number[]>();
       reads = mineRead;
       recordReads = mineRecords;
       view = storeView(admittedNow, mineRead, () => reads === mineRead);
       record = recordView(before, mineRecords, () => recordReads === mineRecords);
-      const triedRead = new Map<string, Set<string>>();
+      const triedRead: Reads = new Map();
       const triedRecords = new Map<string, number[]>();
       const views: TrialViews = {
         view: storeView(admittedNow, triedRead, () => trial === views),
@@ -1039,14 +1049,14 @@ export function createCycle(deps: CycleDeps): Cycle {
       for (const e of pass.emissions) emit(e.issuingLayer, e.action, heldBack(e.action));
 
       // ── What T5 read of `[data]` (v0.3.7 §9, "Reading memory") ──
-      // One line for each purpose, naming the data read, in the order first read.
-      // The view closes with the pass: a read after it is no read of this cycle.
+      // One line for each purpose, naming the data read, in the order first read, and
+      // what was looked for by, whether anything carried it or not. The view closes with the pass: a read after it is no read of this cycle.
       const cycleReads = reads;
       reads = null;
       view = undefined;
       trial = null;
-      for (const [purpose, ids] of cycleReads ?? []) {
-        events.append(recordRead(datumId(), cycle, 5, purpose, [...ids], now()));
+      for (const [purpose, { ids, sought }] of cycleReads ?? []) {
+        events.append(recordRead(datumId(), cycle, 5, purpose, [...ids], now(), [...sought.values()]));
       }
 
       // ── What T5 read of `[event]` (v0.3.9 §9, "Reading the record") ──
@@ -1077,7 +1087,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // running in it, and answering with it would recall what is being seen.
       for (const e of pass.emissions) {
         if (!isStoreQuery(e.action)) continue;
-        for (const s of answerQuery(data, e.action.cue, now())) {
+        for (const s of answerQuery(data, e.action.cue, now(), deps.index)) {
           const id = (s.raw_payload as StoreReturn).entity;
           if (admittedNow.has(id)) continue;
           if (!pending.some((p) => (p.raw_payload as StoreReturn).entity === id)) pending.push(s);
@@ -1640,7 +1650,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         tests: effectorStopped ? [] : (pass.t5.tests ?? []).filter((a) => ownActionOf(a) === undefined),
         own: pass.emissions.map((e) => ownActionOf(saidToKeeper(e.action))).filter((a) => a !== undefined),
         ...(pass.t5.tried !== undefined
-          ? { tried: { answers: pass.t5.tried, read: [...new Set([...triedRead.values()].flatMap((x) => [...x]))], records: [...new Set([...triedRecords.values()].flat())] } }
+          ? { tried: { answers: pass.t5.tried, read: [...new Set([...triedRead.values()].flatMap((x) => [...x.ids]))], records: [...new Set([...triedRecords.values()].flat())] } }
           : {}),
       };
     },

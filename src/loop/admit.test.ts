@@ -88,7 +88,7 @@ test("a return from the region is a running datum, tagged by what can be seen of
   assert.equal(d.fixed.provenance, "running");
   assert.equal(d.fixed.cycleMark, 1);
   assert.equal(d.fixed.floorTag, 8, "it left T8 with the cycle datum");
-  assert.deepEqual(d.open, { domain: "region", source: "ch", format: "object" });
+  assert.deepEqual(d.open, { domain: "region", source: "ch", format: "object", about: "weather", says: "sun" });
   // It enters at `running` (v0.3.3): no provenance move, its entry is its tags in the record.
   assert.deepEqual(moves(events, "signal-1-0"), []);
 });
@@ -101,7 +101,7 @@ test("every layer a return exits is in the log, and its tags are in the cycle's 
   assert.deepEqual(exits(events, "signal-0-0"), [1, 2, 3, 4, 5, 6, 7, 8]);
   const seal = events.all().find((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal")!;
   assert.deepEqual(seal.activity.admitted?.map((t) => t.datumId), ["signal-0-0"]);
-  assert.equal(JSON.stringify(seal.activity.admitted).includes("sun"), false, "tags, never content");
+  assert.deepEqual(seal.activity.admitted!.map((t) => ["payload" in t, t.open.about, t.open.says]), [[false, "weather", "sun"]], "its tags, what it said among them, and not what it holds");
 });
 
 test("the return the expectation failed on is the datum that becomes the scar, and the record names it", () => {
@@ -194,4 +194,8 @@ test("a run that keeps its returns leaves a trace the checker accepts", () => {
 test("the reference admission is exported for hosts that extend it", () => {
   const d = admitReturn({ source_id: "x", raw_payload: [1, 2], t: 0 })!;
   assert.deepEqual(d.open, { domain: "region", source: "x", format: "array" });
+  const of = (raw_payload: unknown) => (({ about, says }) => [about, says])(admitReturn({ source_id: "x", raw_payload, t: 0 })!.open);
+  assert.deepEqual(of({ entity: "lamp", value: 23.41 }), ["lamp", "23.41"]);
+  assert.deepEqual(of({ entity: "lamp", value: { lit: true } }), ["lamp", '{"lit":true}']);
+  assert.deepEqual(of({ value: "x".repeat(65) }), [undefined, undefined], "a page of text is no tag");
 });

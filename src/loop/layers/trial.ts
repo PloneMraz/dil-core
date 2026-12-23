@@ -100,7 +100,7 @@ function asked(
       ? {
           read: {
             read: (id, purpose) => structuredClone(view.read(id, purpose)),
-            find: (cue, purpose, limit) => structuredClone(view.find(cue, purpose, limit)),
+            find: (...a) => structuredClone(view.find(...a)),
             idOf,
           },
         }

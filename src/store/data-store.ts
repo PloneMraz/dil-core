@@ -2,7 +2,7 @@
  * The [data] store and the provenance lifecycle (protocol §9).
  *
  * `[data]` is mutable — its content revised as the loop runs — unlike the
- * immutable `[event]` log. It is the agent's memory.
+ * immutable `[event]` log. It is the agent's knowledge; the two are its memory.
  *
  * Lifecycle: prior → running → scar. The store records and tags origin ONLY; the
  * tag is mechanical (presence/absence of a cycle-mark and a resistance-stamp)

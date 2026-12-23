@@ -1,8 +1,8 @@
 /**
  * Reading the record (protocol v0.3.9 §9).
  *
- * The whole store is the agent's history: `[data]` its memory, `[event]` the
- * record of what happened, which the agent reads and never alters. The rule
+ * The whole store is the agent's memory: `[data]` its knowledge, `[event]` its
+ * history, the record of what happened, which the agent reads and never alters. The rule
  * reads it through the cycle's view — an open link, handed to it every cycle —
  * and each read leaves one `read-record` line for each purpose, naming the
  * records by their place in the chain, never their content. What the agent

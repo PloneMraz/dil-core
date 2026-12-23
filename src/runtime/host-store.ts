@@ -28,9 +28,11 @@ import { createModelKeep, type ModelKeep } from "../store/model-keep.js";
 import { claimSubstrate, loopStoreCipher, type StoreLayout } from "../store/substrate.js";
 import type { StoreCipher } from "../store/cipher.js";
 import { createArchiver, type Archiver } from "../store/archive.js";
-import { ARCHIVE_PLACES, archivePlaces } from "../store/event-sink.js";
+import { ARCHIVE_PLACES, archivePlaces, deserializeEventRecord } from "../store/event-sink.js";
 import { createSqliteDataStore, type SqliteDataStore } from "../store/sqlite-data-store.js";
 import { createDurableEventLog, type DurableEventLog } from "../store/event-log.js";
+import { openTagIndex, type TagIndex } from "../store/tag-index.js";
+import type { LogRecord } from "../store/resist-event.js";
 import { admitHostData } from "../store/tagging-gate.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { HostDeclaration } from "../host/declaration.js";
@@ -73,6 +75,8 @@ export interface HostStore {
   readonly layout: StoreLayout;
   readonly data: SqliteDataStore;
   readonly events: DurableEventLog;
+  /** The index of the log by tags, which `[data]` is found by. */
+  readonly index: TagIndex;
   /** What archives the log's closed segments (store/archive.ts). */
   readonly archiver: Archiver;
   /** The store's cipher: what its files pass through. Held by the daemon, handed to no reader. */
@@ -145,7 +149,37 @@ export function openHostStore(
   const cipher = loopStoreCipher(layout, hostKey);
   // The guardian's copy of the store's key is kept by the daemon, once it has read the log: a guardian the agent refused gets none.
   const data = createSqliteDataStore(path.join(layout.memory, "data.sqlite"), cipher);
-  const events = createDurableEventLog(layout.eventLog, { ...segments, cipher });
+  const log = createDurableEventLog(layout.eventLog, { ...segments, cipher });
+  // What is found by its tags is found from the log first (§9, "Reading memory"): every
+  // record is read into the index as it is appended, and here those it has not read.
+  const index = openTagIndex(path.join(layout.memory, "index.sqlite"), cipher.secret("tag-index"), log.hashAt);
+  if (index.size() < log.size()) {
+    for (const { record } of log.linesFrom(index.size())) index.take(index.size(), deserializeEventRecord(record));
+    index.write(log.head());
+  }
+  let eachCycle = false;
+  const indexed = (record: LogRecord): void => {
+    if (index.take(index.size(), record) && !eachCycle) index.write(log.head());
+  };
+  const events: DurableEventLog = {
+    ...log,
+    append(record) {
+      log.append(record);
+      indexed(record);
+    },
+    importLine(line) {
+      log.importLine(line);
+      indexed(deserializeEventRecord(line.record));
+    },
+    syncEachCycle() {
+      log.syncEachCycle();
+      eachCycle = true;
+    },
+    sync() {
+      log.sync();
+      index.write(log.head());
+    },
+  };
   const rightsFile = path.join(path.dirname(layout.claimFile), "rights.sealed");
   // Where closed segments are archived, when the host gives a place of its own
   // (storage written once, say). It is named beside the log, with every place
@@ -191,6 +225,7 @@ export function openHostStore(
     layout,
     data,
     events,
+    index,
     archiver: createArchiver(layout.eventLog, cipher, archivePlace),
     cipher,
     models: createModelKeep(path.join(path.dirname(layout.claimFile), "models"), cipher),
@@ -219,7 +254,9 @@ export function openHostStore(
     },
     close() {
       data.close();
-      events.close();
+      index.write(log.head());
+      index.close();
+      log.close();
     },
   };
 }

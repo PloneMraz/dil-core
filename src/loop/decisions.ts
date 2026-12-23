@@ -427,3 +427,12 @@ export const REQUEST_WAIT_MS = 24 * 60 * 60 * 1000;
  * NOT derived.
  */
 export const DELEGATE_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/** DECIDE@IMPL tag F — the longest thing said that a return is tagged with (`says`), in characters. */
+export const SAYS_LONGEST = 64;
+/**
+ * Rationale: a return is tagged with what it says so that the times something was said
+ * can be found (Plone, 2026-12-23). A tag is matched whole: nobody looks for a page of
+ * text by the page, and cut short it would match what says something else. What is longer
+ * is found by what thing it is of, and by when. Tunable, NOT derived.
+ */

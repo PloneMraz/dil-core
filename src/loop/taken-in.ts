@@ -17,6 +17,7 @@ import type { HostDatum } from "../store/tagging-gate.js";
 import { payloadDigest } from "../store/content-diff.js";
 import type { UnkeptRecording } from "../store/resist-event.js";
 import type { Signal } from "./types.js";
+import { SAYS_LONGEST } from "./decisions.js";
 
 /** The open tag that says which of the two a datum is. The driver sets it; no admission policy does. */
 export const INTAKE_TAG = "intake";
@@ -26,6 +27,21 @@ export function formatOf(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "array";
   return typeof value;
+}
+
+/**
+ * What a return says of itself, for it to be found again by: of what thing it is, and
+ * what it says of it, where it names them and that is no longer than a tag is
+ * (`SAYS_LONGEST`). A tag is for finding; what the return holds is in the datum.
+ */
+export function toldOf(payload: unknown): { readonly about?: string; readonly says?: string } {
+  if (payload === null || typeof payload !== "object") return {};
+  const { entity, value } = payload as { entity?: unknown; value?: unknown };
+  const says = value === undefined ? undefined : typeof value === "string" ? value : JSON.stringify(value);
+  return {
+    ...(typeof entity === "string" && entity.length > 0 ? { about: entity } : {}),
+    ...(says !== undefined && says.length > 0 && says.length <= SAYS_LONGEST ? { says } : {}),
+  };
 }
 
 /** What is wrong with how the host says a signal was taken in, or null. */
