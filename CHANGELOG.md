@@ -6,6 +6,35 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: sự im lặng mà mind đã đoán trước không còn là mismatch
+**Commit:** `5536e4f`
+
+Bản trước để lại một chỗ hở: mind đã học được là đèn không đến nữa, nhưng vòng lặp vẫn chờ đèn và ghi sẹo ở mỗi chu kỳ. Luật vốn đã nói khác (protocol §6.4: im lặng được đoán trước thì khớp, trở lại mới là mismatch). Plone duyệt sửa ngày 2026-12-23.
+
+- **Mind kết luận cả việc một thứ có đến hay không**, bằng model như mọi kết luận khác. Kết luận là không đến thì im lặng là điều được chờ. Nó im thì khớp; nó đến thì đó là mismatch, và phán đoán đã nói sai cũng nhận sẹo.
+- **Hỏi đúng chỗ.** Thứ nào trả về thì hỏi lúc nó về, trước khi xem nó nói gì. Thứ nào không về thì hỏi sau khi mọi thứ của chu kỳ đã đến, vì sự im lặng đứng ở chỗ đó trong những gì đã xảy ra. Câu hỏi như nhau trong cả hai trường hợp, nên model không biết thứ đó đã về hay chưa.
+- **Vẫn ghi, vẫn học.** Sự im lặng đã đoán trước để lại một dòng `expectation` có `silence`, kèm dữ liệu làm căn cứ. Mind nghe nó ở chu kỳ sau như mọi sự im lặng, nên điều học được không đổi.
+- **Bộ kiểm** ([src/conformance/foreseen-silences.ts](src/conformance/foreseen-silences.ts)). Một agent có thể che chỗ sai bằng cách nói "tôi đã đoán là nó im". Vì vậy mỗi dòng như thế được đối chiếu với những gì trả về và những gì vắng mặt trong cùng chu kỳ.
+- **Sửa kèm.** Khi một thứ trở lại ngược với dự đoán im lặng rồi lại vắng, vòng lặp từng chờ lại chính "sự im lặng"; nay nó chờ điều đã đến. Kỳ vọng im lặng do hành động đặt ra (`expect` với `none`) nay cũng để lại dòng ghi khi khớp, đúng như §6.4 đòi.
+- **Luật:** protocol §6.4 thêm mục "Silence that is foreseen", §6.6 và tiêu chí 6 của §13 sửa theo; DIL-en-v11 §6 thêm phần giải thích.
+
+Số đo, trước và sau:
+
+| | Trước | Sau |
+|---|---|---|
+| Đèn tắt hẳn, im 169 chu kỳ: số lần ghi mismatch | 169 | 4 |
+| Thứ đến ngẫu nhiên 1 lần trong 10, 1.600 chu kỳ: vắng mà không đoán được | 1.369 | 41 |
+| Cũng thứ ấy: đến khi mind đoán là im (kể cả lần gặp đầu) | 9 | 152 |
+| 50 thứ cùng im: thời gian một chu kỳ | 19 ms | 35 ms |
+| 50 thứ cùng im: số dòng log sau 200 chu kỳ | 115.612 | 107.037 |
+
+Còn lại:
+
+- Log hầu như không ngắn đi: phần lớn là các dòng mind ghi khi đối chiếu từng phán đoán, không phải vết sẹo.
+- Thứ đến hoàn toàn ngẫu nhiên một nửa số lần thì mind vẫn đoán, và chỉ đúng khoảng một nửa.
+
+747/747 phép thử qua, trong đó 14 phép mới. Cả 47 thế giới thử của dil-models (26 chỉ xem, 21 có hành động) không có gì im lặng, và cho kết quả giống hệt từng dòng giữa bản trước khi mind học từ sự im lặng (`76c104c`) và bản này. Câu tương tự ở mục dưới khi viết ra mới dựa trên chín thế giới.
+
 ### feat: mind học từ điều không đến
 **Commit:** `20e578b`
 
