@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: kèm Geera-1, model tham khảo của tác giả
+**Commit:** `87be62a`
+
+Geera-1 là model suy luận do Plone đặt tên, được dựng và thử ở một thư mục riêng. Plone duyệt chép vào dil-core ngày 2026-12-23.
+
+- **Là gì** ([src/mind/models/geera-1.js](src/mind/models/geera-1.js)): một file quy tắc đọc được, không trọng số, không dữ liệu huấn luyện. Bằng nó, mind gộp bằng chứng của các phỏng đoán, suy qua nhiều bước, và suy ngược về nguyên nhân.
+- **Không tự được dùng.** Khi chưa ai đặt model, agent vẫn suy luận bằng model đứng tạm. Người giám hộ chọn model đầu tiên, và người chọn chịu trách nhiệm về lựa chọn đó.
+- **Cách nạp:** `loadModel` với đường dẫn `dil-core/models/geera-1.js`. Gói npm có kèm file này.
+- **Tài liệu** ([src/mind/models/README.md](src/mind/models/README.md)): cách đặt, số đo, và những gì nó không làm được. Nó không đề xuất hành động nào.
+- **Ngoại lệ cho luật "chỉ TypeScript"** (AGENTS.md): một model là một file JavaScript được giữ theo digest, nên được chép nguyên từng byte. File này không được sửa nữa. Bản tốt hơn sẽ là một file khác, mang số khác. Một test giữ file đúng digest, và `.gitattributes` không cho git đổi dấu xuống dòng của nó.
+- **Kiểm chứng:** 699 test qua, thêm ba test mới.
+
 ### fix!: một mind vừa học vừa suy luận, model là bộ phận nó dùng để suy luận
 **Commit:** `4ff5430`
 
