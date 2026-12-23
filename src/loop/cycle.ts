@@ -1384,7 +1384,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             ),
           );
           // A thing that came for the first time has not shown that it can contradict;
-          // and the agent's own hand is no source beside the region's.
+          // and what the agent's own hand resists is Mode-A's, no source outside (§8.2).
           if (first !== true && !isBody(source_id)) collisionSources.add(source_id);
           scars += 1;
           // The expecting side met the mismatch too (v0.3.5 §9): each datum the

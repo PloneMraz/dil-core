@@ -18,9 +18,13 @@
  * delivers a collision new in kind — a deceleration-only regime (§8.3). It is an
  * OBSERVABILITY signal, not a §13 conformance criterion (§13 mandates source
  * diversity, §13.7, not absorption); a third party can recompute it from the log.
+ *
+ * What the agent's own body resists is Mode-A's (§8.2) and no brake: it is reported like
+ * any source, and a hand that keeps failing does not keep the signal from firing.
  */
 
 import type { LogRecord } from "../store/resist-event.js";
+import { isBody } from "../loop/acts.js";
 import { SUFFICIENT_RECURRENCE } from "../loop/decisions.js";
 
 /** One source's absorption state, read from its high-recurrence readings. */
@@ -56,6 +60,7 @@ export function measureAbsorption(
   // (expectation line) and an absence reading (resistance-reading line) about the
   // same entity are the same source resisting by different means.
   const byEntity = new Map<string, Reading[]>();
+  const within = new Set<string>();
   const add = (entity: string, recurrence: number, delta: number): void => {
     const s = byEntity.get(entity) ?? [];
     s.push({ recurrence, delta });
@@ -65,6 +70,7 @@ export function measureAbsorption(
     if (r.kind !== "activity") continue;
     // What was not foreseen was not probed: nothing was expected that could have failed.
     if (r.activityKind === "expectation" && r.unforeseen === true) continue;
+    if ((r.activityKind === "expectation" || r.activityKind === "resistance-reading") && (isBody(r.entity) || isBody(r.source))) within.add(r.entity);
     if (r.activityKind === "expectation") add(r.entity, r.recurrence, r.delta);
     else if (r.activityKind === "resistance-reading") add(r.entity, r.recurrence, r.delta);
   }
@@ -80,7 +86,7 @@ export function measureAbsorption(
     }
   }
 
-  const qualified = [...perSource.values()].filter((v) => v !== "insufficient");
+  const qualified = [...perSource].filter(([entity]) => !within.has(entity)).map(([, v]) => v).filter((v) => v !== "insufficient");
   const allAbsorbed = qualified.length > 0 && qualified.every((v) => v === "absorbed");
   const signal = allAbsorbed
     ? `absorption: every sufficiently-probed resistance source (≥${recurrenceThreshold} exposures) has been memorized (prediction error → 0); no collision new in kind — deceleration only, not a real brake (§8.3)`

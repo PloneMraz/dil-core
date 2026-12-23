@@ -15,7 +15,8 @@
  * act, and it holds nothing the command does not. The host answers every command: with
  * what was done, or with `{ by, do: null }`, that nothing was. One done as commanded
  * meets it, silently. One done otherwise, or not done, is a mismatch, and so is no
- * answer at all; and in the log the last two are not the same.
+ * answer at all; and in the log the last two are not the same. This is resistance from
+ * within the agent, Mode-A's (§8.2).
  */
 
 import type { HostDatum } from "../store/tagging-gate.js";
@@ -48,7 +49,7 @@ export function reportOf(act: unknown): { readonly entity: string; readonly valu
 
 /** Under what name an effector's reports come: the source of what resists in them. */
 const BODY = "body:";
-/** Whether a source of resistance is the agent's own body: it resists, and is no source beside the region that could stand for one. */
+/** Whether a source of resistance is the agent's own body: it resists from within the agent, which is Mode-A's (protocol §8.2), and never stands for a source outside. */
 export const isBody = (source: string): boolean => source === "body" || source.startsWith(BODY);
 /** What the expectation of a command's report is of: that one act, by the place of its emission. */
 const ACT = "act:";

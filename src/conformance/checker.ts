@@ -58,6 +58,7 @@ import type { GateResult } from "../precondition/gate.js";
 import { isOutsideHost } from "../host/declaration.js";
 import { orderDigest, signersOf } from "../runtime/recovery.js";
 import { delegateAnswerText, isAnchor, objectionText, signedBy } from "../runtime/rights.js";
+import { isBody } from "../loop/acts.js";
 import { ownActionOf } from "../loop/decisions.js";
 import { REFLECTION_MECHANISM } from "../runtime/decisions.js";
 import {
@@ -788,8 +789,10 @@ export function checkConformance(
     // channel separation), not read from traces. Its returns must be REGISTERED
     // rather than left to pass (pure Mode-A): a registered return is a scar or an
     // observed entity in the trace.
+    // What the agent's own body resists is Mode-A's (§8.2), and shows neither.
+    const ofBody = scars.filter((s) => isBody(s.event.source_id)).length;
     const returnsRegistered =
-      scars.length > 0 || cycleSeals.some((s) => s.activity.observed.length > 0);
+      scars.length > ofBody || cycleSeals.some((s) => s.activity.observed.some((id) => !isBody(id)));
     const claims: ClaimCheck[] = [
       claim("resistance-source diversity in traces (Mode-A not pure)", "trace", modeBEvidence ? "pass" : "partial"),
       claim("Mode-B returns registered, not left to pass (§8.4)", "trace", returnsRegistered ? "pass" : "partial"),
@@ -802,6 +805,7 @@ export function checkConformance(
       claims,
       `${sources.size} distinct resistance source(s) in traces` +
         (modeBEvidence ? " (Mode-A not pure)" : " (limited diversity)") +
+        (ofBody > 0 ? `; ${ofBody} scar(s) of the agent's own body, Mode-A's and counted for no source outside (§8.2)` : "") +
         (returnsRegistered
           ? "; returns registered (not left to pass)"
           : "; returns not registered — the loop may be letting returns pass (pure Mode-A)") +

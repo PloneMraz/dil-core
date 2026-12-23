@@ -58,3 +58,13 @@ test("absence resistance-readings feed absorption too — grouped by the resisti
   const r = measureAbsorption(recs, 3);
   assert.equal(r.perSource.get("market"), "resisting"); // the absent source still resists
 });
+
+test("a hand that keeps failing is reported as resisting, and is no brake from outside (§8.2)", () => {
+  const recs = [
+    recordExpectation("c3", 3, "weather", "weather", 1, 3, 0, 1), // absorbed
+    recordExpectation("c3", 3, "body:button", "own-body", 1, 3, 1, 2), // the hand still fails
+  ];
+  const r = measureAbsorption(recs, 3);
+  assert.equal(r.perSource.get("body:button"), "resisting");
+  assert.match(r.signal ?? "", /deceleration only/);
+});

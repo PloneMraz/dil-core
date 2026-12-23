@@ -152,7 +152,8 @@ test("a body that says nothing of a command is met as a silence, and whether it 
   const { a, h, casts, kinds, read } = slipping(() => []);
   assert.ok(kinds.length > 5 && kinds.every((k) => k === "absence"));
   assert.deepEqual([read.defect, read.commands, read.unanswered], [undefined, casts, kinds.length]);
-  assert.equal(resisting(a.events.all(), a.events.all().filter((r) => r.kind === "scar")).some((x) => x.event.source_id === "body:button"), false, "and is no source beside the region's");
+  assert.equal(resisting(a.events.all(), a.events.all().filter((r) => r.kind === "scar")).some((x) => x.event.source_id === "body:button"), false, "and stands for no source outside");
+  assert.match(checkConformance(a.events).results.find((r) => r.id === "5")!.detail, new RegExp(`${kinds.length} scar\\(s\\) of the agent's own body, Mode-A's`));
   assert.ok(own(h.shown).some(([, , value]) => JSON.stringify(value) === JSON.stringify(NOT_KNOWN)));
   const claim = checkConformance(a.events).results.flatMap((r) => r.claims).find((c) => c.claim.includes("the body reported"))!;
   assert.deepEqual([claim.verdict, claim.claim.includes(`${kinds.length} of ${casts} the body never answered`)], ["pass", true]);
