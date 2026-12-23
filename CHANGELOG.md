@@ -6,6 +6,28 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### fix: phỏng đoán chỉ được nhận khi bằng chứng mạnh hơn sự may rủi
+**Commit:** `2b9447c`
+
+Mind dò rất nhiều phỏng đoán trên 64 lần trả về gần nhất, nên luôn có vài cái khớp do may, và cái được chọn vì khớp thì trông đúng trên chính những lần đã dùng để chọn nó. Luật cũ không hỏi phỏng đoán đó đúng do may bao nhiêu phần. Với một đồng xu, mind nhặt khoảng 70 phỏng đoán sau 200 lần tung, cái nào về sau cũng chỉ đúng một nửa, và cứ khoảng hai lần tung thì để lại một vết sẹo. Protocol §6.6 đã nói một thứ không có trật tự để sẹo như thế thì không dạy được gì. Plone duyệt sửa ngày 2026-12-23.
+
+- **So với may rủi** ([src/mind/evidence.ts](src/mind/evidence.ts), `FINDING_LAW`): một phỏng đoán được đặt cạnh mức nó vẫn đúng dù không có quy luật nào, tức là mức giá trị nó nói vẫn thường đến.
+- **Càng xa càng phải trả giá:** mỗi bước nhìn lại đòi bằng chứng mạnh gấp đôi, mỗi điều kiện đòi thêm theo số thứ đang có trong tầm tay. Phần này thay cho luật "đúng ít nhất bằng số bước nhìn lại". Vẫn phải đúng ít nhất hai lần, và quá nửa trong bốn lần gần nhất.
+- **Phỏng đoán tốt nhất** là cái còn dư nhiều bằng chứng nhất, không còn là cái có tỉ lệ đúng cao nhất.
+- **Hằng số mới:** `MIND_RULE_BEFORE` (4 đúng, 1 sai), có trong manifest.
+- **Số đo**, không có model, mỗi thế giới 8 lần chạy, mỗi lần 200 lần trả về; mỗi ô là tổng của các số trung bình:
+
+| | Đúng | Sai | Không lường trước | Phỏng đoán trong kho |
+|---|---|---|---|---|
+| 4 thế giới ngẫu nhiên, trước | 329 | 436 | 35 | 499 |
+| 4 thế giới ngẫu nhiên, sau | 125 | 178 | 498 | 60 |
+| 18 thế giới có quy luật, trước | 3199 | 341 | 61 | 876 |
+| 18 thế giới có quy luật, sau | 3193 | 305 | 102 | 166 |
+
+- **Cái giá:** quy luật yếu khó được nhận ra hơn. Thế giới có ba dấu hiệu, dấu hiệu tốt nhất đúng 80%, giảm từ 145 xuống 135 lần đúng. Với 64 lần trả về, quy luật chỉ đúng khoảng 70% rất khó phân biệt với may rủi. Vài quy luật chắc chắn được học muộn hơn một đến ba lần trả về.
+- **Test đã chỉnh:** test "càng xa càng phải đúng nhiều lần" được viết lại theo luật mới; năm test khác cần thêm vài lần trả về, hoặc một thế giới khác, vì mind học muộn hơn hay không còn nhặt phỏng đoán về đồng xu.
+- **Kiểm chứng:** 695 test qua, trong đó 2 test mới.
+
 ### fix: lượt nghĩ thuộc về thứ đã chờ lâu nhất, không thuộc về thứ host liệt kê trước
 **Commit:** `8e2c9c2`
 
