@@ -57,6 +57,7 @@ import {
   FIT_FLOOR_PARAM,
 } from "../store/decisions.js";
 import {
+  AGENCY_MATCH,
   MATCHING_WINDOW,
   STABILITY_THRESHOLD,
   BASELINE_WINDOW,
@@ -112,7 +113,7 @@ export function collectManifest(
     tagA_representation: "Signal/InfoUnit/RefFrame shapes — a type-level choice (loop/decisions.ts), not a runtime value",
     tagA_shapes: { SIGNAL_PAYLOAD_REPR, INFOUNIT_CONTENT_REPR, REF_FRAME_REPR },
     tagB_thresholds: { MATCHING_WINDOW, STABILITY_THRESHOLD, BASELINE_WINDOW, SUFFICIENT_RECURRENCE, RECORD_SCAN },
-    tagB_layers: { T1_GRACE_MAX, T3_REASK_AFTER, T4_RECOGNITION, T7_MIN_SEEN, T7_ATTENTION_SPAN, MIND_THOUGHTS_PER_CYCLE },
+    tagB_layers: { AGENCY_MATCH, T1_GRACE_MAX, T3_REASK_AFTER, T4_RECOGNITION, T7_MIN_SEEN, T7_ATTENTION_SPAN, MIND_THOUGHTS_PER_CYCLE },
     tagB_termsAndWaits: { HOLD_TERM_MS, REFUSAL_TERM_MS, NEWCOMER_TERM_MS, MODEL_TRIAL_MS, MODEL_REPLACE_TERM_MS, EXPECTATION_WAIT_CYCLES, REQUEST_WAIT_MS, DELEGATE_WAIT_MS },
     tagC_appraisalAnchor: { kind: APPRAISAL_ANCHOR_KIND, id: APPRAISAL_ANCHOR_ID },
     tagD_modeBSource: MODE_B_SOURCE,
@@ -166,6 +167,7 @@ export function collectManifest(
 
 /** Where in the manifest each value a builder may set otherwise is declared. */
 const IN_EFFECT_PLACE: Readonly<Record<string, readonly [string, string]>> = {
+  AGENCY_MATCH: ["tagB_layers", "AGENCY_MATCH"],
   MATCHING_WINDOW: ["tagB_thresholds", "MATCHING_WINDOW"],
   STABILITY_THRESHOLD: ["tagB_thresholds", "STABILITY_THRESHOLD"],
   BASELINE_WINDOW: ["tagB_thresholds", "BASELINE_WINDOW"],

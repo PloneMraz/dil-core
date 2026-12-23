@@ -26,9 +26,10 @@
 import { assertAgencyClassified } from "../../invariants/guards.js";
 import type { LayerSpec, Snapshottable } from "../layer.js";
 import type { ActivityEnvironment, AgencyTag } from "../types.js";
-import { MATCHING_WINDOW, STABILITY_THRESHOLD } from "../decisions.js";
+import { AGENCY_MATCH, MATCHING_WINDOW, STABILITY_THRESHOLD } from "../decisions.js";
 import { ALERTNESS, TRUST, axis, castVotes, rising, share, shiftedCount } from "../field.js";
 import { STORE_CHANNEL } from "./t3.js";
+import { testedAct } from "./t5.js";
 
 /** What the agent emitted this cycle. */
 export interface Emission {
@@ -90,9 +91,19 @@ export interface T2Options {
   readonly matches?: (action: unknown, value: unknown) => boolean;
 }
 
-/** Default match: structural equality (a chosen representation; overridable). */
-function jsonEqual(a: unknown, b: unknown): boolean {
+/** Default match: structural equality (`AGENCY_MATCH`, decisions.ts; overridable). */
+export function jsonEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Whether a change is what an emission did. A test of T5's carries what the mind
+ * commanded (§6.4), and what the host was handed, and reports, is the command:
+ * either form is the agent's own act.
+ */
+export function isOfEmission(action: unknown, value: unknown, matches: (action: unknown, value: unknown) => boolean = jsonEqual): boolean {
+  const act = testedAct(action);
+  return matches(action, value) || (act !== undefined && matches(act, value));
 }
 
 /**
@@ -100,7 +111,7 @@ function jsonEqual(a: unknown, b: unknown): boolean {
  * (its value the query, on the store's channel) or a datum the agent wrote coming
  * back (its value the write).
  */
-function isStoreEcho(value: unknown): boolean {
+export function isStoreEcho(value: unknown): boolean {
   if (value === null || typeof value !== "object") return false;
   const v = value as { kind?: unknown; channel?: unknown };
   return (v.kind === "query" && v.channel === STORE_CHANNEL) || v.kind === "write";
@@ -119,7 +130,7 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
   return {
     index: 2,
     consumes: [1],
-    inEffect: { MATCHING_WINDOW: window, STABILITY_THRESHOLD: stability },
+    inEffect: { MATCHING_WINDOW: window, STABILITY_THRESHOLD: stability, AGENCY_MATCH: opts.matches === undefined ? AGENCY_MATCH : "the deployment's own" },
     // §9 snapshot surface (recovery-only restore; see Snapshottable).
     snapshot: () => ({ recentEmissions: [...recentEmissions], recentReactions: [...recentReactions], cyclesRun }),
     restore(state: unknown): void {
@@ -139,11 +150,15 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
 
       // Accrue this cycle's emission into the bounded matching window. What is
       // accrued is kept whole; the field only shifts how far back it is read.
-      if (input.emitted !== null) recentEmissions.push(input.emitted.action);
-      for (const a of input.lateral ?? []) recentEmissions.push(a);
+      // What the last cycle emitted is matched whatever its number: each MUST be
+      // readable now (§6.4), and a mind that writes much would push its own act out
+      // of the window. The window is for what lags, and an echo of the store never
+      // does: it comes at the next cycle, so its emission takes no place there.
+      const justEmitted = [...(input.emitted !== null ? [input.emitted.action] : []), ...(input.lateral ?? [])];
+      for (const a of justEmitted) if (!isStoreEcho(a)) recentEmissions.push(a);
       while (recentEmissions.length > window * 2) recentEmissions.shift();
       const reach = shiftedCount(window, rising(axis(field, TRUST)));
-      const matchable = recentEmissions.slice(-reach);
+      const matchable = [...recentEmissions.slice(-reach), ...justEmitted];
       // What the body did of itself is kept the same way, and read as far back.
       for (const a of input.reactions ?? []) recentReactions.push(a);
       while (recentReactions.length > window * 2) recentReactions.shift();
@@ -159,7 +174,7 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
         } else {
           // The mind's command first; then what came from the body; what neither
           // accounts for, the region pushed.
-          agency = matchable.some((a) => matches(a, change.value))
+          agency = matchable.some((a) => isOfEmission(a, change.value, matches))
             ? "SELF_WRITTEN"
             : reacted.some((a) => matches(a, change.value))
               ? "HOST_REACTED"

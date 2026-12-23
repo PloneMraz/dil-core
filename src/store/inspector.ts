@@ -155,7 +155,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
     }
     switch (r.activityKind) {
       case "cycle-seal":
-        return `  #${i}  ${displayName(r.datum)}_[cycle-seal]  cycle=${r.activity.cycle} flow=${r.activity.flow} observed=${r.activity.observed.join(",") || "-"} scars=${r.activity.scars}${r.activity.passedOver !== undefined ? ` not thought on=${r.activity.passedOver.map((p) => p.of ?? p.entity).join(",")}` : ""}${r.activity.takenUp !== undefined ? ` thought on after waiting=${r.activity.takenUp.map((x) => x.of).join(",")}` : ""}${r.activity.did !== undefined ? ` did=${r.activity.did.map((x) => preview(x.act)).join(",")}` : ""}`;
+        return `  #${i}  ${displayName(r.datum)}_[cycle-seal]  cycle=${r.activity.cycle} flow=${r.activity.flow} observed=${r.activity.observed.join(",") || "-"} scars=${r.activity.scars}${r.activity.passedOver !== undefined ? ` not thought on=${r.activity.passedOver.map((p) => p.of ?? p.entity).join(",")}` : ""}${r.activity.takenUp !== undefined ? ` thought on after waiting=${r.activity.takenUp.map((x) => x.of).join(",")}` : ""}${r.activity.did !== undefined ? ` did=${r.activity.did.map((x) => preview(x.act)).join(",")}` : ""}${r.activity.changes !== undefined ? ` changes=${r.activity.changes.map((c) => `${c.id}:${c.agency}`).join(",")}` : ""}`;
       case "layer-exit":
         return `  #${i}  [layer-exit] ${r.datumId} @T${r.layer} (c${r.cycleMark}) ${clock(r.t)}`;
       case "provenance":

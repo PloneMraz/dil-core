@@ -12,7 +12,7 @@
 
 import type { CONTEXT_ANCHOR_DEPTH } from "./decisions.js";
 import type { TaggedDatum, Provenance, FixedTags, OpenTags } from "./tags.js";
-import type { LayerIndex } from "../invariants/types.js";
+import type { AgencyTag, LayerIndex } from "../invariants/types.js";
 import type { ModelFileNamed } from "./held-model.js";
 import { contentDigest, contentOf, diffContent, digestOf, type ContentChange } from "./content-diff.js";
 
@@ -118,6 +118,13 @@ export interface ActivityEvent {
    * its keeper. Absent: nothing was, or the seal was written before this was kept.
    */
   readonly did?: readonly { readonly act: unknown; readonly emission: number }[];
+  /**
+   * What T2 made of each change of this cycle (INV-6; v0.4.1 §6.3): the change as
+   * the host reported it, or as the agent's own store answered, and whose it is.
+   * `UNDECIDED` stands only while the line is not yet trusted. Absent: nothing was
+   * reported to change, or the seal was written before this was kept.
+   */
+  readonly changes?: readonly { readonly id: string; readonly value: unknown; readonly agency: AgencyTag }[];
   /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.

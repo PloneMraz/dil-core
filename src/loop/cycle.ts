@@ -325,6 +325,8 @@ interface LayerPass {
   readonly t7: T7Output;
   /** T2 first drew the self/environment distinction this pass (§7 crystallization). */
   readonly crystallized: boolean;
+  /** What T2 made of each change (INV-6). */
+  readonly tagged: T2Output["tagged"];
   /** Lateral emissions raised by any layer during this pass (§6.4), each bound to its issuer. */
   readonly emissions: readonly LayerEmission[];
   /** Field contributions declared by any layer during this pass (INV-7), each bound to its issuer. */
@@ -638,6 +640,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       t5: t5.output,
       t7: t7.output,
       crystallized: t2.output.crystallized,
+      tagged: t2.output.tagged,
       emissions,
       contributions,
       units: t3.output.units,
@@ -696,6 +699,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       t5: t5.output,
       t7: t7.output,
       crystallized: t2.output.crystallized,
+      tagged: t2.output.tagged,
       emissions,
       contributions,
       units: t3.output.units,
@@ -1517,6 +1521,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(takenUp.length > 0 ? { takenUp } : {}),
             ...(did.length > 0 ? { did } : {}),
+            ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency })) } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

@@ -24,6 +24,7 @@
 
 import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
+import { readAgency } from "./agency.js";
 import { readOwnActs } from "./own-acts.js";
 import { resisting } from "./first-meetings.js";
 import { readLocalModels } from "./local-models.js";
@@ -1038,6 +1039,11 @@ export function checkConformance(
     const ownActClaims: ClaimCheck[] = ownActs.asked
       ? [claim("every act a cycle's seal says the mind did is an emission of the mind's in that cycle that reached the region (§6.6, v0.4.1)", "trace", ownActs.defect !== undefined ? "fail" : "pass")]
       : [];
+    // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
+    const agency = readAgency(records);
+    const agencyClaims: ClaimCheck[] = agency.asked
+      ? [claim("every change a cycle's seal records says whose it is, none left undecided once the line was drawn, and what the agent emitted the cycle before is the agent's own (INV-6, §6.4, v0.4.1)", "trace", agency.defect !== undefined ? "fail" : "pass")]
+      : [];
     const outwardClaims: ClaimCheck[] =
       manifest?.outward !== undefined
         ? [claim("every emission that left the agent, everything sent a model outside the host, and everything the substrate did of itself names an outward channel, and a faculty, the host had declared (§9, §6.5, v0.4.0)", "trace", undeclared ? "fail" : "pass")]
@@ -1282,6 +1288,7 @@ export function checkConformance(
       ...localModelClaims,
       ...namedModelClaims,
       ...ownActClaims,
+      ...agencyClaims,
       ...openingClaims,
       ...recoveryClaims,
       ...delegationClaims,
@@ -1334,6 +1341,8 @@ export function checkConformance(
                 ? `${namedModels.defect} (§9, v0.4.1)`
               : ownActs.defect !== undefined
                 ? `${ownActs.defect} (§6.6, v0.4.1)`
+              : agency.defect !== undefined
+                ? `${agency.defect} (INV-6, §6.4, v0.4.1)`
               : unheld
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : unheldInSilence

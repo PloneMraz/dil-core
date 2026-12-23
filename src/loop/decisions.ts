@@ -56,6 +56,16 @@ export const MATCHING_WINDOW = 8;
  * enough to tolerate interleaved actions, narrow enough to stay responsive.
  */
 
+/** DECIDE@IMPL tag B — when T2 takes a change for the agent's own (or the body's). */
+export const AGENCY_MATCH =
+  "a change is the agent's own where its value is, as JSON, one of its emissions, or the command a test of T5's carries: any emission of the last cycle, and of those before it the latest MATCHING_WINDOW, shifted by trust, the store's own queries and writes not counted; else the body's, where its value is one of the body's reactions, as lately; else the region's" as const;
+/**
+ * Rationale (Plone, 2026-12-23): until then T2 set the change beside the test as T5
+ * wraps it, while the host is handed the command, so an act reported as it was
+ * commanded was tagged as the region's push; and the window counted every write, so a
+ * mind that wrote more than eight times a cycle lost its act before T2 read it.
+ */
+
 /** Cycles of matching before the self/environment line is trusted (leaves UNDECIDED). */
 export const STABILITY_THRESHOLD = 3;
 /**

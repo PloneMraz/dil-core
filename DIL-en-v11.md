@@ -300,7 +300,7 @@ These are not four new powers to be granted. They are one capacity — emission 
 
 - It leaves an externally readable trace (E4): every emission leaves a mark in the audit plane, recorded as one activity record per cycle (§9) — trace, not experience: it never becomes a scar by accumulation.
 
-- It is readable back by T2 at the next cycle as "the action just emitted," closing the agency path: emit → region returns → T1 ingests → T2 matches. An emission unreadable in this way would leave the agency-gate (INV-6) unable to classify the resulting change.
+- It is readable back by T2 at the next cycle as "the action just emitted," closing the agency path: emit → region returns → T1 ingests → T2 matches. An emission unreadable in this way would leave the agency-gate (INV-6) unable to classify the resulting change. This holds for every emission of a cycle, however many there were.
 
 - Its correctness is never scored by the emitting layer. It is judged only by the next cycle's return — a matching return leaves only the activity record; a mismatching return enters T5/T7 as a signed PredErr, becomes a ResistEvent, and holds as a scar — and, later and from outside, by a third party reading that scar. A layer that scored its own emission would be self-scoring, the exact fault INV-8 exists to forbid.
 
@@ -433,7 +433,7 @@ Builds the self-written vs. environment-pushed distinction. The first genuinely 
 | --- | --- |
 | Input | ActivityEnvironment (T1) + the action the agent just emitted (state-write / query / message) + the Signal[] state afterward |
 | Output | AgencyTag attached to every change classified as self/environment; the first-person self/environment difference |
-| Mechanism | match what the agent just wrote/emitted against the observed change: stable predicted-match → SELF_WRITTEN; a match with what the substrate did of itself (§6.3) → HOST_REACTED; neither → ENV_PUSHED |
+| Mechanism | match what the agent just wrote/emitted against the observed change: stable predicted-match → SELF_WRITTEN; a match with what the substrate did of itself (§6.3) → HOST_REACTED; neither → ENV_PUSHED. An act the mind commanded is matched as it was handed to the host; whose each change is, is recorded with the cycle (§9) |
 | Precondition | T1 has confirmed an activity-environment |
 | Postcondition (INV-6) | no change classified as self/environment leaves T2 as UNDECIDED once sufficient matching cycles have run |
 
