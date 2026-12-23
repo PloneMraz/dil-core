@@ -6,6 +6,32 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: im lặng chỉ là mismatch khi điều được kỳ vọng là một phản hồi
+**Commit:** `c593675`
+
+Plone đính chính ngày 2026-12-23: mismatch là phản hồi không khớp với kỳ vọng, nên im lặng hay vắng mặt không được khóa cứng vào khái niệm đó. Luật và code cũ còn khóa ở hai chỗ. Protocol §4 gọi một lần im lặng giữa những lần trả về là mismatch, dù kỳ vọng là gì. T7 thì tự đòi lại điều được kỳ vọng lần trước, kể cả khi mind không kết luận gì.
+
+- **Ba trường hợp.** Kỳ vọng một phản hồi: im lặng là mismatch. Kỳ vọng im lặng: im lặng thì khớp, có phản hồi mới là mismatch. Không kỳ vọng gì: không khớp cũng không lệch. Lần đầu gặp một thứ chưa từng biết vẫn là mismatch như luật cũ.
+- **T7 không kỳ vọng thay mind nữa.** Sau khi mọi thứ của chu kỳ đã đến, mind nói nó kỳ vọng gì ở từng thứ không đến (`ofMissing`, thay cho `notComing`). Quy tắc nào không trả lời câu này thì kỳ vọng gần nhất của nó vẫn đứng như trước.
+- **Vẫn ghi, vẫn học.** Im lặng mà không ai kỳ vọng gì để lại một dòng nói đúng như thế, kèm những phán đoán đã lên tiếng mà mind không kết luận theo (`unconcluded`). Nhờ vậy một agent né mismatch bằng cách không kết luận gì sẽ lộ ra trong log. Bộ kiểm đối chiếu dòng đó với phần còn lại của chu kỳ.
+- **Kỳ vọng tối thiểu của hành động** ("có gì đó trả về") được coi là khớp khi mind đã đoán im lặng cho mọi thứ có thể đến trong chu kỳ đó.
+- **Sửa kèm:** thứ do kho của chính agent gửi lại từng bị đòi như thể môi trường còn nợ; nay không đòi nữa.
+- **Luật:** protocol §3 thêm định nghĩa *Mismatch*; sửa §4 (E2), §6.3 (T7), §6.4, §6.5, §6.6 và tiêu chí 6 của §13. DIL-en-v11 sửa theo. Đề mục "An expectation waits, and silence collides" đổi thành "An expectation waits, and silence is an answer too".
+
+**Đo trước và sau** (cùng model Geera-2):
+
+| Tình huống | Vắng mặt bị ghi là mismatch, trước | Sau |
+| --- | --- | --- |
+| Mind không kết luận gì, đèn im 10 chu kỳ | 10 | 0 |
+| Một thứ chỉ gặp một lần rồi thôi | 4 | 0 |
+| Đèn tắt hẳn, 169 chu kỳ im, thứ khác vẫn đến | 4 | 1 |
+| Mọi thứ cùng im, 60 chu kỳ | 60 | 4 |
+| Một thứ đến ngẫu nhiên nửa số lần, 1.600 chu kỳ | 667 | 225 |
+
+- Dòng thứ tư đính chính mục ngay dưới: số "169 còn 4" ở đó chỉ đúng khi vẫn còn thứ khác đến. Khi tất cả cùng im, sẹo chuyển sang kỳ vọng tối thiểu của hành động.
+- 47 thế giới thử trong dil-models cho kết quả giống từng byte. Thời gian mỗi chu kỳ không đổi. 757 test, 757 đạt.
+- **Chỗ còn hở:** mind chỉ học việc một thứ có đến hay không sau khi thứ đó đã im một lần. Trước lúc đó, nó kỳ vọng thứ ấy đến khi kết luận được thứ ấy sẽ nói gì. Vì vậy một con xúc xắc có mặt suốt 60 chu kỳ, khi im lần đầu, không thành mismatch trong 13 trên 20 lượt chạy. Đèn luôn sáng thì cả 20 lượt đều thành mismatch.
+
 ### feat: sự im lặng mà mind đã đoán trước không còn là mismatch
 **Commit:** `5536e4f`
 
