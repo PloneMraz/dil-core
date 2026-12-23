@@ -1,10 +1,10 @@
 /**
- * The standing model: what reasons for the mind until its guardian sets up
+ * The standing model: what the mind reasons by until its guardian sets up
  * another (protocol v0.4.1 §6.6, §9; Plone, 2026-12-23).
  *
- * WHY THERE IS ONE. All reasoning is the model's. With nothing in its place an
+ * WHY THERE IS ONE. The mind reasons by its model and by nothing else. With none an
  * agent would learn and expect nothing by it, and nothing could fail what it
- * learned. So dil-core carries the least that reasons: a rule written by hand,
+ * learned. So dil-core carries the least that can be reasoned by: a rule written by hand,
  * short enough to be read whole, with no weights and nothing learned beforehand.
  *
  * WHAT IT DOES (`STANDING_MODEL_LAW`). It takes the guesses that speak of the thing

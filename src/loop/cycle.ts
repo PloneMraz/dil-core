@@ -1175,7 +1175,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         // `source === entity_id`: for a value-mismatch, the entity IS the resistance
         // source (the scar's source_id, cycle.ts collisions) — recorded explicitly.
         events.append(
-          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast, r.unforeseen === true, r.keptBack),
+          recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast, r.unforeseen === true, r.unconcluded),
         );
       }
       // ── Resistance readings for absences (§8, T7) ──

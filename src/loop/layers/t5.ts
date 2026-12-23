@@ -60,8 +60,8 @@ export interface T5Result {
   readonly cast?: number;
   /** Nothing the rule holds said what would come: nothing was expected, and so nothing failed (v0.4.1 §6.6, `Unforeseen`). */
   readonly unforeseen?: true;
-  /** Where it was not foreseen: the data that had said what would come, and that the rule's model kept back (`Unforeseen.keptBack`). */
-  readonly keptBack?: readonly string[];
+  /** Where it was not foreseen: the data that had said what would come, where the rule came to no conclusion (`Unforeseen.unconcluded`). */
+  readonly unconcluded?: readonly string[];
   /** It was met for the first time, and the store held nothing of it: that it came at all is the mismatch (§5). */
   readonly neverMet?: true;
 }
@@ -461,11 +461,11 @@ export interface Expecting {
 export interface Unforeseen {
   readonly unforeseen: true;
   /**
-   * What the agent has learned had said what would come, and its model, asked, gave
-   * nothing the mind could expect by (§6.6): which data spoke, by id. Nothing was
-   * expected all the same, since the mind makes up no answer in the model's place.
+   * Something the agent has learned had said what would come, and the mind, reasoning
+   * by its model, came to no conclusion it could expect by (§6.6): which data spoke,
+   * by id. Nothing was expected all the same: the gap is not filled in another way.
    */
-  readonly keptBack?: readonly string[];
+  readonly unconcluded?: readonly string[];
 }
 
 function isUnforeseen(out: InfoUnit | Expecting | Unforeseen): out is Unforeseen {
@@ -707,7 +707,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
             expectation: { predicted, confidence, recurrence: count, built_from: window.slice(), held_by: [], held_by_declared: true },
             predErr: { observed, predicted, delta: 0, signed: "+" },
             unforeseen: true,
-            ...(out.keptBack !== undefined && out.keptBack.length > 0 ? { keptBack: out.keptBack } : {}),
+            ...(out.unconcluded !== undefined && out.unconcluded.length > 0 ? { unconcluded: out.unconcluded } : {}),
           };
         }
         const predicted = isExpecting(out) ? out.predicted : out;

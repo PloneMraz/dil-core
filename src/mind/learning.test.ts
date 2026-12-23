@@ -1,8 +1,8 @@
 /**
- * Learning is the mind's (protocol v0.4.1 §6.6; Plone, 2026-12-22, 2026-12-23): it
- * finds what repeats, guesses from it, is told by the region whether the guess held,
- * and does it the same whatever model stands beside it, and with none. What it
- * learned is in the store, in a form read without a model. What a model adds to it,
+ * The mind learns (protocol v0.4.1 §6.6; Plone, 2026-12-22, 2026-12-23): it finds what
+ * repeats, guesses from it, is told by the region whether the guess held, and does it
+ * the same whatever model it reasons by, and with none set up. What it learned is in
+ * the store, in a form read without a model. What it concludes from that,
  * reasoning.test.ts; how a guess is found, finding.test.ts.
  */
 
@@ -32,7 +32,7 @@ test("with no model set up it learns, and expects by the standing one: what alte
   assert.notEqual(c6.verdict, "fail", c6.detail);
 });
 
-test("it learns the same whatever model stands beside it: a change of model changes nothing of how it learns", () => {
+test("it learns the same whatever model it reasons by: a change of model changes nothing of how it learns", () => {
   const learned = (model: Parameters<typeof fixtureAgent>[0]) => {
     const a = fixtureAgent(model);
     for (const [i, v] of turns(40, "green", "green", "red", "green", "green", "red", "blue").entries()) a.step(["lamp", v], ["door", i % 3 === 0 ? "open" : "shut"]);

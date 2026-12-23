@@ -429,10 +429,10 @@ export interface ExpectationActivity {
   readonly unforeseen?: true;
   /**
    * Only beside `unforeseen`: the guesses, by id, that had said what would come, where
-   * the agent's model was asked and gave nothing to expect by (v0.4.1 §6.6). It is a
-   * fault of the model's, and a record of it.
+   * the mind reasoned by its model and came to no conclusion to expect by (v0.4.1
+   * §6.6). The model in place then does not do what it is for, and this is the record.
    */
-  readonly keptBack?: readonly string[];
+  readonly unconcluded?: readonly string[];
 }
 
 /**
@@ -1506,14 +1506,14 @@ export function recordExpectation(
   heldBy: readonly string[] = [],
   cast?: number,
   unforeseen = false,
-  keptBack: readonly string[] = [],
+  unconcluded: readonly string[] = [],
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
     ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
     ...(cast !== undefined ? { cast } : {}),
     ...(unforeseen ? { unforeseen: true as const } : {}),
-    ...(keptBack.length > 0 ? { keptBack: [...keptBack] } : {}),
+    ...(unconcluded.length > 0 ? { unconcluded: [...unconcluded] } : {}),
   };
 }
 

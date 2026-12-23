@@ -1,12 +1,13 @@
 /**
- * How the mind asks its model to reason, and what it makes of the answer
- * (protocol v0.4.1 §6.6, "All reasoning is the model's"; Plone, 2026-12-23). When it is
- * asked is told in learning.ts and declared in decisions.ts (`REASONING_LAW`).
+ * How the mind reasons: by its model, and by nothing else (protocol v0.4.1 §6.6;
+ * Plone, 2026-12-23). When it does is told in learning.ts and declared in
+ * decisions.ts (`REASONING_LAW`).
  *
- * NOTHING IS TAKEN ON A MODEL'S WORD. A conclusion names what it rests on, among
+ * A CONCLUSION IS HELD TO WHAT IT RESTS ON, since the model is the part that can be
+ * replaced, by a file the rest of the mind has not seen. It names what it rests on, among
  * what the model was shown; it is of the entity asked about, or of its like; and it
- * says a value the agent has met. So a model has no way to have the agent expect
- * a thing it has not met. One that does not hold to this is as if none was given; an
+ * says a value the agent has met. So no model can bring the agent to expect
+ * a thing it has not met. A conclusion that does not hold to this is as if none was given; an
  * answer that is no conclusion at all stops the loop.
  */
 
@@ -22,7 +23,7 @@ export class ModelAnswerError extends Error {
 }
 
 export interface Reasoning {
-  /** What the model concludes; null: nothing, or nothing the mind can expect by. */
+  /** What the mind concludes by its model; null: nothing, or nothing it can expect by. */
   conclude(question: Question): Conclusion | null;
   report(): { readonly concluded: number; readonly refused: number };
 }
@@ -44,7 +45,7 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
   let concluded = 0;
   let refused = 0;
 
-  /** The model works on a copy: what it does with what it is shown reaches nothing the mind holds. */
+  /** The model works on a copy: what it does with what it is shown reaches nothing else the mind holds. */
   function conclude(question: Question): Conclusion | null {
     if (question.learned.length === 0) return null;
     const answer = model.concludes(structuredClone(question));

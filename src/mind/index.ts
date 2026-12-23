@@ -20,7 +20,7 @@ export type {
 } from "./model.js";
 // v0.4.1 §6.6: what reasons until another model is set up.
 export { standingModel } from "./models/standing.js";
-// v0.4.1 §6.6: learning is the mind's, and so is the form of what is learned.
+// v0.4.1 §6.6: learning is done by the part of the mind that stays when its model is changed, and the form of what is learned is that part's.
 export { ModelAnswerError } from "./reasoning.js";
 export { MIND_TAGS, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
 export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";

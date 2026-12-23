@@ -1,18 +1,18 @@
 /**
- * How the agent learns (protocol v0.4.1 §6.6, "Learning is the mind's"; Plone,
- * 2026-12-22, 2026-12-23). The mind guesses what will come from what it has met, is
+ * How the agent learns (protocol v0.4.1 §6.6, "The mind learns and reasons";
+ * Plone, 2026-12-22, 2026-12-23). The mind guesses what will come from what it has met, is
  * told by the region's return which guesses held, and guesses anew where none did.
- * All of it is done here and in finding.ts, the same whatever model stands in the
- * model's place.
+ * All of it is done here and in finding.ts, the same whatever model the mind
+ * reasons by.
  *
- * THE MODEL REASONS, and all reasoning is its own (model.ts, reasoning.ts). What will
- * come is concluded by it, from what was learned; the mind chooses nothing among its
- * guesses and expects by none of itself. The mind does try every guess against what
- * returns, which is not to reason from it: it is how it is told. So it knows, too,
- * where a guess had said what would come and the model kept that back.
+ * THE MIND REASONS BY ITS MODEL, and by nothing else (model.ts, reasoning.ts): from
+ * what was learned to what will come. Nothing here chooses among the guesses, or
+ * expects by one. Every guess is tried against what returns, which is not to reason
+ * from it: it is how it is told. So it is known, too, where a guess had said what
+ * would come and no conclusion was reached.
  *
  * NOTHING HERE IS A REWARD. A guess is told as held or failed so that the mind
- * knows which to hand on to its model, and for nothing else. The model is shown how often each
+ * knows which to reason from, and for nothing else. The model is shown how often each
  * guess held, since a conclusion is as good as what it rests on; it is told nothing
  * of how its conclusions fare, and the mind chooses no action by a tally (INV-8). An
  * agent that sought to be right would go where nothing contradicts it. (A model that
@@ -49,7 +49,7 @@ export interface Tally {
 export type GuessDatum = Guess & Tally;
 export type AlikeDatum = Alike & Tally;
 
-/** What the model concluded will come, and the data that is. */
+/** What the mind concluded will come, and the data that is. */
 export interface Foreseen {
   readonly value: unknown;
   readonly heldBy: readonly string[];
@@ -57,12 +57,12 @@ export interface Foreseen {
 
 /** What is known of a thing before it returns. */
 export interface Before {
-  /** What the guesses handed on say by themselves, or by a likeness: whether to look for another is told by these alone, so that no model changes what is learned. */
+  /** What the guesses reasoned from say by themselves, or by a likeness: whether to look for another is told by these alone, so that no model changes what is learned. */
   readonly said: readonly unknown[];
-  /** What the model concluded; null: nothing the mind can expect by, or it was not asked. */
+  /** What was concluded; null: nothing the mind can expect by, or it did not reason. */
   readonly concluded: Foreseen | null;
-  /** The guesses of the thing itself that spoke, where the model was asked and gave nothing to expect by. */
-  readonly keptBack: readonly string[];
+  /** The guesses of the thing itself that spoke, where the mind reasoned and came to nothing to expect by. */
+  readonly unconcluded: readonly string[];
 }
 
 /** The views of the store the mind learns through, in one cycle. */
@@ -222,7 +222,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
 
   const trusts = (t: Tally): boolean => count(t.lately).held > count(t.lately).failed;
 
-  /** What the model is asked from: what happened, and what was learned and lately held. */
+  /** What the mind reasons from: what happened, and what was learned and lately held. */
   function question(entityId: string, v: Views): Question {
     const learned = ids("guess", false).flatMap((id): Learned[] => ((g) => (g !== undefined && trusts(g) ? [{ ...g, id }] : []))(guessAt(id, v)));
     const likenesses = ids("alike", false).flatMap((id): Likeness[] => ((a) => (a !== undefined && trusts(a) ? [{ ...a, id }] : []))(alikeAt(id, v)));
@@ -247,7 +247,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       return {
         said: [...handed, ...like].map((s) => s.value),
         concluded: c === null ? null : { value: c.value, heldBy: c.from },
-        keptBack: reason && c === null ? handed.map((s) => s.id) : [],
+        unconcluded: reason && c === null ? handed.map((s) => s.id) : [],
       };
     },
     met(entityId, value, unit, v) {

@@ -1,13 +1,13 @@
 /**
- * What a model is to the mind: the part of the mind that computes, and the place
- * it takes.
+ * What a model is to the mind: the part of the mind it reasons by, and the place
+ * that part takes.
  *
  * WHO FILLS THE PLACE. dil-core favours no kind of model (protocol v0.4.1 §3): it
  * says what one is asked and what it may answer (`Model`), and whoever deploys an
  * agent chooses it: one that runs inside the host, and whose training data has been
- * examined and verified (§9, §11). Until one is set up the standing model reasons
- * (models/standing.ts; Plone, 2026-12-23): a short rule, carried with the
- * implementation, so that an agent is never without what reasons for it.
+ * examined and verified (§9, §11). Until one is set up the mind reasons by the standing
+ * model (models/standing.ts; Plone, 2026-12-23): a short rule, carried with the
+ * implementation, so that an agent is never without something to reason by.
  *
  * On a store one is given as files (`loadModel`, load.ts): the log names it by their
  * digest, and the loop starts with no other (§9, "Replacing the model").
@@ -20,21 +20,22 @@
  * §4), not the self. Another model changes how well the mind thinks, not what
  * it is.
  *
- * A MODEL REASONS, AND ONLY REASONS, AND ALL REASONING IS ITS OWN (protocol §6.6;
- * Plone, 2026-12-23). Learning is the mind's: it finds what repeats, guesses, is told
- * by the region, counts (learning.ts, finding.ts), the same way whatever model stands
- * here. The model is handed what was learned and what happened, and asked one thing:
- * what this entity will return (`concludes`). How it gets there is its own affair:
- * from what one guess says by itself; from weighing several that say different
- * things; from one thing put in the place of another it is like; through more steps
- * than one; or back from what happened to what must have been. The mind expects
- * nothing of its own beside it.
+ * ONE MIND LEARNS AND REASONS (protocol §6.6; Plone, 2026-12-23). It learns by the
+ * part of it that stays: it finds what repeats, guesses, is told by the region, counts
+ * (learning.ts, finding.ts), the same way whatever model it has. It reasons by its
+ * model, and by nothing else: from what was learned and what happened to what this
+ * entity will return (`concludes`). The way there is the model's to find: from what one
+ * guess says by itself; from weighing several that say different things; from one
+ * thing put in the place of another it is like; through more steps than one; or back
+ * from what happened to what must have been. The line between the two parts is there so
+ * that a change of model changes neither what was learned nor how the agent learns.
  *
- * Its answer is a conclusion, resting on guesses it names. The mind expects by it,
- * and never writes it down as learned. Where a guess says by itself what will come,
- * the model is not to keep it back: the log would say that it did. It is not told how
- * its conclusions fare, and is given no reward. It is to keep nothing: asked the same
- * again, it answers the same.
+ * What it comes to is a conclusion, resting on guesses it names. The mind expects by
+ * it, and never writes it down as learned. Where a guess says by itself what will come,
+ * a model is to conclude something, however doubtful: otherwise the log says that no
+ * conclusion was reached, and what had spoken. A model is not told how its conclusions
+ * fare, and is given no reward. It is to keep nothing: asked the same again, it answers
+ * the same.
  *
  * Commands are still the model's to propose (`propose`): who chooses an action is
  * not settled (Plone, 2026-12-22). There it is handed more, the store to read
@@ -173,8 +174,8 @@ export interface Model {
   readonly name?: string;
   /**
    * What this entity will return, reasoned from what was learned; null: nothing
-   * learned bears on it. Where a guess it was shown says so by itself, null keeps
-   * back what the agent knows, and the log says that it did.
+   * learned bears on it. Where a guess it was shown says so by itself, null leaves
+   * unsaid what the agent knows, and the log says that nothing was concluded.
    */
   concludes(question: Question): Conclusion | null;
   /** What to do next, on an arrival; null: nothing to command. */

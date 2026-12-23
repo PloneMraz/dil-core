@@ -11,12 +11,12 @@
  *
  * WHAT IT DOES, whatever its model:
  *
- *   - **Expects** — by what its model concludes from what the agent has learned and
- *     the store holds, and what was met before (learning.ts, reasoning.ts); never from
- *     the answer, which is looked at only once the expectation is made (INV-8). It
- *     expects nothing of its own beside that. Where nothing learned says what will
- *     come, it says so: the arrival was not foreseen. Where a guess did say and the
- *     model gave nothing to expect by, the log says that it kept back.
+ *   - **Expects** — by what it concludes, reasoning by its model from what the agent has
+ *     learned and the store holds, and what was met before (learning.ts, reasoning.ts);
+ *     never from the answer, which is looked at only once the expectation is made
+ *     (INV-8). It expects by nothing beside that. Where nothing learned says what will
+ *     come, it says so: the arrival was not foreseen. Where a guess did say and no
+ *     conclusion was reached, the log says so, and what had spoken.
  *   - **Looks** — each guess that spoke of what came is told whether it held.
  *   - **Thinks** on an expectation that failed, as many times a cycle as its
  *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL). It looks for what would
@@ -60,11 +60,11 @@ export interface MindReport {
   readonly thoughts: number;
   /** Guesses and likenesses it found and took. */
   readonly taken: number;
-  /** What its model concluded: expected by, and refused because it did not rest on what was learned. */
+  /** What it concluded: expected by, and refused because it did not rest on what was learned. */
   readonly concluded: number;
   readonly refused: number;
-  /** Arrivals of which something learned had said what would come, and its model gave nothing to expect by. */
-  readonly keptBack: number;
+  /** Arrivals of which something learned had said what would come, and no conclusion was reached to expect by. */
+  readonly unconcluded: number;
   readonly commands: readonly { readonly cycle: number; readonly proposal: Proposal }[];
 }
 
@@ -111,7 +111,7 @@ export function createMind(model: Model = standingModel): Mind {
   let expectations = 0;
   let held = 0;
   let unforeseen = 0;
-  let keptBack = 0;
+  let unconcluded = 0;
   let thoughts = 0;
   const commands: { cycle: number; proposal: Proposal }[] = [];
   // The cycle the mind last thought in, with how often: on what failed, and on what was not foreseen.
@@ -172,7 +172,7 @@ export function createMind(model: Model = standingModel): Mind {
     // 1. Expect, from what was met before (INV-8). Where one was cast earlier for
     // this return, that is the expectation, and none is formed beside it (§6.4);
     // what the guesses say is still set beside what comes, for their tally.
-    // Otherwise it is what the model concludes from what was learned (§6.6).
+    // Otherwise it is what the mind concludes, by its model, from what was learned (§6.6).
     const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
     const says = views !== null ? learning.expect(entityId, views, cast === undefined) : null;
     const guessed = says?.concluded ?? null;
@@ -180,10 +180,10 @@ export function createMind(model: Model = standingModel): Mind {
     const foreseen = cast !== undefined || views === null || guessed !== null;
     const predicted =
       stood !== undefined && typeof stood !== "string" ? stood : guessed !== null ? withValue(observed, returning(entityId, guessed.value, last)) : standing;
-    const out: InfoUnit | Expecting | Unforeseen = views === null ? predicted : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true, ...(says!.keptBack.length > 0 ? { keptBack: says!.keptBack } : {}) };
+    const out: InfoUnit | Expecting | Unforeseen = views === null ? predicted : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true, ...(says!.unconcluded.length > 0 ? { unconcluded: says!.unconcluded } : {}) };
     if (foreseen) expectations += 1;
     else unforeseen += 1;
-    if (says !== null && says.keptBack.length > 0) keptBack += 1;
+    if (says !== null && says.unconcluded.length > 0) unconcluded += 1;
 
     // 2. Look.
     const value = valueOf(observed);
@@ -266,7 +266,7 @@ export function createMind(model: Model = standingModel): Mind {
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),
-    report: () => ({ expectations, held, unforeseen, keptBack, thoughts, ...learning.report(), commands: [...commands] }),
+    report: () => ({ expectations, held, unforeseen, unconcluded, thoughts, ...learning.report(), commands: [...commands] }),
   };
 }
 

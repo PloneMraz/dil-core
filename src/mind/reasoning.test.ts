@@ -1,8 +1,9 @@
 /**
- * All reasoning is the model's (protocol v0.4.1 §6.6; Plone, 2026-12-23): from what the
- * mind learned it concludes what will come. The mind expects by a conclusion that
- * rests on what was learned, and by nothing of its own; writes none down; says where
- * the model kept back what was learned; and the region tells whether it held.
+ * The mind reasons by its model, and by nothing else (protocol v0.4.1 §6.6; Plone,
+ * 2026-12-23): from what it learned it concludes what will come. It expects by a
+ * conclusion that rests on what was learned, and by nothing beside it; writes none down;
+ * says where none was reached though a guess had spoken; and the region tells whether
+ * it held.
  */
 
 import { test } from "node:test";
@@ -85,7 +86,7 @@ test("a conclusion that fails scars what it rested on, and is written nowhere as
   assert.deepEqual(a.guesses().map((g) => [g.id, g.held, g.failed]), before, "neither guess spoke by itself, so neither is told that it failed");
 });
 
-test("the mind chooses nothing among its guesses: what the model concludes is what is expected, and the learning is the same", () => {
+test("the mind reasons by its model alone: what is concluded is what is expected, and the learning is the same with another", () => {
   /** It goes by whichever of the guesses that speak it was shown last. */
   const last: Model = { name: "the last", concludes: (q) => q.learned.flatMap((g) => ((c) => (c === null ? [] : [c]))(standingModel.concludes({ ...q, learned: [g], likenesses: [] }))).at(-1) ?? null };
   const run = (model: Model | undefined) => {
@@ -97,29 +98,29 @@ test("the mind chooses nothing among its guesses: what the model concludes is wh
   const [a, b] = [run(last), run(undefined)];
   assert.notEqual(a.marks(), b.marks());
   assert.deepEqual(a.guesses(), b.guesses());
-  const { concluded, expectations, keptBack } = a.mind().report();
-  // Beside what was concluded there is one expectation, and it is not the mind's: that what was never met does not come.
-  assert.deepEqual([expectations, keptBack], [concluded + 1, 0]);
+  const { concluded, expectations, unconcluded } = a.mind().report();
+  // Beside what was concluded there is one expectation, and it is no conclusion: that what was never met does not come.
+  assert.deepEqual([expectations, unconcluded], [concluded + 1, 0]);
 });
 
-test("a model that keeps back what was learned spares itself no notice: the log says that it did, and what had spoken", () => {
+test("where a guess had spoken and no conclusion is reached, the log says so, and what had spoken", () => {
   for (const [answer, refused] of [[(): null => null, false], [(): Conclusion => ({ value: "sun", from: ["nothing it was shown"] }), true]] as const) {
-    const a = fixtureAgent({ name: "keeps back", concludes: answer });
+    const a = fixtureAgent({ name: "concludes nothing", concludes: answer });
     for (let i = 0; i < 14; i++) a.step(["sky", i % 2 === 0 ? "sun" : "rain"]);
     const e = last(a, "sky");
-    assert.deepEqual([e.unforeseen, e.delta, e.heldBy], [true, 0, undefined], "the mind makes up no answer in its place");
-    assert.ok(e.keptBack!.length > 0 && e.keptBack!.every((id) => a.guesses().some((g) => g.id === id && g.then.of === "sky" && !g.aside)));
+    assert.deepEqual([e.unforeseen, e.delta, e.heldBy], [true, 0, undefined], "the gap is not filled in another way");
+    assert.ok(e.unconcluded!.length > 0 && e.unconcluded!.every((id) => a.guesses().some((g) => g.id === id && g.then.of === "sky" && !g.aside)));
     assert.deepEqual(deserializeEventRecord(serializeEventRecord(e)), e);
     const r = a.mind().report();
-    assert.deepEqual([r.keptBack > 0, r.refused > 0], [true, refused]);
+    assert.deepEqual([r.unconcluded > 0, r.refused > 0], [true, refused]);
     assert.equal(checkConformance(a.events).results.filter((x) => x.verdict === "fail" && x.id !== "7").length, 0);
     a.events.append({ ...e, unforeseen: undefined } as unknown as ExpectationActivity);
-    assert.ok(checkConformance(a.events).results.some((x) => x.verdict === "fail" && x.detail.includes("kept back")));
+    assert.ok(checkConformance(a.events).results.some((x) => x.verdict === "fail" && x.detail.includes("no conclusion")));
   }
-  // Where nothing learned speaks, there is nothing to keep back.
+  // Where nothing learned speaks, there is nothing to conclude from.
   const none = fixtureAgent({ name: "says nothing", concludes: () => null });
   for (let i = 0; i < 8; i++) none.step(["dice", `n-${i}`]);
-  assert.equal(none.mind().report().keptBack, 0);
+  assert.equal(none.mind().report().unconcluded, 0);
 });
 
 test("it is shown what happened and what was learned, never what is arriving; and what it does with it reaches nothing", () => {

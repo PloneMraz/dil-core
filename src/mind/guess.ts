@@ -1,11 +1,11 @@
 /**
  * What the agent has learned, in the form its mind keeps it in: a guess, "when
  * these things hold, this is expected of this entity" (protocol v0.4.1 §6.6,
- * "Learning is the mind's"; Plone, 2026-12-22).
+ * "The mind learns and reasons"; Plone, 2026-12-22).
  *
- * The form is the mind's and not a model's. So a guess is read, applied and set
- * beside what returned without the model that suggested it, and a model put in
- * another's place finds everything the agent learned in a form it can use.
+ * The form belongs to the part of the mind that stays when its model is changed. So a
+ * guess is read, applied and set beside what returned without any model, and a new
+ * one finds everything the agent learned in a form it can work from.
  *
  * WHAT A GUESS CAN SAY is bounded by the comparisons below: same, different,
  * more, less, of values; before, after, of returns. They say how two things met

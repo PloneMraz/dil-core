@@ -1,8 +1,8 @@
 /**
- * How the mind finds what to guess (protocol v0.4.1 §6.6, "Learning is the
- * mind's"; Plone, 2026-12-23): what repeats in what happened, what tells the times
- * a thing came from the times it did not, and what can stand for what. It is the
- * mind's own rule, the same whatever model stands beside it.
+ * How the mind finds what to guess (protocol v0.4.1 §6.6, "The mind learns
+ * and reasons"; Plone, 2026-12-23): what repeats in what happened, what tells the
+ * times a thing came from the times it did not, and what can stand for what. It is done
+ * by the part of the mind that stays, the same whatever model it reasons by.
  *
  * IT BEGINS WITH THE SIMPLEST and adds a condition only where the guess collided
  * with something that happened, one at a time, the one that parts the times it

@@ -380,9 +380,9 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.activityKind === "expectation" && rec.unforeseen === true && (rec.delta !== 0 || rec.heldBy !== undefined || rec.cast !== undefined)) {
       return "an arrival said not to have been foreseen shows an expectation: what held it, or that it failed";
     }
-    // What a model kept back (v0.4.1 §6.6) is said of an arrival for which nothing was expected, and names what had spoken.
-    if (rec.activityKind === "expectation" && rec.keptBack !== undefined && (rec.unforeseen !== true || !Array.isArray(rec.keptBack) || rec.keptBack.length === 0 || !rec.keptBack.every((id) => typeof id === "string" && id.length > 0))) {
-      return "a model is said to have kept back what was learned, and the line shows an expectation, or not what had spoken";
+    // That no conclusion was reached though something learned had spoken (v0.4.1 §6.6) is said of an arrival for which nothing was expected, and names what had spoken.
+    if (rec.activityKind === "expectation" && rec.unconcluded !== undefined && (rec.unforeseen !== true || !Array.isArray(rec.unconcluded) || rec.unconcluded.length === 0 || !rec.unconcluded.every((id) => typeof id === "string" && id.length > 0))) {
+      return "no conclusion is said to have been reached though something learned had spoken, and the line shows an expectation, or not what had spoken";
     }
     if (rec.activityKind === "entry") {
       // An entry embeds the datum as it entered (v0.4.0): its tag set is the

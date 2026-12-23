@@ -1,6 +1,6 @@
 /**
  * Whether what happened speaks for a guess, or could as well be chance (protocol
- * v0.4.1 §6.6, "Learning is the mind's"; Plone, 2026-12-23).
+ * v0.4.1 §6.6, "The mind learns and reasons"; Plone, 2026-12-23).
  *
  * WHY IT IS ASKED. The mind looks among very many guesses, and is shown few
  * returns. Some of so many fit by luck, and one chosen because it fits looks right
