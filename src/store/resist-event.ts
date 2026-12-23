@@ -123,6 +123,12 @@ export interface ActivityEvent {
   /** The effectors by which a command waited for the body's answer, and had none by the end of this cycle (§6.4). Absent: none did. */
   readonly unsaid?: readonly string[];
   /**
+   * What this cycle found silent (§6.4): of what a return was expected, and the place of the
+   * scar it left. The mind is told of it in the next, and what it keeps of what happened is made again
+   * from this (§6.6). Absent: nothing was, or the seal was written before this was kept.
+   */
+  readonly silent?: readonly { readonly entity: string; readonly scar: number }[];
+  /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
    * Absent on records written before it was kept.

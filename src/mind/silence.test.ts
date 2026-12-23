@@ -73,13 +73,13 @@ test("a silence reaches the mind the cycle after it was found, naming the record
   assert.deepEqual(heard(events), [{ cycle: 4, records: [seq] }], "a record read, and recorded as read");
 });
 
-test("a model that hears no silence is not told, and the log claims no reading", () => {
+test("the mind is told of a silence though its model hears none, and the log says it read of it", () => {
   const { step, events } = world({ propose: () => null });
   learnRed(step);
   step(true);
   step(false);
   assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[3, "absence"], [3, "absence"]], "the cycle's own, and the guess it was expected by");
-  assert.deepEqual(heard(events), []);
+  assert.deepEqual(heard(events).map((r) => r.cycle), [4], "what does not come is learned from whatever the model (§6.6)");
 });
 
 test("it may act on a silence though nothing arrives, and a region that stays silent is thought on once", () => {

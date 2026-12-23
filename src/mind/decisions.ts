@@ -10,13 +10,13 @@ export const MIND_THOUGHTS_PER_CYCLE = 1;
  * and one thought a cycle is the least that lets every cycle's collision reach
  * it. The field's alertness shifts it (loop/decisions.ts FIELD_READING_LAW):
  * rounded, 1 at NEUTRAL and below, 2 at full alertness. Tunable, NOT derived.
- * What was not foreseen has as many of its own, and so have the silences of the
- * cycle before (mind/silences.ts), so that no kind takes another's.
+ * What was not foreseen has as many of its own, so has whether a thing comes (mind/coming.ts),
+ * and so have the silences the model is asked of (mind/silences.ts), so that no kind takes another's.
  */
 
 /** DECIDE@IMPL — which of what waits is thought on (mind/waiting.ts). */
 export const THOUGHT_ORDER_LAW =
-  "a thought goes to the thing that has waited longest, of those that failed what was learned and of those not foreseen, each kind apart; a thing left without one waits with its latest return, in the place it has; one that has returned but once in what the mind keeps at hand has nothing to be found in it, and gets a thought only where no other waits; what is no longer at hand waits no more" as const;
+  "a thought goes to the thing that has waited longest, of those that failed what was learned of those not foreseen, and of those whose coming or silence was not, each kind apart; a thing left without one waits with its latest return, or silence, in the place it has; one that has returned but once in what the mind keeps at hand has nothing to be found in it, and gets a thought only where no other waits; what is no longer at hand waits no more" as const;
 /**
  * Rationale (Plone, 2026-12-23): what the host lists first took every thought. A
  * thing that turns at random is never foreseen, so with three such before it one
@@ -67,6 +67,17 @@ export const OWN_ACT_LAW =
  * needed no change. From what was commanded alone the mind would learn of an act the
  * hand never did; so it learns from the body's report, and only from what T2 told to
  * be its own.
+ */
+
+/** DECIDE@IMPL tag J — how what did not come is among what the mind learns from (mind/coming.ts). */
+export const COMING_LAW =
+  "each silence of a thing a return was expected of is among what happened, as something of coming:<the thing> with false, after all that returned in the cycle that found it and before what was done then; and each return of a thing that has been silent in what is kept, there with true, before what it said; whether a thing comes is guessed of apart from what it says, by the same rules, and has thoughts of its own; the silence of a way an act went out by is of no thing, and the body's missing word is told among the acts; what returns under such a name is not learned from" as const;
+/**
+ * Rationale (Plone, 2026-12-23; §6.4, §6.6): a lamp that is out for good and returned nothing was
+ * found silent every cycle, and after 170 of them the mind still concluded that a
+ * press would light it: the scars stood in the log and nothing was learned from them.
+ * A silence kept as a value of the thing would have undone what is learned of what
+ * the thing says (79 of 320 foreseen, against all 320), so the two are apart.
  */
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
@@ -144,7 +155,7 @@ export const MIND_FITS_LATELY = 4;
  * and at once where nothing speaks against it. Tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — how many of the latest returns, and of each effector's latest acts, the mind keeps at hand, looks for guesses in, and reasons from. */
+/** DECIDE@IMPL tag J — how many of the latest returns, of the latest silences, and of each effector's latest acts, the mind keeps at hand, looks for guesses in, and reasons from. */
 export const MIND_SHOWN = 64;
 /**
  * Rationale: long enough for a regularity among a few things to come round some

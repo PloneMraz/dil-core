@@ -121,9 +121,12 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   while (daemon.step());
   assert.deepEqual(thoughts, ["a", "b"], "one a cycle, the one passed over next");
   // What was met for the first time is passed over too, being more than one thought's worth.
-  const got = passed(events).filter((p) => p.cycle > 0 && p.unforeseen === undefined);
+  const left = passed(events).filter((p) => p.cycle > 0 && p.unforeseen === undefined);
+  // What the model was not asked of bears the thing's name; what was not learned from, the name whether it comes is kept under.
+  const got = left.filter((p) => !p.entity.startsWith("coming:"));
   assert.deepEqual(got.map((p) => [p.cycle, p.entity, p.why]), [[3, "b", "allowance"], [4, "a", "thought-on-before"]]);
-  for (const p of got) {
+  assert.deepEqual(left.filter((p) => p.entity.startsWith("coming:")).map((p) => [p.cycle, p.entity, p.why]), [[3, "coming:b", "allowance"], [4, "coming:a", "allowance"], [4, "coming:b", "allowance"]]);
+  for (const p of left) {
     const scar = events.all()[Number(p.of!.slice("event:".length))]!;
     assert.ok(scar.kind === "scar" && scar.event.mismatch_kind === "absence" && scar.anchor.cycle === p.cycle - 1);
   }

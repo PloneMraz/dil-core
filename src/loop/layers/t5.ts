@@ -663,7 +663,9 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       if (predict.onSilence !== undefined && input.silences !== undefined && input.silences.length > 0) {
         for (const s of input.silences) heard.push(s.scar);
         predict.onSilence(input.silences, {
-          contribute, ask, write, test, field, said, expect, passOver,
+          contribute, ask, write, test, field, said, expect, passOver, takeUp,
+          ...(input.effectors !== undefined ? { effectors: input.effectors } : {}),
+          ...(body !== undefined ? { body } : {}),
           ...(input.view !== undefined ? { read: input.view } : {}),
           ...(input.record !== undefined ? { record: input.record } : {}),
           window: (entityId) => (windows.get(entityId) ?? []).slice(-windowNow),
@@ -671,7 +673,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       }
       const tried: TrialAnswer[] = [];
       if (beside !== null && input.silences !== undefined) {
-        const answer = trySilences(beside, input.silences, (entityId) => (windows.get(entityId) ?? []).slice(-windowNow), field, input.trial ?? {});
+        const answer = trySilences(beside, input.silences, (entityId) => (windows.get(entityId) ?? []).slice(-windowNow), field, input.trial ?? {}, input.effectors, body);
         if (answer !== null) tried.push(answer);
       }
       const results = bound.map((b): T5Result => {

@@ -123,7 +123,7 @@ export interface Likeness extends Alike, Tally {
 export interface Question {
   /** The entity whose next return is asked for. */
   readonly of: string;
-  /** What happened, oldest first: what returned, and what the agent did, or did not do, as `own act:<effector>` (decisions.ts, OWN_ACT_LAW). */
+  /** What happened, oldest first: what returned, and what the agent did, or did not do, as `own act:<effector>` (decisions.ts, OWN_ACT_LAW); and, of a thing that has been silent, whether it came, as `coming:<the thing>` with true or false (COMING_LAW). It may be asked of that too. */
   readonly happened: readonly Happening[];
   /** What the agent has learned, but for what lately failed as often as it held. */
   readonly learned: readonly Learned[];

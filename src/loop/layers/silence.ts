@@ -16,7 +16,9 @@
 
 import type { ContributeFn } from "../layer.js";
 import type { InfoUnit, ModField } from "../types.js";
-import type { AskFn, ExchangeFn, ExpectFn, PassOverFn, RecordView, StoreView, TestFn, WriteFn } from "./t5.js";
+import type { BodyWord } from "../acts.js";
+import type { EffectorDeclared } from "../../store/resist-event.js";
+import type { AskFn, ExchangeFn, ExpectFn, PassOverFn, RecordView, StoreView, TakeUpFn, TestFn, WriteFn } from "./t5.js";
 
 /** The purpose the reading of a silence is recorded under. */
 export const SILENCE_PURPOSE = "silence" as const;
@@ -46,6 +48,9 @@ export interface SilenceMeans {
   readonly said: ExchangeFn;
   readonly expect: ExpectFn;
   readonly passOver: PassOverFn;
+  readonly takeUp: TakeUpFn;
+  readonly effectors?: readonly EffectorDeclared[];
+  readonly body?: BodyWord;
   /** What an entity returned before, oldest first, as an arrival's window. */
   readonly window: (entityId: string) => readonly InfoUnit[];
 }

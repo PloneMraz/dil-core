@@ -180,6 +180,8 @@ export function trySilences(
   window: (entityId: string) => readonly InfoUnit[],
   field: ModField,
   views: TrialViews,
+  effectors?: readonly EffectorDeclared[],
+  body?: BodyWord,
 ): TrialAnswer | null {
   const hear = rule.onSilence;
   if (hear === undefined || silences.length === 0) return null;
@@ -187,7 +189,9 @@ export function trySilences(
     hear(
       silences.map((s) => (s.predicted !== undefined ? { ...s, predicted: m.copy(s.predicted) } : { ...s })),
       {
-        contribute: m.contribute, ask: m.ask, write: m.write, test: m.test, field: structuredClone(field), said: m.said, expect: m.expect, passOver: m.passOver,
+        contribute: m.contribute, ask: m.ask, write: m.write, test: m.test, field: structuredClone(field), said: m.said, expect: m.expect, passOver: m.passOver, takeUp: m.takeUp,
+        ...(effectors !== undefined ? { effectors: structuredClone(effectors) } : {}),
+        ...(body !== undefined ? { body: structuredClone(body) } : {}),
         ...(m.read !== undefined ? { read: m.read } : {}),
         ...(m.record !== undefined ? { record: m.record } : {}),
         window: (entityId) => window(entityId).map(m.copy),

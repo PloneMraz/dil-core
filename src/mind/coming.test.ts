@@ -1,0 +1,202 @@
+/**
+ * What does not come is learned from (protocol §6.4, §6.6; mind/coming.ts): whether a thing
+ * comes, apart from what it says when it does.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+
+import { fixtureAgent } from "./fixture-agent.js";
+import { isOwnAct, type Happening } from "./guess.js";
+import { loadModel } from "./load.js";
+import type { Model, Question } from "./model.js";
+import { standingModel } from "./models/standing.js";
+
+const geera = await loadModel({ code: fileURLToPath(import.meta.resolve("dil-core/models/geera-2.js")) });
+const EFFECTORS = ["on", "off"].map((id) => ({ id, does: ["press"] }));
+
+/** An agent before a lamp and something that is always there; it presses what it is told to, and what the mind last reasoned from is kept. */
+function before(model: Model = geera) {
+  let press: string | null = null;
+  let asked: Question | undefined;
+  const watched = (m: Model): Model => ({
+    ...m,
+    concludes: (q) => (q.of === "still" && (asked = structuredClone(q)), m.concludes(q)),
+    propose: (c) => (c.entityId === "still" && press !== null ? { action: { by: press, do: "press" } } : null),
+  });
+  const agent = fixtureAgent(watched(model), undefined, true, { effectors: EFFECTORS });
+  return {
+    agent,
+    renew: () => agent.use(watched(model)),
+    asked: () => asked!,
+    step(does: string | null, lamp?: string) {
+      press = does;
+      agent.step(["still", "here"], ...(lamp !== undefined ? [["lamp", lamp] as const] : []));
+    },
+    /** What the mind would conclude, were these done one after the other from where it stands: of each, whether the lamp then comes, and what it says. */
+    were(...acts: readonly (string | null)[]) {
+      const { learned, likenesses, happened } = asked!;
+      const now = Math.max(...happened.map((h) => h.cycle));
+      let so: Happening[] = happened.filter((h) => !(isOwnAct(h.of) && h.cycle === now)).slice();
+      return acts.map((act, i) => {
+        so = [...so, ...EFFECTORS.map(({ id }) => ({ of: `own act:${id}`, value: id === act ? "press" : null, cycle: now + i }))];
+        const of = (thing: string): unknown => model.concludes({ of: thing, happened: so, learned, likenesses })?.value;
+        const comes = of("coming:lamp");
+        so = [...so, ...(comes !== undefined ? [{ of: "coming:lamp", value: comes, cycle: now + i + 1 }] : [])];
+        if (comes === false) return "nothing";
+        const says = of("lamp");
+        so = [...so, { of: "lamp", value: says, cycle: now + i + 1 }];
+        return says;
+      });
+    },
+  };
+}
+
+/** What is pressed in a cycle: on for the first thirty now and then, and after that off too. */
+const plan = (k: number): string | null => (k < 30 ? (k % 3 === 0 ? "on" : null) : k % 13 === 4 ? "off" : k % 3 === 0 ? "on" : null);
+
+/** The lamp stays as it was put. `kills`: once put off it returns nothing, and is mended after so many cycles. */
+function live(w: ReturnType<typeof before>, cycles: number, kills: number | null, each: (k: number, dead: boolean) => void = () => undefined): void {
+  let lit = false;
+  let mended = -1;
+  let did: string | null = null;
+  for (let k = 0; k < cycles; k++) {
+    if (did === "off") {
+      lit = false;
+      if (kills !== null && k >= mended) mended = k + kills;
+    } else if (did === "on" && k >= mended) lit = true;
+    did = plan(k);
+    w.step(did, k < mended ? undefined : lit ? "lit" : "dark");
+    each(k, k < mended);
+  }
+}
+
+test("what can be put on again and what cannot are told apart by what was met, with nothing said of either", () => {
+  const back = before();
+  live(back, 200, null);
+  assert.deepEqual(back.were("off", "on"), ["dark", "lit"], "off, and on again");
+
+  const gone = before();
+  live(gone, 200, Infinity);
+  assert.deepEqual(gone.were("on"), ["nothing"], "it comes no more, whatever is pressed");
+
+  // Mended by someone soon after and put out again, often enough: then it is known, before it is done, what it brings.
+  const mended = before();
+  const told: unknown[] = [];
+  live(mended, 260, 7, (k, dead) => void (k > 200 && !dead && told.push(mended.were("off")[0])));
+  assert.ok(told.length > 10 && told.every((x) => x === "nothing"), "seen from where it still comes");
+});
+
+test("a thing that is gone is known to be within a few cycles", () => {
+  const w = before();
+  let died = -1;
+  let known = -1;
+  live(w, 120, Infinity, (k, dead) => {
+    if (dead && died < 0) died = k;
+    if (dead && known < 0 && w.were("on")[0] === "nothing") known = k;
+  });
+  assert.ok(died > 0 && known > died && known - died <= 6, `gone at ${died}, known at ${known}`);
+});
+
+test("what a thing says when it comes is learned as if it had never been silent", () => {
+  // Its words go round, and it comes in some cycles and not in others, without order.
+  const comes = (k: number): boolean => ((k * 2654435761) >>> 7) % 100 < 50;
+  const agent = fixtureAgent(geera, undefined, true);
+  let n = 0;
+  for (let k = 0; k < 160; k++) agent.step(["still", "here"], ...(comes(k) ? [["who", ["red", "blue", "green"][n++ % 3]!] as const] : []));
+  assert.match(agent.marks("who").slice(-40), /^·+$/);
+});
+
+test("it is learned the same whatever the model, one that hears no silence among them", () => {
+  const lives = [geera, standingModel, { ...standingModel, proposeOnSilence: () => null }].map((m) => {
+    const w = before(m);
+    live(w, 120, 7);
+    return w.agent.guesses();
+  });
+  assert.ok(lives[0]!.some((g) => g.then.of === "coming:lamp"));
+  assert.deepEqual(lives[1], lives[0]);
+  assert.deepEqual(lives[2], lives[0]);
+});
+
+test("a mind that starts anew has from the store what it was told of silence, and learns on as if it had not stopped", () => {
+  const lives = [false, true].map((renewed) => {
+    const w = before();
+    live(w, 150, 7, (k) => void (renewed && k % 10 === 9 && w.renew()));
+    return { happened: w.asked().happened, guesses: w.agent.guesses(), marks: w.agent.marks() };
+  });
+  assert.deepEqual(lives[1], lives[0]);
+});
+
+test("each silence waits its turn like a return, and a mind that starts anew keeps the turns", () => {
+  const comes = (k: number, i: number): boolean => (((k + 1) * (i + 3) * 2654435761) >>> 9) % 100 < 60;
+  const run = (stops: readonly number[]) => {
+    const a = fixtureAgent(geera, undefined, true);
+    for (let k = 0; k < 40; k++) {
+      if (stops.includes(k)) a.use(geera);
+      a.step(["still", "here"], ...["a", "b", "c", "d"].flatMap((of, i) => (k < 2 || comes(k, i) ? [[of, "x"] as const] : [])));
+    }
+    const log = a.events.all();
+    // A start leaves records of its own, so a silence is named here by the cycle that found it.
+    const named = (xs: readonly { readonly entity: string; readonly of?: string }[] = []) =>
+      xs.map(({ entity, of = "" }) => [entity, of.startsWith("event:") ? ((r) => (r.kind === "scar" ? `silent in ${r.anchor.cycle}` : of))(log[Number(of.slice(6))]!) : of]);
+    return { guesses: a.guesses(), turns: log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? [[named(r.activity.passedOver), named(r.activity.takenUp)]] : [])) };
+  };
+  const whole = run([]);
+  assert.ok(whole.turns.some(([, taken]) => taken!.some(([entity, of]) => entity!.startsWith("coming:") && of!.startsWith("silent in "))));
+  for (const at of [4, 5, 7, 11, 19, 30]) assert.deepEqual(run([at]), whole, `stopped before cycle ${at}`);
+});
+
+test("what fell silent before the mind was stopped is told when it runs again, and stands where it happened", () => {
+  let mind = true;
+  let asked: Question | undefined;
+  let press = false;
+  const agent = fixtureAgent(
+    { ...geera, concludes: (q) => (q.of === "still" && (asked = structuredClone(q)), geera.concludes(q)), propose: (c) => (press && c.entityId === "still" ? { action: { by: "on", do: "press" }, expects: { of: "lamp" } } : null) },
+    undefined, false, { effectors: EFFECTORS, parts: () => ({ sensing: true, mind, effector: true }) },
+  );
+  for (let k = 0; k < 12; k++) {
+    press = k === 5;
+    mind = k !== 7 && k !== 8 && k !== 9;
+    agent.step(["still", "here"], ...(k < 6 ? [["lamp", "dark"] as const] : []));
+  }
+  const silent = agent.events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.silent ?? []).map((s) => [s.entity, r.activity.cycle]) : [])).filter(([of]) => of === "lamp");
+  assert.deepEqual(silent, [["lamp", 6]]);
+  const { happened } = asked!;
+  const at = happened.findIndex((h) => h.of === "coming:lamp" && h.value === false);
+  assert.equal(happened[at]?.cycle, 6);
+  assert.ok(happened.slice(0, at).every((h) => h.cycle <= 6 && !(isOwnAct(h.of) && h.cycle === 6)));
+  assert.ok(happened.slice(at + 1).every((h) => h.cycle > 6 || isOwnAct(h.of)));
+});
+
+test("the cycle's record names what fell silent, and each guess of it what it was found from", () => {
+  const w = before();
+  live(w, 120, 7);
+  const log = w.agent.events.all();
+  const silent = log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.silent ?? []).map((s) => ({ ...s, cycle: r.activity.cycle })) : []));
+  assert.ok(silent.length > 0);
+  for (const { scar, cycle } of silent) {
+    const r = log[scar]!;
+    assert.ok(r.kind === "scar" && r.event.mismatch_kind === "absence" && r.anchor.cycle === cycle);
+  }
+  const written = log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.written ?? []) : [])).filter((x) => x.open.about === "coming:lamp");
+  assert.ok(written.length > 0 && written.every((x) => x.builtFrom.length > 0));
+  assert.ok(written.some((x) => x.builtFrom.some((from) => silent.some((s) => `event:${s.scar}` === from))));
+});
+
+test("what returns under the name the mind keeps for it is not learned from", () => {
+  const agent = fixtureAgent(geera, undefined, true);
+  for (let k = 0; k < 20; k++) agent.step(["coming:lamp", k % 2 === 0], ["still", "here"]);
+  assert.ok(!agent.guesses().some((g) => JSON.stringify(g).includes("coming:")));
+});
+
+test("the hand's missing word is no silence of a thing: that it is not known what was done says it already", () => {
+  let asked: Question | undefined;
+  const agent = fixtureAgent(
+    { ...geera, concludes: (q) => ((asked = structuredClone(q)), geera.concludes(q)), propose: (c) => (c.entityId === "still" ? { action: { by: "on", do: "press" } } : null) },
+    undefined, true, { effectors: EFFECTORS, hand: () => [] },
+  );
+  for (let k = 0; k < 20; k++) agent.step(["still", "here"]);
+  const names = new Set(asked!.happened.map((h) => h.of));
+  assert.deepEqual([...names].sort(), ["own act:off", "own act:on", "still"]);
+});

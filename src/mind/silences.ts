@@ -6,18 +6,18 @@
  * nothing, so the mind is told of it apart, the cycle after it was found and
  * before anything that arrives, and its model may propose what to do on it
  * (`proposeOnSilence`), within an allowance of their own, equal to the one
- * returns have: neither kind takes the other's. Nothing is learned from a silence
- * yet: the mind's guesses are of what returns (guess.ts).
+ * returns have: neither kind takes the other's. This file is of that alone; that the mind
+ * learns from a silence, whatever its model, is in coming.ts and learning.ts.
  *
  * WHICH ARE THOUGHT ON. The silence of what the mind's own act was to bring
  * back is thought on every time: each act is a new asking. Any other — an entity
  * once seen that no longer comes, a region that returns nothing at all — is
  * found silent again every cycle it stays so, and is thought on once, until it
- * returns. Each silence told and not thought on is named in the cycle's record,
- * with why (`passedOver`).
+ * returns. Each silence the model was not asked of is named in the cycle's record,
+ * with why (`passedOver`), under the thing's name; one not learned from yet, under
+ * `coming:<the thing>`.
  *
- * A model that proposes nothing on a silence is not told, and the log then shows
- * no reading of one.
+ * A model that proposes nothing on a silence is not told of one. The mind is.
  */
 
 import type { InfoUnit } from "../loop/types.js";

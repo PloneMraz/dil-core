@@ -1542,6 +1542,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         const of = p.scar !== undefined ? `event:${p.scar}` : p.unit !== undefined ? unitDatum.get(p.unit) : undefined;
         return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why, ...(p.unforeseen === true ? { unforeseen: true as const } : {}) };
       });
+      const silentNow = silences.filter((s) => s.cycle === cycle).map((s) => ({ entity: s.entity_id, scar: s.scar }));
       const takenUp = (pass.t5.takenUp ?? []).map((x) => ({ entity: x.entity_id, of: x.datum, ...(x.unforeseen === true ? { unforeseen: true as const } : {}) }));
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
@@ -1561,6 +1562,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             ...(takenUp.length > 0 ? { takenUp } : {}),
             ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency, ...(change.datum !== undefined ? { datum: change.datum } : {}), ...(change.datum !== undefined && word.by.has(change.datum) ? { cast: word.by.get(change.datum)!.id } : {}) })) } : {}),
             ...(word.unsaid.length > 0 ? { unsaid: word.unsaid } : {}),
+            ...(silentNow.length > 0 ? { silent: silentNow } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

@@ -20,12 +20,13 @@
  */
 
 import type { CycleSealActivity } from "../store/resist-event.js";
+import { isComing } from "./coming.js";
 
-/** What a thing waits for: it failed what was learned of it, or nothing learned foresaw it. Each has thoughts of its own. */
-export type Matter = "failed" | "unforeseen";
-export const MATTERS: readonly Matter[] = ["failed", "unforeseen"];
+/** What a thing waits for: it failed what was learned of it; nothing learned foresaw it; or nothing learned foresaw that it would come, or would not (coming.ts). Each has thoughts of its own. */
+export type Matter = "failed" | "unforeseen" | "coming";
+export const MATTERS: readonly Matter[] = ["failed", "unforeseen", "coming"];
 
-/** A return that waits to be thought on: the thing, and the datum. */
+/** A return that waits to be thought on: the thing, and the datum. Of a silence, `coming:<the thing>` and its record. */
 export interface Waits {
   readonly of: string;
   readonly id: string;
@@ -45,8 +46,8 @@ export interface Waiting {
 
 export function createWaiting(): Waiting {
   // A Map keeps the order things were put in, and an entry changed keeps its place.
-  const lines: Record<Matter, Map<string, string>> = { failed: new Map(), unforeseen: new Map() };
-  const matterOf = (x: { readonly unforeseen?: true }): Matter => (x.unforeseen === true ? "unforeseen" : "failed");
+  const lines: Record<Matter, Map<string, string>> = { failed: new Map(), unforeseen: new Map(), coming: new Map() };
+  const matterOf = (x: { readonly entity: string; readonly unforeseen?: true }): Matter => (isComing(x.entity) ? "coming" : x.unforeseen === true ? "unforeseen" : "failed");
   return {
     add: (matter, { of, id }) => void lines[matter].set(of, id),
     next(matter, atHand, ready) {
@@ -61,7 +62,7 @@ export function createWaiting(): Waiting {
     replay(seal) {
       // In a cycle what is left is left once the thoughts are spent: every turn came before it.
       for (const x of seal.takenUp ?? []) lines[matterOf(x)].delete(x.entity);
-      for (const x of seal.passedOver ?? []) if (x.why === "allowance" && x.of !== undefined && !x.of.startsWith("event:")) lines[matterOf(x)].set(x.entity, x.of);
+      for (const x of seal.passedOver ?? []) if (x.why === "allowance" && x.of !== undefined && (isComing(x.entity) || !x.of.startsWith("event:"))) lines[matterOf(x)].set(x.entity, x.of);
     },
   };
 }

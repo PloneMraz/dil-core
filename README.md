@@ -351,7 +351,8 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 - What comes by chance still leaves some guesses in the store: about four in 200 tosses of a coin, and twenty-five in 200 throws of a die of four sides.
 - What holds only mostly, some seven times in ten, is often not found: in 64 returns it cannot be told from chance.
 - Numbers are compared exactly: 31 and 31.1 are two values.
-- Nothing is learned from a silence, and nothing that recurs only beyond the last 64 returns.
+- What did not come where it was expected is learned from as well: whether a thing comes, apart from what it says when it does (`COMING_LAW`). So the mind can conclude that a lamp comes no more, and that it was putting it out that brought this, where that recurred often enough in what the mind keeps at hand; what is lost once is known to be gone, and not why. The loop still finds the thing silent, and scars, each cycle: that the mind now foresees the silence does not reach what the loop expects back. A host that does not say what is present (`present`) has every thing once seen expected back each cycle, and with many things the log grows by each one's silence.
+- Nothing is learned that recurs only beyond the last 64 returns.
 - With one thought a cycle, the more things wait for one, the longer each waits.
 - Each guess that speaks is revised at each return, and each revision is a record, so the log grows with what is learned.
 - A model on which `propose` is asked reads the store, the counts among it, and is told whether what was expected came. That is to change: choosing an action belongs to the part of the mind that stays, and not to the model (Plone, 2026-12-23), which is not built yet. Until it is, nothing in the code keeps that model from acting to be right. The code cannot see that a model keeps nothing between two askings, either.

@@ -24,6 +24,10 @@
  * the cycle after it, and T2 tells whether it was the mind's; so the mind learns from
  * what was done, and not from what it commanded or meant to do.
  *
+ * WHAT DID NOT COME IS AMONG IT TOO (coming.ts). The loop finds that something it
+ * expected fell silent, and the mind is told a cycle later. It learns from that whether
+ * a thing comes, apart from what it says when it does.
+ *
  * WHAT IS LEARNED IS IN THE STORE, and read there each time it is used: each
  * guess a datum, with its tally, built from the returns it was laid over. What is
  * kept here is a working copy (which data are guesses; the latest returns), made
@@ -36,11 +40,13 @@ import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
 import type { OpenTags } from "../store/tags.js";
 import { MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY } from "./decisions.js";
+import { comingOf, isComing, isTheMinds, ofAThing, placeIn, withComings, type Kept } from "./coming.js";
 import { find, findAlike } from "./finding.js";
-import { actAs, actedNot, actNotKnown, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
+import { actAs, actedNot, actNotKnown, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryOn, type Alike, type Guess, type Trial } from "./guess.js";
 import type { Learned, Likeness, Model, Question } from "./model.js";
 import type { CycleSealActivity, EffectorDeclared } from "../store/resist-event.js";
 import type { Waiting, Waits } from "./waiting.js";
+import type { Silence } from "../loop/layers/silence.js";
 import { createReasoning } from "./reasoning.js";
 
 /** The open tags every datum the mind writes carries. */
@@ -70,6 +76,8 @@ export interface Before {
   readonly concluded: Foreseen | null;
   /** The guesses of the thing itself that spoke, where the mind reasoned and came to nothing to expect by. */
   readonly unconcluded: readonly string[];
+  /** What the guesses reasoned from said of whether it would come; absent where it has not been silent in what is at hand. */
+  readonly coming?: readonly unknown[];
 }
 
 /** The views of the store the mind learns through, in one cycle. */
@@ -89,8 +97,10 @@ export interface Learning {
   expect(entityId: string, views: Views, reason: boolean): Before;
   /** What came, and the datum it is. Every guess that spoke of it is told. A return the host kept out of the store teaches nothing, and is none. */
   met(entityId: string, value: unknown, unit: InfoUnit, views: Views): string | undefined;
-  /** Look for what would have foreseen this return, and take what fits. */
-  think(views: Views, id: string): void;
+  /** What did not come where it was expected to (§6.4): every guess that spoke of whether it would is told. What those reasoned from said; undefined where it is no longer at hand. */
+  silent(silence: Silence, views: Views): readonly unknown[] | undefined;
+  /** Look for what would have foreseen this, and take what fits. */
+  think(views: Views, waits: Waits): void;
   /** Whether a return is among the latest, which the mind keeps at hand. */
   atHand(waits: Waits): boolean;
   /** And whether its thing had returned before it there: of what came once there is nothing to find yet. */
@@ -138,7 +148,7 @@ interface Spoke {
 export function createLearning(model: Model, tell: () => void, waiting: Waiting): Learning {
   // The working copy: which data are guesses and likenesses, and the latest returns with their data.
   let index = new Map<string, Held>();
-  let recent: (Happening & { readonly id: string })[] = [];
+  let recent: Kept[] = [];
   let last = -1;
   // Something was written that the store will hold from the next cycle on.
   let stale = true;
@@ -146,6 +156,8 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
   let revised = new Map<string, unknown>();
   let anew: string[] = [];
   let spoke: readonly Spoke[] = [];
+  /** And of whether it would come. */
+  let spokeOfComing: readonly Spoke[] = [];
   // The last cycle of which it is at hand what the mind did.
   let known = -1;
   let taken = 0;
@@ -187,17 +199,27 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
     return acts.length === 0 && stopped.includes("sensing") ? undefined : { acts, unsaid };
   }
 
-  /** The latest returns, and of each effector its latest acts, so many of each: what is done takes no return's place. */
-  function latest(): typeof recent {
+  /** The latest returns, of each effector its latest acts, and the latest silences, so many of each: none takes another's place. */
+  function latest(): Kept[] {
     const left = new Map<string, number>();
-    const kept: typeof recent = [];
+    const kept: Kept[] = [];
     for (const h of recent.slice().reverse()) {
-      const line = isOwnAct(h.of) ? h.of : "";
+      const line = isOwnAct(h.of) ? h.of : isComing(h.of) ? comingOf("") : "";
+      // A silence from before the first return that is kept has nothing to stand beside.
+      if (isComing(h.of) && left.get("") !== undefined && left.get("")! <= 0) continue;
       const n = left.get(line) ?? MIND_SHOWN;
       if (n > 0) kept.push(h);
       left.set(line, n - 1);
     }
     return kept.reverse();
+  }
+
+  /** That it did not come: after all that returned in the cycle that found it, and before what was done then. */
+  function silence({ entity_id, cycle, scar }: Pick<Silence, "entity_id" | "cycle" | "scar">): void {
+    const id = `event:${scar}`;
+    if (!ofAThing(entity_id) || recent.some((h) => h.id === id)) return;
+    const next = recent.findIndex((h) => h.cycle > cycle || (h.cycle === cycle && isOwnAct(h.of)));
+    recent.splice(next < 0 ? recent.length : next, 0, { of: comingOf(entity_id), value: false, cycle, id });
   }
 
   /** At the first call of a cycle: what the working copy lacks, from the store. */
@@ -224,7 +246,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       const seals = v.history.cycles(missed > 0 ? LATELY : DID, Math.min(Math.max(missed, undone), MIND_SHOWN)).slice().reverse()
         .flatMap(({ seq, record, abandoned }) => (abandoned !== true && record.kind === "activity" && record.activityKind === "cycle-seal" ? [{ seq, seal: record.activity }] : []));
       for (const [i, { seq, seal }] of seals.entries()) {
-        const { cycle, admitted = [] } = seal;
+        const { cycle, admitted = [], silent = [] } = seal;
         if (cycle > last) {
           const mine = new Set((reported(seal)?.acts ?? []).filter(isNoReturn).map((a) => a.datum));
           for (const { datumId } of admitted) {
@@ -232,9 +254,10 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
             const payload = v.memory.read(datumId, LATELY)?.payload;
             if (payload === undefined) continue;
             const entity = (payload as { entity?: unknown } | null)?.entity;
-            if (typeof entity === "string" && isOwnAct(entity)) continue;
+            if (typeof entity === "string" && isTheMinds(entity)) continue;
             recent.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle, id: datumId });
           }
+          for (const { entity, scar } of silent) silence({ entity_id: entity, cycle, scar });
           waiting.replay(seal);
         }
         const next = seals[i + 1]?.seal;
@@ -273,7 +296,8 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
     if (count(tally.lately).held <= count(tally.lately).failed) return false;
     const key = JSON.stringify([kind, form]);
     if (anew.includes(key)) return false;
-    const from = [...new Set(trials.flatMap((x) => [...x.from, x.at]).sort((a, b) => a - b).map((i) => recent[i]!.id))];
+    const shown = withComings(recent);
+    const from = [...new Set(trials.flatMap((x) => [...x.from, x.at]).sort((a, b) => a - b).map((i) => shown[i]!.id))];
     for (const aside of [false, true]) {
       for (const id of ids(kind, aside, about)) {
         const held = heldAs(id);
@@ -292,57 +316,89 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
 
   const trusts = (t: Tally): boolean => count(t.lately).held > count(t.lately).failed;
 
-  /** What the mind reasons from: what happened, and what was learned and lately held. */
-  function question(entityId: string, v: Views): Question {
+  /** What the mind reasons from: what was learned and lately held. */
+  function trusted(v: Views): Pick<Question, "learned" | "likenesses"> {
     const learned = ids("guess", false).flatMap((id): Learned[] => ((g) => (g !== undefined && trusts(g) ? [{ ...g, id }] : []))(guessAt(id, v)));
     const likenesses = ids("alike", false).flatMap((id): Likeness[] => ((a) => (a !== undefined && trusts(a) ? [{ ...a, id }] : []))(alikeAt(id, v)));
-    return { of: entityId, happened: recent.map(({ of, value, cycle }) => ({ of, value, cycle })), learned, likenesses };
+    return { learned, likenesses };
   }
+
+  /** What the guesses say of this, from what happened before it: each to be told; and what those reasoned from say. */
+  function spoken(of: string, before: readonly Kept[], { learned, likenesses }: Pick<Question, "learned" | "likenesses">, v: Views): { readonly each: readonly Spoke[]; readonly handed: readonly Spoke[]; readonly said: readonly unknown[] } {
+    // Each guess of the entity's own is tried, those that are handed on and those that are not.
+    const own = ids("guess", false, of).flatMap((id): Spoke[] => {
+      const g = guessAt(id, v);
+      const said = g === undefined ? null : apply(g, before);
+      return said === null ? [] : [{ id, value: said.value }];
+    });
+    const handed = own.filter((s) => learned.some((g) => g.id === s.id));
+    // Where none of its own that is handed on speaks, what is said by a likeness: of each guess it carries over, as when it was taken.
+    const like = handed.length > 0 ? [] : likenesses.flatMap((a) => saidByLikeness(of, before, learned, a).map(({ value }): Spoke => ({ id: a.id, value })));
+    return { each: [...own, ...like], handed, said: [...handed, ...like].map((s) => s.value) };
+  }
+  const tellAll = (spoke: readonly Spoke[], value: unknown, by: string, v: Views): void => {
+    for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), by, v);
+  };
 
   return {
     expect(entityId, v, reason) {
       wake(v);
-      const asked = question(entityId, v);
-      // Each guess of the entity's own is tried, those that are handed on and those that are not.
-      const own = ids("guess", false, entityId).flatMap((id): Spoke[] => {
-        const g = guessAt(id, v);
-        const said = g === undefined ? null : apply(g, recent);
-        return said === null ? [] : [{ id, value: said.value }];
-      });
-      const handed = own.filter((s) => asked.learned.some((g) => g.id === s.id));
-      // Where none of its own that is handed on speaks, what is said by a likeness: of each guess it carries over, as when it was taken.
-      const like = handed.length > 0 ? [] : asked.likenesses.flatMap((a) => saidByLikeness(entityId, recent, asked.learned, a).map(({ value }): Spoke => ({ id: a.id, value })));
-      spoke = [...own, ...like];
-      const c = reason ? reasoning.conclude(asked) : null;
+      const from = trusted(v);
+      const shown = withComings(recent);
+      const coming = comingOf(entityId);
+      const whether = shown.some((h) => h.of === coming) ? spoken(coming, shown, from, v) : null;
+      spokeOfComing = whether?.each ?? [];
+      // It has come; what is asked is what it says.
+      const before = whether === null ? shown : [...shown, { of: coming, value: true, cycle: v.cycle, id: "" }];
+      const { each, handed, said } = spoken(entityId, before, from, v);
+      spoke = each;
+      const c = reason ? reasoning.conclude({ of: entityId, happened: before.map(({ of, value, cycle }) => ({ of, value, cycle })), ...from }) : null;
       return {
-        said: [...handed, ...like].map((s) => s.value),
+        said,
         concluded: c === null ? null : { value: c.value, heldBy: c.from },
         unconcluded: reason && c === null ? handed.map((s) => s.id) : [],
+        ...(whether !== null ? { coming: whether.said } : {}),
       };
     },
     met(entityId, value, unit, v) {
       const id = v.memory.idOf(unit);
-      if (id === undefined || isOwnAct(entityId)) return undefined;
-      for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), id, v);
+      if (id === undefined || isTheMinds(entityId)) return undefined;
+      tellAll(spokeOfComing, true, id, v);
+      tellAll(spoke, value, id, v);
       recent.push({ of: entityId, value, cycle: v.cycle, id });
       recent = latest();
       return id;
     },
-    atHand: ({ id }) => recent.some((h) => h.id === id),
-    cameBefore: ({ of, id }) => recent.slice(0, Math.max(0, recent.findIndex((h) => h.id === id))).some((h) => h.of === of),
-    think(v, id) {
+    silent(s, v) {
+      wake(v);
+      silence(s);
+      recent = latest();
+      const shown = withComings(recent);
+      const at = shown.findIndex((h) => h.id === `event:${s.scar}`);
+      if (at < 0) return undefined;
+      const { each, said } = spoken(comingOf(s.entity_id), shown.slice(0, at), trusted(v), v);
+      tellAll(each, false, `event:${s.scar}`, v);
+      return said;
+    },
+    atHand: (w) => placeIn(withComings(recent), w) >= 0,
+    cameBefore(w) {
+      const shown = withComings(recent);
+      return shown.slice(0, Math.max(0, placeIn(shown, w))).some((h) => h.of === w.of);
+    },
+    think(v, waits) {
       // As things stood when it came; what is found is then tried on all that came since, too.
-      const then = recent.slice(0, recent.findIndex((h) => h.id === id) + 1);
+      const shown = withComings(recent);
+      const then = shown.slice(0, placeIn(shown, waits) + 1);
       let room = MIND_TAKEN_PER_THOUGHT;
       for (const g of find(then).slice(0, MIND_TAKEN_PER_THOUGHT)) {
-        if (take("guess", g.then.of, g, tryOn(g, recent), (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
+        if (take("guess", g.then.of, g, tryOn(g, shown), (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
       }
       const guesses = ids("guess", false).flatMap((id) => ((g) => (g === undefined ? [] : [formOf(g)]))(guessAt(id, v)));
       for (const a of findAlike(guesses)) {
         if (room === 0) break;
         // A likeness fits where a guess held with the one put in the other's place.
         const moved = guesses.flatMap((g) => a.alike.flatMap((p) => a.alike.filter((q) => !same(p, q)).map((q) => inPlace(g, a.things, p, q))).filter((m) => !same(m, g)));
-        if (take("alike", a.things, a, moved.flatMap((m) => tryOn(m, recent)), (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)), v)) {
+        if (take("alike", a.things, a, moved.flatMap((m) => tryOn(m, shown)), (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)), v)) {
           taken += 1;
           room -= 1;
         }

@@ -54,6 +54,8 @@ export const isBody = (source: string): boolean => source === "body" || source.s
 /** What the expectation of a command's report is of: that one act, by the place of its emission. */
 const ACT = "act:";
 export const ofAct = (emission: number): string => `${ACT}${emission}`;
+/** Whether an expectation is of the body's word on a command. */
+export const isOfAct = (entity: string): boolean => entity.startsWith(ACT);
 
 /** What is expected with a command: that the body reports just that act. */
 export const commandedUnit = (act: unknown, t: number): InfoUnit => ({ content: { value: reportOf(act) }, ref_frame: { boundLayer: 5, ref: "the act commanded" }, t });
