@@ -17,7 +17,7 @@ test("neither memory nor the record shows the model what has just arrived", () =
   const seen: { readonly found: unknown[]; readonly recorded: number }[] = [];
   const looks: Model = {
     propose: (s) => {
-      const found = s.memory!.find({ about: s.entityId }, "before").map((f) => (f.datum.payload as { value: unknown }).value);
+      const found = s.memory!.find({ domain: "region", about: s.entityId }, "before").map((f) => (f.datum.payload as { value: unknown }).value);
       const recorded = s.history!.recent("before").filter((r) => JSON.stringify(r.record).includes(`secret-${s.cycle}`)).length;
       seen.push({ found, recorded });
       return null;
@@ -37,14 +37,14 @@ test("find matches as a query does, keeps to its limit, and is open within its c
     propose: (s) => {
       kept = s.memory;
       const n = (cue: Record<string, string>, limit?: number) => s.memory!.find(cue, "count", limit).length;
-      counts.push([n({ about: "weather" }), n({ about: "weather" }, 1), n({ about: "weather" }, 0), n({ about: "door" }), n({}), n({ about: "weather", provenance: "scar" })]);
+      counts.push([n({ domain: "region", about: "weather" }), n({ about: "weather" }, 1), n({ about: "weather" }, 0), n({ about: "door" }), n({}), n({ domain: "region", about: "weather", provenance: "scar" })]);
       return null;
     },
   });
   step(["weather", "sun"]);
   step(["weather", "sun"]);
   step(["weather", "sun"]);
-  assert.deepEqual(counts[2], [2, 1, 0, 0, 0, 0]);
+  assert.deepEqual(counts[2], [2, 1, 0, 0, 0, 1], "the first that came, never met, bears its scar");
   assert.throws(() => kept!.find({ about: "weather" }, "late"), /within its cycle only/);
 });
 
@@ -52,7 +52,7 @@ test("a model told of a silence may read memory on it", () => {
   const found: number[] = [];
   const { step } = fixtureAgent({
     proposeOnSilence: (s) => {
-      found.push(s.memory!.find({ about: s.entityId }, "on a silence").length);
+      found.push(s.memory!.find({ domain: "region", about: s.entityId }, "on a silence").length);
       return null;
     },
   }, undefined, true);

@@ -11,7 +11,6 @@ import type { HostCycleInput } from "../loop/cycle.js";
 import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import { createMind } from "../mind/mind.js";
-import type { Guess, Happening } from "../mind/guess.js";
 import type { Model } from "../mind/model.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
@@ -31,14 +30,15 @@ const host: HostDeclaration = {
 
 const sig = (entity: string, value: unknown) => ({ source_id: "ch", raw_payload: { entity, value }, t: 1 });
 
-function agent(model: Model, source: HostSource) {
+/** With no model, no mind: T5's own law stands. */
+function agent(model: Model | null, source: HostSource) {
   const events = createEventLog();
   const daemon = createDaemon({
     host,
     source,
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5({ predict: createMind(model).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5(model === null ? {} : { predict: createMind(model).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({}, 0),
     data: createDataStore(),
@@ -89,23 +89,19 @@ test("a held hand is handed nothing, and what the agent addresses to its own kee
 
 test("a mismatch the mind had no thought left for is named in the cycle's record, and the scar stands all the same", () => {
   const both = (v: string): HostCycleInput => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] });
-  const thoughts: string[] = [];
-  // What returns is expected to return again: learned of each in turn, one thought a cycle.
-  const steady = (h: readonly Happening[]): Guess[] => h.map(({ of }) => ({ when: [], then: { of, as: { of, back: 1 } } }));
-  const { daemon, events } = agent({ repeats: (h) => (h.at(-1)!.cycle === 4 && thoughts.push(h.at(-1)!.of), steady(h)) }, scriptedSource([both("x"), both("x"), both("x"), both("x"), both("y")]));
+  const { daemon, events } = agent({ propose: () => null }, scriptedSource([both("x"), both("x"), both("x"), both("x"), both("x"), both("x"), both("y")]));
   while (daemon.step());
-  assert.deepEqual(thoughts, ["panel"], "one thought a cycle: the first that arrived");
   const [first, p, ...rest] = passed(events);
   assert.deepEqual(rest, []);
   assert.deepEqual(first, { cycle: 0, entity: "lever", of: "signal-0-1", why: "allowance" }, "both never met: mismatches, and one thought");
-  assert.deepEqual(p, { cycle: 4, entity: "lever", of: "signal-4-1", why: "allowance" });
-  assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-4-1"), "the datum it names is the one scarred");
-  const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined && r.activity.cycle === 4)!;
+  assert.deepEqual(p, { cycle: 6, entity: "lever", of: "signal-6-1", why: "allowance" }, "both were expected again, and one thought");
+  assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-6-1"), "the datum it names is the one scarred");
+  const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined && r.activity.cycle === 6)!;
   assert.deepEqual(deserializeEventRecord(serializeEventRecord(seal)), seal, "and the durable log keeps it");
 });
 
-test("a mind that does not think on mismatches passes none over, and says none", () => {
-  const { daemon, events } = agent({ propose: () => null }, scriptedSource(["x", "x", "y"].map((v) => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] }))));
+test("a rule that thinks on nothing passes none over, and says none", () => {
+  const { daemon, events } = agent(null, scriptedSource(["x", "x", "y"].map((v) => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] }))));
   while (daemon.step());
   assert.deepEqual(passed(events), []);
 });
@@ -119,7 +115,8 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   );
   while (daemon.step());
   assert.deepEqual(thoughts, ["a", "b"], "one a cycle, the one passed over next");
-  const got = passed(events);
+  // What was met for the first time is passed over too, being more than one thought's worth.
+  const got = passed(events).filter((p) => p.cycle > 0);
   assert.deepEqual(got.map((p) => [p.cycle, p.entity, p.why]), [[3, "b", "allowance"], [4, "a", "thought-on-before"]]);
   for (const p of got) {
     const scar = events.all()[Number(p.of!.slice("event:".length))]!;

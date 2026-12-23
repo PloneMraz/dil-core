@@ -6,8 +6,8 @@
  * dil-core ships no model that thinks and favours no kind (protocol v0.4.1 §3):
  * it says what one is asked and what it may answer (`Model`), and whoever
  * deploys an agent chooses it: one that runs inside the host, and whose training
- * data has been examined and verified (§9, §11). Until then `standingModel` holds the place: the
- * loop runs, and nothing in it learns.
+ * data has been examined and verified (§9, §11). Until then `standingModel` holds
+ * the place: the mind learns, and nothing reasons from what it learned.
  *
  * On a store it is given as files (`loadModel`, load.ts): the log names it by their
  * digest, and the loop starts with no other (§9, "Replacing the model").
@@ -20,14 +20,16 @@
  * §4), not the self. Another model changes how well the mind thinks, not what
  * it is.
  *
- * LEARNING IS THE MIND'S (protocol §6.6; Plone, 2026-12-22). The mind guesses, is
- * told by the region, counts, and chooses what to expect by (learning.ts); it does
- * so the same way whatever model stands here. The model computes: it is shown
- * what happened and asked what repeats, how the times a guess held differ from
- * those it did not, and what can stand for what. What it answers are suggestions.
- * The mind lays each over what happened and takes what fits; so asked, the model
- * is not told which, is told no tally, and is given no reward. It is to keep
- * nothing: asked the same again, it answers the same.
+ * A MODEL REASONS, AND ONLY REASONS (protocol §6.6; Plone, 2026-12-23). Learning is
+ * the mind's: it finds what repeats, guesses, is told by the region, counts
+ * (learning.ts, finding.ts), the same way whatever model stands here. The model is
+ * handed what was learned and what happened, and asked for what neither says by
+ * itself: what follows, through more steps than one (`follows`); what must have
+ * been, for what happened to have happened (`ledTo`); and which of several things
+ * said is better grounded (`weighs`). Its answer is a conclusion, resting on
+ * guesses it names. The mind expects by it, and never writes it down as learned.
+ * The model is not told how its conclusions fare, and is given no reward. It is to
+ * keep nothing: asked the same again, it answers the same.
  *
  * Commands are still the model's to propose (`propose`): who chooses an action is
  * not settled (Plone, 2026-12-22). There it is handed more, the store to read
@@ -38,6 +40,7 @@
 import type { InfoUnit, ModField, Wait } from "../loop/types.js";
 import type { Exchange, RecordView, StoreView } from "../loop/layers/t5.js";
 import type { Alike, Guess, Happening } from "./guess.js";
+import type { Tally } from "./learning.js";
 
 /** What is being predicted: WHICH situation, never its answer (INV-8). */
 export interface Situation {
@@ -97,10 +100,38 @@ export interface Context extends Arrival {
   readonly on: "mismatch" | "arrival";
 }
 
-/** One time a guess spoke, as a model is shown it: what had returned before, and what then came. */
-export interface Time {
-  readonly before: readonly Happening[];
-  readonly came: Happening;
+/** A guess the mind expects by, and how often it held: what the agent has met of it, and no mark for a model. */
+export interface Learned extends Guess, Tally {
+  /** The datum it is. */
+  readonly id: string;
+}
+/** What the mind takes to stand for what, and how often that held. */
+export interface Likeness extends Alike, Tally {
+  readonly id: string;
+}
+
+/**
+ * What the mind asks a model to reason from. Of the return that is now to be
+ * expected it says only what it is of (INV-8).
+ */
+export interface Question {
+  /** The entity whose next return is asked for. */
+  readonly of: string;
+  /** What happened, oldest first. */
+  readonly happened: readonly Happening[];
+  /** What the agent has learned, as far as it is expected by. */
+  readonly learned: readonly Learned[];
+  readonly likenesses: readonly Likeness[];
+}
+/** The same, where what was learned says different things: each, and the data that say it. */
+export interface Dispute extends Question {
+  readonly said: readonly Conclusion[];
+}
+
+/** What a model concludes the entity asked about will return, and from which guesses and likenesses, by their ids. */
+export interface Conclusion {
+  readonly value: unknown;
+  readonly from: readonly string[];
 }
 
 /**
@@ -140,12 +171,12 @@ export interface Proposal {
 export interface Model {
   /** What the model is, in words, for the log: the mind's rule is declared by it (Plone, 2026-11-19). */
   readonly name?: string;
-  /** What repeats in what happened (oldest first; the last is what was not foreseen, or not as it came). */
-  repeats?(happened: readonly Happening[]): readonly Guess[];
-  /** How the times a guess held differ from the times it failed: guesses that part them. */
-  differs?(guess: Guess, held: readonly Time[], failed: readonly Time[]): readonly Guess[];
-  /** What can stand for what: entities, or values, alike in what happened and in what the agent guesses. */
-  alike?(happened: readonly Happening[], guesses: readonly Guess[]): readonly Alike[];
+  /** Forward: what follows of this entity from what was learned, through as many steps as it takes, where no guess says it by itself; null: nothing does. */
+  follows?(question: Question): Conclusion | null;
+  /** Backward: what this entity must be, by what was learned, for what happened to have happened; asked where nothing follows. */
+  ledTo?(question: Question): Conclusion | null;
+  /** Which of what was learned is better grounded here, where it says different things; null: the mind goes by what held most often lately. */
+  weighs?(question: Dispute): Conclusion | null;
   /** What to do next, on an arrival; null: nothing to command. */
   propose?(context: Context): Proposal | null;
   /** What to do on a silence, since nothing may arrive to propose on. */
@@ -160,11 +191,9 @@ export interface Model {
 }
 
 /**
- * What holds the place while it is empty: nothing is suggested, so nothing is
- * learned, and the standing expectation holds — an entity returns what it
- * returned last. A mind with it behaves exactly as T5's reference law,
- * `persistence`; so does one whose model suggests nothing and only proposes.
+ * What holds the place while it is empty: nothing is concluded and nothing is
+ * commanded. The mind learns all the same, and expects by each guess as it stands.
  */
 export const standingModel: Model = {
-  name: "the standing model: an entity returns what it returned last",
+  name: "the standing model: it concludes nothing",
 };

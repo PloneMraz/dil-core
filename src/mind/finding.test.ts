@@ -1,0 +1,86 @@
+/**
+ * How the mind finds what to guess (finding.ts): the simplest that fits, a condition
+ * more only where it collided, and nothing taken for a rule that happened once or
+ * could as well be chance.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { fixtureAgent } from "./fixture-agent.js";
+import { find, findAlike } from "./finding.js";
+import type { Guess, Happening } from "./guess.js";
+
+const inTurn = (n: number, ...values: unknown[]): Happening[] => Array.from({ length: n }, (_, i) => ({ of: "x", value: values[i % values.length], cycle: i }));
+const count = (s: string, c: string): number => [...s].filter((x) => x === c).length;
+/** Chance, the same at every run. */
+function chance(seed: number): () => number {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test("what happened once has not repeated, and what nothing speaks against gets no condition", () => {
+  assert.deepEqual(find([]), []);
+  assert.deepEqual(find(inTurn(1, "a")), []);
+  assert.deepEqual(find(inTurn(2, "a", "b")), []);
+  assert.deepEqual(find(inTurn(3, "a"))[0], { when: [], then: { of: "x", value: "a" } });
+});
+
+test("a chain that comes round is foreseen, however far back what settles it lies", () => {
+  for (const chain of [["a", "b"], ["a", "b", "c"], ["a", "a", "b"], ["a", "b", "c", "b"], ["a", "a", "a", "b"], ["a", "a", "a", "a", "b", "b"]]) {
+    const a = fixtureAgent(undefined);
+    for (let i = 0; i < 60; i++) a.step(["x", chain[i % chain.length]]);
+    assert.match(a.marks(), /·{40}$/, `${chain.join("")}: ${a.marks()}`);
+  }
+});
+
+test("a condition is added where a guess collided, and it is the one that parts the times", () => {
+  // The door shuts when it rains, whatever the day.
+  const days = [["dry", "open"], ["rain", "shut"], ["dry", "open"], ["dry", "open"], ["rain", "shut"], ["rain", "shut"], ["dry", "open"], ["dry", "open"], ["rain", "shut"]];
+  const happened = days.flatMap(([w, d], i): Happening[] => [{ of: "sky", value: w, cycle: i }, { of: "door", value: d, cycle: i }]);
+  assert.deepEqual(find(happened)[0], { when: [{ of: "sky", back: 1, is: "same", to: { value: "rain" } }], then: { of: "door", value: "shut" } });
+});
+
+test("a number is told by the one before it, and by more or less where no value comes twice", () => {
+  assert.deepEqual(find([0, 3, 6].map((value, cycle) => ({ of: "x", value, cycle })))[0], { when: [], then: { of: "x", as: { of: "x", back: 1 }, plus: 3 } });
+  const heat = [44, 19, 17, 32, 52];
+  const happened = heat.flatMap((t, i): Happening[] => [{ of: "heat", value: t, cycle: i }, { of: "fan", value: t > 30 ? "on" : "off", cycle: i }]);
+  assert.deepEqual(find(happened)[0], { when: [{ of: "heat", back: 1, is: "more", to: { value: 19 } }], then: { of: "fan", value: "on" } });
+});
+
+test("the further back, the more times it must have held", () => {
+  // One comes every fifth time, and no other value comes twice.
+  const fifth = (n: number): Happening[] => Array.from({ length: n }, (_, i) => ({ of: "x", value: i % 5 === 0 ? "one" : `other-${i}`, cycle: i }));
+  const five: Guess = { when: [{ of: "x", back: 5, is: "same", to: { value: "one" } }], then: { of: "x", value: "one" } };
+  const has = (n: number): boolean => find(fifth(n)).some((g) => JSON.stringify(g) === JSON.stringify(five));
+  assert.deepEqual([11, 16, 21, 26].map(has), [false, false, false, true], "five back, so five times");
+});
+
+test("what comes by chance is not learned as if it had an order, and what holds nine times in ten is still expected", () => {
+  let [failed, guesses] = [0, 0];
+  for (const seed of [1, 2, 3]) {
+    const r = chance(seed);
+    const a = fixtureAgent(undefined);
+    for (let i = 0; i < 200; i++) a.step(["x", r() < 0.9 ? "sun" : "rain"]);
+    failed += count(a.marks(), "x") + count(a.marks(), "?");
+    guesses += a.guesses().length;
+  }
+  // The exceptions are one in ten: no rule does better than to miss those.
+  assert.ok(failed / 600 < 0.2, `missed ${failed} of 600`);
+  assert.ok(guesses / 3 < 40, `${guesses / 3} guesses in 200 returns`);
+});
+
+test("two things are alike where more than one guess is the same with the one in the other's place", () => {
+  const after = (of: string, was: unknown, value: unknown): Guess => ({ when: [{ of, back: 1, is: "same", to: { value: was } }], then: { of, value } });
+  const left = [after("left", 1, 2), after("left", 2, 3)];
+  assert.deepEqual(findAlike([...left, after("right", 1, 2)]), []);
+  assert.deepEqual(findAlike([...left, after("right", 1, 2), after("right", 2, 3)]), [{ things: "entities", alike: ["left", "right"] }]);
+  const same = [after("x", "dusk", "dark"), after("x", "eve", "dark")];
+  assert.deepEqual(findAlike(same), []);
+  assert.deepEqual(findAlike([...same, { when: [], then: { of: "x", value: "z" } }, ...["dusk", "eve"].map((v): Guess => ({ when: [{ of: "x", back: 1, is: "same", to: { value: v } }], then: { of: "lamp", value: "lit" } }))]), [{ things: "values", alike: ["dusk", "eve"] }]);
+});

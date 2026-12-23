@@ -27,7 +27,6 @@ import { createDataStore } from "../store/data-store.js";
 import { createEventLog } from "../store/event-log.js";
 import type { ExpectationActivity, LogRecord } from "../store/resist-event.js";
 import { checkConformance } from "../conformance/checker.js";
-import { fixtureModel } from "../mind/fixture-model.js";
 import { createMind } from "../mind/mind.js";
 
 const hostAt = (root: string): HostDeclaration => ({
@@ -98,9 +97,9 @@ test("the host goes down and comes up: what was seen before is still the data it
 
 test("what the agent learned is there after its host was down, whatever model thinks then", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-restart-learned-"));
-  life(root, createMind(fixtureModel()).rule, ["sun", "rain", "sun", "rain", "sun", "rain"]);
-  // It came down after rain. This model suggests nothing: what is expected now is what was learned then.
-  life(root, createMind({ repeats: () => [] }).rule, ["sun", "rain", "sun"]);
+  life(root, createMind().rule, ["sun", "rain", "sun", "rain", "sun", "rain"]);
+  // It came down after rain. What is expected now is what was learned then.
+  life(root, createMind({ propose: () => null }).rule, ["sun", "rain", "sun"]);
   const { events, close } = openHostStore(hostAt(root));
   const since = weatherLines([...events.all()]).slice(-3);
   assert.deepEqual(since.map((l) => [l.delta, l.unforeseen ?? false]), [[0, false], [0, false], [0, false]]);

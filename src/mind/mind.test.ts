@@ -58,23 +58,25 @@ function expectations(events: EventLog) {
   return events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation");
 }
 
-test("thinking with the standing model, the mind is the reference law exactly", () => {
+test("run with no store to read, the mind is the reference law exactly", () => {
   const values = ["sun", "sun", "rain", "rain", "sun"];
+  const mind = createMind().rule;
   const ref = loop();
-  const withMind = loop(createMind(standingModel).rule);
+  // As a rule outside a cycle is called: no view of the store reaches it.
+  const bare = loop((id, window, observed, contribute, ask, write) => mind(id, window, observed, contribute, ask, write));
   for (const v of values) {
     ref.step(v);
-    withMind.step(v);
+    bare.step(v);
   }
   const strip = (e: EventLog) => JSON.stringify(expectations(e).map((r) => ({ ...r, t: 0 })));
-  assert.equal(strip(withMind.events), strip(ref.events));
+  assert.equal(strip(bare.events), strip(ref.events));
 });
 
 test("what it expects is made before what came is looked at (INV-8): two that met the same expect the same, whatever then comes", () => {
   const expected = (then: unknown): unknown => {
-    const { step, events } = loop(createMind(fixtureModel()).rule);
-    for (const v of ["sun", "rain", "sun", "rain", "sun", then]) step(v);
-    const scar = events.all().find((r) => r.kind === "scar" && r.anchor.cycle === 5)!;
+    const { step, events } = loop(createMind().rule);
+    for (const v of ["sun", "rain", "sun", "rain", "sun", "rain", "sun", then]) step(v);
+    const scar = events.all().find((r) => r.kind === "scar" && r.anchor.cycle === 7)!;
     assert.ok(scar.kind === "scar");
     return (scar.event.expected as { value: unknown }).value;
   };
@@ -82,22 +84,8 @@ test("what it expects is made before what came is looked at (INV-8): two that me
   assert.deepEqual(expected("snow"), w("rain"));
 });
 
-test("a model that suggests nothing leaves the standing expectation; one that does is asked where that was not foreseen", () => {
-  let asked = 0;
-  const proposes = loop(createMind({ propose: () => null }).rule);
-  const mute = loop(createMind({ repeats: () => ((asked += 1), []) }).rule);
-  for (const v of ["sun", "rain"]) {
-    proposes.step(v);
-    mute.step(v);
-  }
-  const after = (l: typeof mute): number => l.events.all().filter((r) => r.kind === "scar" && r.anchor.cycle > 0).length;
-  assert.equal(after(proposes) > 0, true, "as it returned last, and it did not");
-  assert.equal(after(mute), 0);
-  assert.equal(asked, 2);
-});
-
 test("what it learned is written built from what it met, and carries the mind's tags", () => {
-  const { step, events, data } = loop(createMind(fixtureModel()).rule);
+  const { step, events, data } = loop(createMind().rule);
   step("sun");
   step("sun");
   const entry = written(events)[0]!;
@@ -105,7 +93,7 @@ test("what it learned is written built from what it met, and carries the mind's 
   const datum = data.get(entry.datumId)!;
   assert.equal(datum.fixed.provenance, "nascent");
   assert.deepEqual(datum.open, { ...MIND_TAGS, kind: "guess", about: "weather" });
-  assert.deepEqual(datum.payload, { when: [], then: { of: "weather", as: { of: "weather", back: 1 } }, held: 1, failed: 0, lately: [true] });
+  assert.deepEqual(datum.payload, { when: [], then: { of: "weather", value: "sun" }, held: 2, failed: 0, lately: [true, true] });
 });
 
 test("what it proposes is commanded as T5's test", () => {
@@ -121,16 +109,11 @@ test("what it proposes is commanded as T5's test", () => {
 
 test("the field reaches the mind, and alertness lets it think more often in a cycle", () => {
   const thoughtsIn = (seed: Record<string, number>) => {
-    let n = 0;
     let field: ModField | undefined;
-    const model: Model = {
-      repeats: () => ((n += 1), []),
-      propose: (c) => ((field = c.field), null),
-    };
-    const { step } = loop(createMind(model).rule, seed);
-    step("a", "b", "c");
+    const mind = createMind({ propose: (c) => ((field = c.field), null) });
+    loop(mind.rule, seed).step("a", "b", "c");
     assert.ok(field !== undefined, "the field reached the model");
-    return n;
+    return mind.report().thoughts;
   };
   // Cycle 0's field is the host's seed: NEUTRAL thinks once on what failed (the first, never
   // met) and once on what was not foreseen (the two after it); at full alertness it
@@ -139,17 +122,17 @@ test("the field reaches the mind, and alertness lets it think more often in a cy
   assert.equal(thoughtsIn({ alertness: 1 }), 3);
 });
 
-test("the model is replaceable: another model, the same mind and the same seams", () => {
+test("the model is replaceable: another model, the same mind and the same seams, and the same learning", () => {
   const a = createMind(fixtureModel());
-  const b = createMind({ repeats: () => [] });
+  const b = createMind({ propose: () => null });
   const la = loop(a.rule);
   const lb = loop(b.rule);
-  for (const v of ["sun", "rain", "sun", "rain"]) {
+  for (const v of ["sun", "rain", "sun", "rain", "sun", "rain"]) {
     la.step(v);
     lb.step(v);
   }
-  assert.equal(a.report().expectations + a.report().unforeseen, b.report().expectations + b.report().unforeseen);
-  assert.ok(a.report().held > b.report().held, "how well it thinks differs; what it is does not");
+  assert.ok(a.report().taken > 0);
+  assert.equal(a.report().taken, b.report().taken);
 });
 
 test("the place of the model is empty until one is chosen: the mind stands, and the log says with what", () => {
@@ -159,7 +142,8 @@ test("the place of the model is empty until one is chosen: the mind stands, and 
   step("rain");
   step("rain");
   const r = empty.report();
-  assert.deepEqual([r.thoughts, r.taken, r.unforeseen, r.commands.length], [0, 0, 0, 0], "it expects, and nothing thinks");
+  assert.deepEqual([r.concluded, r.commands.length], [0, 0], "it learns, and nothing reasons or commands");
+  assert.ok(r.thoughts > 0);
   assert.equal((empty.rule as { law?: string }).law, (createMind(standingModel).rule as { law?: string }).law);
 });
 
@@ -169,7 +153,7 @@ test("what a model sends another and what comes back are in the log exactly, wha
   const made = [link, failed];
   let out: Exchange[] = [];
   const { step, events } = loop(createMind({
-    repeats: () => (made.length > 0 && out.push(made.shift()!), []),
+    propose: () => (made.length > 0 && out.push(made.shift()!), null),
     exchanged: () => { const o = out; out = []; return o; },
   }).rule);
   const exchanges = () => events.all().filter((r): r is ExchangeActivity => r.kind === "activity" && r.activityKind === "exchange");

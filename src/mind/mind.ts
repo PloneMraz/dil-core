@@ -18,10 +18,11 @@
  *   - **Looks** — each guess that spoke of what came is told whether it held.
  *   - **Thinks** on an expectation that failed, as many times a cycle as its
  *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL); one it was told of
- *     and did not think on is named in the cycle's record. It asks its model what
- *     repeats, what differs and what is alike, and takes of the answers what fits
- *     what happened. It thinks on what was not foreseen in the same way, within
- *     an allowance of its own.
+ *     and did not think on is named in the cycle's record. It looks for what would
+ *     have foreseen it (finding.ts), and takes what fits what happened. It thinks
+ *     on what was not foreseen in the same way, within an allowance of its own.
+ *   - **Reasons** — with its model, where no guess says by itself what will come,
+ *     or several say different things. A conclusion is expected by and not learned.
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
  *     was found (loop/layers/silence.ts), and the model may propose what to do on
  *     it. The mind does not learn from a silence yet.
@@ -29,9 +30,8 @@
  *     model expects it to bring back where it says (§6.4). The mind does not
  *     score its command (INV-8); the region's return does.
  *
- * WHERE NOTHING CAN BE LEARNED the standing expectation holds, an entity returns
- * what it returned last: with no model, or one that suggests nothing, or where
- * the rule is run outside a cycle and has no store.
+ * WHERE NOTHING CAN BE LEARNED, the rule being run outside a cycle with no store,
+ * the standing expectation holds: an entity returns what it returned last.
  */
 
 import type { InfoUnit } from "../loop/types.js";
@@ -43,7 +43,7 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 /** How the mind's rule names its seat in the log. */
 const MIND_SEAT_WORD = "T5's rule";
 import { standingModel, type Arrival, type Context, type Model, type Outcome, type Proposal, type Situation } from "./model.js";
-import { createLearning, saidOf, suggests, type Views } from "./learning.js";
+import { createLearning, saidOf, type Views } from "./learning.js";
 import { same } from "./guess.js";
 import { silenceHearing } from "./silences.js";
 import { heldOf } from "./load.js";
@@ -55,8 +55,10 @@ export interface MindReport {
   readonly held: number;
   readonly unforeseen: number;
   readonly thoughts: number;
-  /** What its model suggested: taken, and refused because it did not fit what happened. */
+  /** Guesses and likenesses it found and took. */
   readonly taken: number;
+  /** What its model concluded: expected by, and refused because it did not rest on what was learned. */
+  readonly concluded: number;
   readonly refused: number;
   readonly commands: readonly { readonly cycle: number; readonly proposal: Proposal }[];
 }
@@ -116,7 +118,7 @@ export function createMind(model: Model = standingModel): Mind {
   const tell = (): void => {
     for (const e of model.exchanged?.() ?? []) said?.(e);
   };
-  const learning = suggests(model) ? createLearning(model, tell) : null;
+  const learning = createLearning(model, tell);
 
   // What the model proposes, commanded: with its expectation in the same act
   // where the model says one, and otherwise with the least, which the driver holds.
@@ -151,21 +153,22 @@ export function createMind(model: Model = standingModel): Mind {
     // expected as the store holds it. That it is so is no collision (INV-6), and
     // there is nothing to learn from it.
     if (channelOf(observed) === STORE_CHANNEL) {
-      learning?.ran(cycle);
-      const holds = learning !== null ? read?.read(entityId, "what it wrote") : undefined;
+      learning.ran(cycle);
+      const holds = read?.read(entityId, "what it wrote");
       const back = valueOf(observed);
       if (holds === undefined || back === null || typeof back !== "object") return standing;
       return { predicted: withValue(observed, { ...back, payload: holds.payload }), heldBy: [] };
     }
 
     silences.returned(entityId, channelOf(observed));
-    const views: Views | null = learning !== null && read !== undefined && record !== undefined ? { cycle, memory: read, history: record, write } : null;
+    const views: Views | null = read !== undefined && record !== undefined ? { cycle, memory: read, history: record, write } : null;
 
     // 1. Expect, from what was met before (INV-8). Where one was cast earlier for
     // this return, that is the expectation, and none is formed beside it (§6.4);
     // what the guesses say is still set beside what comes, for their tally.
     const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
-    const guessed = views !== null ? learning!.expect(entityId, views) : null;
+    const says = views !== null ? learning.expect(entityId, views, cast === undefined) : null;
+    const guessed = says === null ? null : (says.concluded ?? says.learned);
     const last = window.length > 0 ? valueOf(window[window.length - 1]!) : undefined;
     const foreseen = cast !== undefined || views === null || guessed !== null;
     const predicted =
@@ -178,23 +181,28 @@ export function createMind(model: Model = standingModel): Mind {
     const value = valueOf(observed);
     const hit = foreseen && (cast === "any" || (cast !== "silence" && same(valueOf(predicted), value)));
     if (hit) held += 1;
-    if (views !== null) learning!.met(entityId, saidOf(value), observed, views);
+    if (views !== null) learning.met(entityId, saidOf(value), observed, views);
 
     // 3. Think, on an expectation that failed and on what was not foreseen: each
-    // as often a cycle as alertness allows.
+    // as often a cycle as alertness allows. Whether it was foreseen is told by what
+    // was learned and not by what the model concluded from it, so that the mind
+    // learns the same whatever it reasons with (§6.6).
     if (cycle !== thoughtCycle) {
       thoughtCycle = cycle;
       onFailed = 0;
       onUnforeseen = 0;
     }
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(field, ALERTNESS)));
-    if (views !== null && !hit) {
-      if ((foreseen ? onFailed : onUnforeseen) < allowed) {
-        if (foreseen) onFailed += 1;
+    if (views !== null) {
+      const known = cast !== undefined || says!.learned !== null;
+      const right = cast !== undefined ? hit : says!.learned !== null && same(says!.learned.value, saidOf(value));
+      const mayThink = !right && (known ? onFailed : onUnforeseen) < allowed;
+      if (mayThink) {
+        if (known) onFailed += 1;
         else onUnforeseen += 1;
         thoughts += 1;
-        learning!.think(foreseen, views);
-      } else if (foreseen) passOver?.({ entity_id: entityId, unit: observed, why: "allowance" });
+        learning.think(views);
+      } else if (foreseen && !hit) passOver?.({ entity_id: entityId, unit: observed, why: right ? "learned-already" : "allowance" });
     }
 
     // 4. Command: what the model proposes, pushed as T5's test (§6.4).
@@ -231,7 +239,7 @@ export function createMind(model: Model = standingModel): Mind {
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),
-    report: () => ({ expectations, held, unforeseen, thoughts, ...(learning?.report() ?? { taken: 0, refused: 0 }), commands: [...commands] }),
+    report: () => ({ expectations, held, unforeseen, thoughts, ...learning.report(), commands: [...commands] }),
   };
 }
 

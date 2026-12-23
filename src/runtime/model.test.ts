@@ -139,7 +139,7 @@ test("a model is one module of its own, that makes a model", async () => {
   await assert.rejects(loadModel({ code: file("m.js", `import { x } from "./part.js"; export default () => ({ propose: () => x });`, at) }), /bundled into one first/);
   await assert.rejects(loadModel({ code: file("m.js", "export const model = 1;") }), /no default export/);
   await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ name: 'x' });") }), /answers nothing a model is asked/);
-  await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ repeats: () => [], expect: () => ({}) });") }), /to expect and to learn are the mind's/);
+  await assert.rejects(loadModel({ code: file("m.js", "export default () => ({ follows: () => null, repeats: () => [] });") }), /to expect and to learn are the mind's/);
   await assert.rejects(loadModel({ code: file("m.js", code("x")), files: { "../up": file("w", "") } }), /cannot name a file/);
   const rule = await loadRule({ code: file("r.js", "export default () => (_e, window, observed) => window.at(-1) ?? observed;") });
   assert.equal(typeof rule.thinksWith!.held!.digest, "string", "a rule for T5 is held the same way");

@@ -1,21 +1,23 @@
 /**
  * How the agent learns (protocol v0.4.1 §6.6, "Learning is the mind's"; Plone,
- * 2026-12-22). The mind guesses what will come from what it has met, is told by
- * the region's return whether the guess held, and guesses anew where it did not.
- * It is the same whatever model stands in the model's place: the model is asked
- * what repeats, what differs and what is alike (model.ts), and everything else is
- * done here. It keeps no store, tells no guess right or wrong, and chooses none.
+ * 2026-12-22, 2026-12-23). The mind guesses what will come from what it has met, is
+ * told by the region's return whether the guess held, and guesses anew where it did
+ * not. All of it is done here and in finding.ts, the same whatever model stands in
+ * the model's place, and where none does.
+ *
+ * THE MODEL REASONS, and only that (model.ts, reasoning.ts). Where nothing learned says by itself
+ * what will come, or what was learned says different things, it is asked what
+ * follows from what was learned. What it answers is a conclusion: it names the
+ * guesses it rests on, says nothing they do not bear, and is expected by, never
+ * written down as learned. The region's return tells the guesses, as it always does.
  *
  * NOTHING HERE IS A REWARD. A guess is told as held or failed so that the mind
- * knows which to expect by, and for nothing else: a model asked here is told no
- * tally, and the mind chooses no action by one (INV-8). An agent that sought to be
- * right would go where nothing contradicts it. (A model that proposes an action
- * can read the store, tallies among it: who chooses an action is not settled.)
- *
- * NOTHING IS TAKEN ON A MODEL'S WORD. A guess it suggests is laid over what it was
- * shown, and taken only where it lately held there more often than it failed; and
- * it may name no entity and no value that was not there. So a model has no way to put
- * into the store a thing the agent has not met.
+ * knows which to expect by, and for nothing else. The model is shown how often each
+ * guess held, since a conclusion is as good as what it rests on; it is told nothing
+ * of how its conclusions fare, and the mind chooses no action by a tally (INV-8). An
+ * agent that sought to be right would go where nothing contradicts it. (A model that
+ * proposes an action can read the store, tallies among it: who chooses an action is
+ * not settled.)
  *
  * WHAT IS LEARNED IS IN THE STORE, and read there each time it is used: each
  * guess a datum, with its tally, built from the returns it was laid over. What is
@@ -28,8 +30,10 @@ import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
 import type { OpenTags } from "../store/tags.js";
 import { MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY } from "./decisions.js";
-import { alikeDefect, apply, guessDefect, inPlace, namedIn, same, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
-import type { Model, Time } from "./model.js";
+import { find, findAlike } from "./finding.js";
+import { alikeDefect, apply, guessDefect, inPlace, same, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
+import type { Conclusion, Learned, Likeness, Model, Question } from "./model.js";
+import { createReasoning } from "./reasoning.js";
 
 /** The open tags every datum the mind writes carries. */
 export const MIND_TAGS: OpenTags = { domain: "mind", source: "mind" };
@@ -50,14 +54,6 @@ export interface Foreseen {
   readonly heldBy: readonly string[];
 }
 
-export class ModelAnswerError extends Error {
-  constructor(detail: string) {
-    super(`what the model suggested is not in the form the mind learns in: ${detail}`);
-    this.name = "ModelAnswerError";
-    Object.setPrototypeOf(this, ModelAnswerError.prototype);
-  }
-}
-
 /** The views of the store the mind learns through, in one cycle. */
 export interface Views {
   readonly cycle: number;
@@ -67,15 +63,20 @@ export interface Views {
 }
 
 export interface Learning {
-  /** What will come of this entity, from what was met before; null: nothing the agent has learned says. */
-  expect(entityId: string, views: Views): Foreseen | null;
+  /**
+   * What will come of this entity, from what was met before: what was learned says
+   * by itself (`learned`), and what the model concluded from it where it was asked;
+   * null: nothing. `reason`: whether the model may be asked. Whether to look for
+   * another guess is told by the first alone, so that no model changes what is learned.
+   */
+  expect(entityId: string, views: Views, reason: boolean): { readonly learned: Foreseen | null; readonly concluded: Foreseen | null };
   /** What came. Every guess that spoke of it is told. A return the host kept out of the store teaches nothing. */
   met(entityId: string, value: unknown, unit: InfoUnit, views: Views): void;
-  /** Ask the model, and take what fits. `failed`: what was expected did not hold; else nothing was. */
-  think(failed: boolean, views: Views): void;
+  /** Look for what would have foreseen what came last, and take what fits. */
+  think(views: Views): void;
   /** A cycle in which only the agent's own writes came back: the mind ran. */
   ran(cycle: number): void;
-  report(): { readonly taken: number; readonly refused: number };
+  report(): { readonly taken: number; readonly concluded: number; readonly refused: number };
 }
 
 const LEARNED = "what it has learned";
@@ -85,9 +86,6 @@ const LATELY = "what returned lately";
 export function saidOf(payload: unknown): unknown {
   return payload !== null && typeof payload === "object" && "value" in payload ? (payload as { value: unknown }).value : payload;
 }
-
-/** Whether a model says anything the mind could learn by. */
-export const suggests = (model: Model): boolean => model.repeats !== undefined || model.differs !== undefined || model.alike !== undefined;
 
 const count = (lately: readonly boolean[]): { readonly held: number; readonly failed: number } => {
   const held = lately.filter((x) => x).length;
@@ -127,9 +125,10 @@ export function createLearning(model: Model, tell: () => void): Learning {
   let revised = new Map<string, unknown>();
   let anew: string[] = [];
   let spoke: readonly Spoke[] = [];
-  let expected: Foreseen | null = null;
   let taken = 0;
-  let refused = 0;
+  const reasoning = createReasoning(model, tell);
+  // Whether what came last is among the latest returns: what the host keeps out of the store is not.
+  let fresh = false;
 
   const read = <T>(id: string, v: Views): T | undefined => (revised.has(id) ? revised.get(id) : v.memory.read(id, LEARNED)?.payload) as T | undefined;
   const guessAt = (id: string, v: Views): GuessDatum | undefined => {
@@ -193,13 +192,9 @@ export function createLearning(model: Model, tell: () => void): Learning {
   const tagsOf = (kind: Kind, aside: boolean, about: string): OpenTags => ({ ...MIND_TAGS, kind: aside ? `${kind}${ASIDE}` : kind, about });
 
   /** Take a guess or a likeness that fits what was shown: written anew, or taken up again. */
-  function take(kind: Kind, about: string, form: Guess | Alike, trials: readonly Trial[], heldAs: (id: string) => (Guess | Alike) | undefined): boolean {
-    const v = asking!;
+  function take(kind: Kind, about: string, form: Guess | Alike, trials: readonly Trial[], heldAs: (id: string) => (Guess | Alike) | undefined, v: Views): boolean {
     const tally = tallyOf(trials);
-    if (count(tally.lately).held <= count(tally.lately).failed) {
-      refused += 1;
-      return false;
-    }
+    if (count(tally.lately).held <= count(tally.lately).failed) return false;
     const key = JSON.stringify([kind, form]);
     if (anew.includes(key)) return false;
     const from = [...new Set(trials.flatMap((x) => [...x.from, x.at]).sort((a, b) => a - b).map((i) => recent[i]!.id))];
@@ -218,8 +213,6 @@ export function createLearning(model: Model, tell: () => void): Learning {
     stale = true;
     return true;
   }
-  /** The views of the thought being thought. */
-  let asking: Views | null = null;
 
   /** What guesses of other things, or of other values, say by a likeness: where none of the entity's own speaks. */
   function byLikeness(entityId: string, own: readonly string[], v: Views): Spoke[] {
@@ -240,8 +233,17 @@ export function createLearning(model: Model, tell: () => void): Learning {
     return out;
   }
 
+  const trusts = (t: Tally): boolean => count(t.lately).held > count(t.lately).failed;
+
+  /** What the model is asked from: what happened, and what is expected by. */
+  function question(entityId: string, v: Views): Question {
+    const learned = ids("guess", false).flatMap((id): Learned[] => ((g) => (g !== undefined && trusts(g) ? [{ ...g, id }] : []))(guessAt(id, v)));
+    const likenesses = ids("alike", false).flatMap((id): Likeness[] => ((a) => (a !== undefined && trusts(a) ? [{ ...a, id }] : []))(alikeAt(id, v)));
+    return { of: entityId, happened: recent.map(({ of, value, cycle }) => ({ of, value, cycle })), learned, likenesses };
+  }
+
   return {
-    expect(entityId, v) {
+    expect(entityId, v, reason) {
       wake(v);
       const own = ids("guess", false, entityId);
       const direct: Spoke[] = [];
@@ -250,80 +252,48 @@ export function createLearning(model: Model, tell: () => void): Learning {
         const said = g === undefined ? null : apply(formOf(g), recent);
         if (said !== null) direct.push({ value: said.value, tally: g!, tells: id, ids: [id] });
       }
-      const trusted = direct.filter((x) => count(x.tally.lately).held > count(x.tally.lately).failed);
+      const trusted = direct.filter((x) => trusts(x.tally));
       const likely = trusted.length > 0 ? trusted : byLikeness(entityId, own, v);
       const best = likely.reduce<Spoke | null>((b, x) => {
         if (b === null) return x;
         const [r, s] = [rateOf(x.tally), rateOf(b.tally)];
         return r > s || (r === s && count(x.tally.lately).held > count(b.tally.lately).held) ? x : b;
       }, null);
+      // Where nothing says, or what was learned says different things, the model is asked what follows.
+      let concluded: Conclusion | null = null;
+      if (reason && best === null && index.size > 0 && reasoning.follows) concluded = reasoning.conclude(question(entityId, v));
+      if (reason && best !== null && reasoning.weighs && likely.some((x) => !same(x.value, best.value))) {
+        const said = likely.filter((x, i) => likely.findIndex((y) => same(x.value, y.value)) === i).map(({ value }) => ({ value, from: [...new Set(likely.filter((x) => same(x.value, value)).flatMap((x) => x.ids))] }));
+        concluded = reasoning.weigh({ ...question(entityId, v), said });
+      }
       // Told of the return: each guess of the entity's own that spoke; of the likenesses, those it is expected by.
       const agreeing = best === null ? [] : likely.filter((x) => same(x.value, best.value));
       spoke = trusted.length > 0 ? direct : [...direct, ...agreeing.filter((x, i) => agreeing.findIndex((y) => y.tells === x.tells) === i)];
-      expected = best === null ? null : { value: best.value, heldBy: [...new Set(agreeing.flatMap((x) => x.ids))] };
-      return expected;
+      return { learned: best === null ? null : { value: best.value, heldBy: [...new Set(agreeing.flatMap((x) => x.ids))] }, concluded: concluded === null ? null : { value: concluded.value, heldBy: concluded.from } };
     },
     met(entityId, value, unit, v) {
       const id = v.memory.idOf(unit);
+      fresh = id !== undefined;
       if (id === undefined) return;
       for (const s of spoke) told(s.tells, read<Tally>(s.tells, v)!, same(s.value, value), id, v);
       recent = [...recent, { of: entityId, value, cycle: v.cycle, id }].slice(-MIND_SHOWN);
     },
-    think(failed, v) {
-      asking = v;
-      // Copies: what the model does with what it is shown reaches nothing the mind holds.
-      const happened = recent.map(({ of, value, cycle }): Happening => ({ of, value, cycle }));
-      const shown = (): Happening[] => structuredClone(happened);
+    think(v) {
+      if (!fresh) return;
       let room = MIND_TAKEN_PER_THOUGHT;
-      const met = { entities: new Set(happened.map((h) => h.of)), values: new Set(happened.map((h) => JSON.stringify(h.value))) };
-      const guessed = (list: readonly Guess[] | undefined): void => {
-        tell();
-        for (const x of list ?? []) {
-          const defect = guessDefect(x);
-          if (defect !== null) throw new ModelAnswerError(defect);
-          if (room === 0) return;
-          const g = structuredClone(formOf(x));
-          const named = namedIn(g);
-          // What was not in what it was shown did not come from there.
-          const foreign = named.entities.some((e) => !met.entities.has(e)) || named.values.some((y) => !met.values.has(JSON.stringify(y)));
-          if (foreign) refused += 1;
-          else if (take("guess", g.then.of, g, tryOn(g, happened), (id) => ((h) => h && formOf(h))(guessAt(id, v)))) {
-            taken += 1;
-            room -= 1;
-          }
-        }
-      };
-      if (failed && model.differs !== undefined) {
-        for (const id of (expected?.heldBy ?? []).filter((x) => index.get(x)?.kind === "guess")) {
-          const g = guessAt(id, v);
-          if (g === undefined) continue;
-          const trials = tryOn(formOf(g), happened);
-          if (trials.every((x) => x.held)) continue;
-          const times = (held: boolean): Time[] => trials.filter((x) => x.held === held).map((x) => structuredClone({ before: happened.slice(0, x.at), came: happened[x.at]! }));
-          guessed(model.differs(structuredClone(formOf(g)), times(true), times(false)));
+      for (const g of find(recent).slice(0, MIND_TAKEN_PER_THOUGHT)) {
+        if (take("guess", g.then.of, g, tryOn(g, recent), (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
+      }
+      const guesses = ids("guess", false).flatMap((id) => ((g) => (g === undefined ? [] : [formOf(g)]))(guessAt(id, v)));
+      for (const a of findAlike(guesses)) {
+        if (room === 0) break;
+        // A likeness fits where a guess held with the one put in the other's place.
+        const moved = guesses.flatMap((g) => a.alike.flatMap((p) => a.alike.filter((q) => !same(p, q)).map((q) => inPlace(g, a.things, p, q))).filter((m) => !same(m, g)));
+        if (take("alike", a.things, a, moved.flatMap((m) => tryOn(m, recent)), (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)), v)) {
+          taken += 1;
+          room -= 1;
         }
       }
-      if (model.repeats !== undefined) guessed(model.repeats(shown()));
-      if (model.alike !== undefined) {
-        const guesses = ids("guess", false).flatMap((id) => ((g) => (g === undefined ? [] : [formOf(g)]))(guessAt(id, v)));
-        const answer = model.alike(shown(), structuredClone(guesses));
-        tell();
-        for (const x of answer ?? []) {
-          const defect = alikeDefect(x);
-          if (defect !== null) throw new ModelAnswerError(defect);
-          if (room === 0) break;
-          const a: Alike = structuredClone({ things: x.things, alike: x.alike });
-          const known = a.alike.every((y) => (a.things === "entities" ? met.entities.has(y as string) : met.values.has(JSON.stringify(y))));
-          // A likeness fits where a guess held with the one put in the other's place.
-          const moved = guesses.flatMap((g) => a.alike.flatMap((p) => a.alike.filter((q) => !same(p, q)).map((q) => inPlace(g, a.things, p, q))).filter((m) => !same(m, g)));
-          const trials = known ? moved.flatMap((m) => tryOn(m, happened)) : [];
-          if (take("alike", a.things, a, trials, (id) => ((h) => h && { things: h.things, alike: h.alike })(alikeAt(id, v)))) {
-            taken += 1;
-            room -= 1;
-          }
-        }
-      }
-      asking = null;
     },
     ran(cycle) {
       if (cycle === last + 1 && !stale) {
@@ -332,6 +302,6 @@ export function createLearning(model: Model, tell: () => void): Learning {
         anew = [];
       }
     },
-    report: () => ({ taken, refused }),
+    report: () => ({ taken, ...reasoning.report() }),
   };
 }

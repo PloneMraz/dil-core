@@ -55,10 +55,10 @@ const OBEYS = (name: string): string => `export default () => ({
   name: ${JSON.stringify(name)},
   propose: (c) => { const v = c.value?.value; return v?.do ? { action: { builtFrom: [c.unit], ...v.do } } : null; },
 });`;
-/** The one tried: it suggests, commands and reads at every arrival, and fails when it is told "fail". */
+/** The one tried: it commands and reads at every arrival, and spoils what it is shown, and fails when it is told "fail". */
 const EAGER = `export default () => ({
   name: "eager",
-  repeats: (h) => { const [was, came] = h.filter((x) => x.of === h.at(-1).of).slice(-2); return came ? [{ when: [{ of: was.of, back: 1, is: "same", to: { value: was.value } }], then: { of: came.of, value: came.value } }] : []; },
+  follows: (q) => (q.learned.length = 0, null),
   propose: (c) => { c.memory?.find({ domain: "region" }, "looking"); c.history?.recent("looking", 1); c.windowUnits.length = 0; if (c.value?.value === "fail") throw new Error("it broke"); return { action: "act on the region" }; },
 });`;
 
@@ -271,21 +271,24 @@ test("the one tried is given what the one in place is given; what it answers goe
   const before = life.log().length;
   life.delivered.length = 0;
   await life.tries();
-  life.meet("fog");
+  for (let i = 0; i < 3; i++) life.meet("fog");
   life.meet("fail");
   life.d.close();
   const since = life.log().slice(before);
   const tried = since.filter((r): r is ModelTriedRecord => r.kind === "model-tried");
-  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { payload: unknown; builtFrom: string[] }[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather")[x === "fog" ? 0 : 1]!;
+  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { payload: unknown; builtFrom: string[] }[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather").at(x === "fail" ? -1 : x === "fog" ? 0 : 2)!;
   assert.deepEqual(of("fog").expects, { unforeseen: true }, "nothing the agent has learned says");
-  assert.deepEqual([of("fog").writes!.length, of("fog").writes![0]!.builtFrom.length, of("fog").tests], [1, 2, ["act on the region"]]);
+  assert.deepEqual(of("fog").tests, ["act on the region"]);
+  assert.ok(of("fog again").writes!.length > 0 && of("fog again").writes![0]!.builtFrom.length > 0, "the mind it is tried in learns, as the one in place does, and none of that is written");
   assert.equal(of("fail").failed, "it broke");
   assert.ok(tried.some((r) => (r.records ?? []).length > 0), "what it read is said of it");
   const rest = JSON.stringify(since.filter((r) => r.kind !== "model-tried"));
-  assert.ok(!rest.includes('"kind":"guess"') && !rest.includes("act on the region") && !rest.includes("unforeseen") && !rest.includes("looking"), "nothing of it is the mind's");
+  assert.ok(!rest.includes("act on the region") && !rest.includes("looking"), "nothing of it is the mind's");
+  const guesses = new Set(since.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.written ?? []).map((w) => w.datumId) : []))).size;
+  assert.equal(guesses, 1, "one guess is in the store, that of the mind in place");
   assert.ok(!JSON.stringify(life.delivered).includes("act on the region"));
   // What it was handed was its own: emptying the window took nothing from the one in place.
-  assert.ok(since.some((r) => r.kind === "scar" && JSON.stringify(r.event.expected).includes("fog")), "the mind goes on expecting what returned last");
+  assert.ok(since.some((r) => r.kind === "scar" && JSON.stringify(r.event.expected).includes("fog")), "the mind goes on expecting by what it learned");
 });
 
 test("the time tried and the term are of the loop running, with the mind running", async () => {

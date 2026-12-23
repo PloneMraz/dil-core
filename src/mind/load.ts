@@ -9,7 +9,7 @@
  *
  * THE CODE IS ONE FILE, a JavaScript module whose default export makes the model:
  *
- *     export default (files) => ({ name: "…", repeats: (happened) => … })
+ *     export default (files) => ({ name: "…", follows: (question) => … })
  *
  * It is given the other files' bytes by name (`files.weights`), copies of its
  * own. It cannot import a file beside itself: a model in several files is bundled
@@ -93,9 +93,9 @@ async function make(source: ModelSource): Promise<{ readonly it: unknown; readon
 }
 
 /** The ways a model is asked. */
-const ASKED = ["repeats", "differs", "alike", "propose", "proposeOnSilence", "exchanged"] as const;
-/** What a model that learns for itself was asked before learning was the mind's (§6.6): one that has them is written for another mind. */
-const THE_MINDS = ["expect", "observe", "think", "silent", "thinkOnSilence"] as const;
+const ASKED = ["follows", "ledTo", "weighs", "propose", "proposeOnSilence", "exchanged"] as const;
+/** What a model was asked before learning was wholly the mind's (§6.6): one that has them is written for another mind. */
+const THE_MINDS = ["repeats", "differs", "alike", "expect", "observe", "think", "silent", "thinkOnSilence"] as const;
 
 /**
  * Load a model from its files, held to their digest: what `createMind` takes for
@@ -105,11 +105,11 @@ const THE_MINDS = ["expect", "observe", "think", "silent", "thinkOnSilence"] as 
 export async function loadModel(source: ModelSource): Promise<Model> {
   const { it, held } = await make(source);
   const from = it as Record<string, unknown> | null;
+  const own = THE_MINDS.find((way) => typeof from?.[way] === "function");
+  if (own !== undefined) throw new ModelFileError(`what ${source.code} makes has "${own}": to expect and to learn are the mind's, and a model only reasons from what is learned`);
   if (from === null || typeof from !== "object" || !ASKED.some((way) => way !== "exchanged" && typeof from[way] === "function")) {
     throw new ModelFileError(`what ${source.code} makes is no model: it answers nothing a model is asked`);
   }
-  const own = THE_MINDS.find((way) => typeof from[way] === "function");
-  if (own !== undefined) throw new ModelFileError(`what ${source.code} makes has "${own}": to expect and to learn are the mind's, and a model only computes for it`);
   const model: Record<string, unknown> = typeof from.name === "string" ? { name: from.name } : {};
   for (const way of ASKED) {
     const fn = from[way];

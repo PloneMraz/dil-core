@@ -395,8 +395,11 @@ export interface PassOver {
   readonly entity_id: string;
   readonly unit?: InfoUnit;
   readonly scar?: number;
-  /** Its thoughts of the cycle were spent; or a silence that goes on, thought on when it began. */
-  readonly why: "allowance" | "thought-on-before";
+  /**
+   * Its thoughts of the cycle were spent; or a silence that goes on, thought on when
+   * it began; or what failed was a conclusion, and what was learned had foreseen what came.
+   */
+  readonly why: "allowance" | "thought-on-before" | "learned-already";
 }
 
 /** The rule's saying so: the last parameter of `PredictRule`. */

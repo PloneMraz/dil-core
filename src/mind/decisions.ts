@@ -36,12 +36,33 @@ export const GUESS_FORM =
 
 /** DECIDE@IMPL tag J — how the mind chooses what to expect by. */
 export const LEARNING_LAW =
-  "a guess is taken where, of the latest times it would have spoken in what the model was shown, it held more often than it failed, and names nothing that was not in it; each return it spoke of is told as held or failed; of the guesses that apply and held more often than they failed lately, the one that held at the highest rate, (held + 1) / (spoken + 2), is expected by; one that failed more often than it held lately is set aside, and taken up again where it is suggested again and fits; the tally chooses what is expected by, and never an action" as const;
+  "a guess is taken where, of the latest times it would have spoken in what the mind keeps at hand, it held more often than it failed; each return it spoke of is told as held or failed; of the guesses that apply and held more often than they failed lately, the one that held at the highest rate, (held + 1) / (spoken + 2), is expected by; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; the tally chooses what is expected by, and never an action" as const;
 /**
  * Rationale: §6.6, INV-8. The region's returns do the telling; the tally is fit
  * against them, no score against a standard, and no end: an agent that acted to
  * keep its guesses right would go where nothing contradicts it, which is the
  * inward collapse of §8. The rate and its estimate are dil-arc3's FIT_LAW.
+ */
+
+/** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
+export const FINDING_LAW =
+  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and as many times as the steps it reaches back, added up over what it names; the best is the one that holds at the highest rate, (held + 1) / (spoken + 2), and of those as good the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
+/**
+ * Rationale (Plone, 2026-12-23): finding is part of learning, so it is the mind's and
+ * not a model's: a change of model must not change what the agent is able to
+ * learn. It begins with the simplest and adds a condition only on a collision. What
+ * happened once has not repeated; and each step further back is one more place for
+ * a chance likeness, so it asks for one more time. What this rule does not look for
+ * is not learned: two conditions of which neither helps alone, for one.
+ */
+
+/** DECIDE@IMPL — when the model is asked to reason, and what is done with its answer. */
+export const REASONING_LAW =
+  "the model is asked where no guess expected by, and no likeness, says what will come (what follows; and where nothing does, what must have been), and where those that say it differ (which is better grounded); not where an expectation cast earlier stands; it is shown what happened and what is expected by, with how often each held, and never the return; a conclusion is expected by where it names guesses it was shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given; it is held by the data it names, and is not written" as const;
+/**
+ * Rationale: §6.6 (Plone, 2026-12-23): the model reasons and only reasons. What it
+ * concludes is worth what it rests on, and only the region's return says whether it
+ * held (INV-8), so it never enters the store as a thing learned.
  */
 
 /** DECIDE@IMPL tag J — how many of its latest returns a guess is judged by. */
@@ -53,7 +74,15 @@ export const MIND_TALLY_LATELY = 16;
  * BASELINE_WINDOW's length; tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — of how many of the latest times it would have spoken a suggested guess must hold in more than half, to be taken. */
+/** DECIDE@IMPL tag J — in how many guesses two things must be interchangeable, for the mind to take them as alike. */
+export const MIND_LIKENESS_SHARED = 2;
+/**
+ * Rationale: one guess the same of two things is met by chance everywhere; two is
+ * the least that repeats. The likeness is then laid over what happened like any
+ * guess, and told by what returns. Tunable, NOT derived.
+ */
+
+/** DECIDE@IMPL tag J — of how many of the latest times it would have spoken a guess must hold in more than half, to be taken. */
 export const MIND_FITS_LATELY = 4;
 /**
  * Rationale: laid over everything shown, a guess of how things are now would be
@@ -62,7 +91,7 @@ export const MIND_FITS_LATELY = 4;
  * and at once where nothing speaks against it. Tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — how many of the latest returns the mind keeps at hand, and shows a model it asks. */
+/** DECIDE@IMPL tag J — how many of the latest returns the mind keeps at hand, looks for guesses in, and shows a model it asks. */
 export const MIND_SHOWN = 64;
 /**
  * Rationale: long enough for a regularity among a few things to come round some
@@ -70,9 +99,12 @@ export const MIND_SHOWN = 64;
  * recurs only beyond it is not learned. Tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — how many guesses one act of thinking takes, in the order the model gave them. */
-export const MIND_TAKEN_PER_THOUGHT = 8;
+/** DECIDE@IMPL tag J — how many guesses, and how many likenesses, one act of thinking takes: the best first. */
+export const MIND_TAKEN_PER_THOUGHT = 1;
 /**
- * Rationale: every guess taken is told at each return it speaks of, and is in
- * the store for good; a model that suggests without end must not fill it.
+ * Rationale: every guess taken is told at each return it speaks of, and is in the
+ * store for good. Tried at 1, 2, 3 and 8 on chains, a world that changes, noise and
+ * chance (2026-12-23): 1 learned as soon as the others or within a few returns, and
+ * took the fewest of what was only chance. What is passed over is found again at
+ * the next collision, if it still fits. Tunable, NOT derived.
  */

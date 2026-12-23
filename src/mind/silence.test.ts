@@ -38,6 +38,11 @@ function world(model: Model, more: Partial<Pick<CycleDeps, "parts" | "resume">> 
   return { step, events, cycle };
 }
 
+/** The lever answers red three times: twice is a repetition, and at the third it is foreseen. */
+const learnRed = (step: (pulled: boolean, value?: unknown) => unknown): void => {
+  for (let i = 0; i < 3; i++) step(true, "red");
+};
+
 /** The scars after cycle 0, in which the panel, and the lever where it answers, are met for the first time (protocol §5). */
 const scars = (events: EventLog) =>
   events.all().flatMap((r) => (r.kind === "scar" && r.anchor.cycle > 0 ? [{ cycle: r.anchor.cycle, kind: r.event.mismatch_kind, expected: r.event.expected }] : []));
@@ -53,28 +58,26 @@ const pulling = (at: number, expects: Outcome | undefined, seen: Partial<Model> 
 test("a silence reaches the mind the cycle after it was found, naming the record of its scar", () => {
   const told: Silent[] = [];
   const { step, events } = world({ proposeOnSilence: (s) => (told.push(s), null) });
-  step(true, "red");
-  step(true, "red");
+  learnRed(step);
   step(true);
   assert.equal(told.length, 0, "not in the cycle that found it: no layer reads one above it (INV-3)");
   step(false);
   assert.equal(told.length, 1);
   assert.equal(told[0]!.entityId, "lever");
   assert.deepEqual(told[0]!.expected, lever("red"));
-  assert.deepEqual(told[0]!.window, [lever("red"), lever("red")]);
+  assert.deepEqual(told[0]!.window, [lever("red"), lever("red"), lever("red")]);
   const seq = Number(told[0]!.record.slice("event:".length));
   const scar = events.all()[seq]!;
-  assert.ok(scar.kind === "scar" && scar.event.mismatch_kind === "absence" && scar.anchor.cycle === 2, "the record is the scar's");
-  assert.deepEqual(heard(events), [{ cycle: 3, records: [seq] }], "a record read, and recorded as read");
+  assert.ok(scar.kind === "scar" && scar.event.mismatch_kind === "absence" && scar.anchor.cycle === 3, "the record is the scar's");
+  assert.deepEqual(heard(events), [{ cycle: 4, records: [seq] }], "a record read, and recorded as read");
 });
 
 test("a model that hears no silence is not told, and the log claims no reading", () => {
   const { step, events } = world({ propose: () => null });
-  step(true, "red");
-  step(true, "red");
+  learnRed(step);
   step(true);
   step(false);
-  assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[2, "absence"], [2, "absence"]], "the cycle's own, and the observation that was expected again");
+  assert.deepEqual(scars(events).map((s) => [s.cycle, s.kind]), [[3, "absence"], [3, "absence"]], "the cycle's own, and the guess it was expected by");
   assert.deepEqual(heard(events), []);
 });
 
@@ -194,13 +197,12 @@ test("a silence thought on may be foreseen from then on: it comes, and is no sec
   const { step, events } = world({
     proposeOnSilence: (c) => (thoughts.push(c), { action: { pull: "lever" }, expects: { of: "lever", silence: true } }),
   });
-  step(true, "red");
-  step(true, "red");
+  learnRed(step);
   step(true);
   const acted = step(false);
   step(true);
   assert.equal(thoughts.length, 1, "the silence it foresaw was no second mismatch");
   assert.deepEqual(thoughts[0]!.expected, lever("red"));
   assert.deepEqual(acted.tests, [{ pull: "lever" }]);
-  assert.deepEqual(scars(events).map((s) => s.cycle), [2, 2], "one silence: the cycle's own scar, and the observation's that was expected again");
+  assert.deepEqual(scars(events).map((s) => s.cycle), [3, 3], "one silence: the cycle's own scar, and that of the guess it was expected by");
 });

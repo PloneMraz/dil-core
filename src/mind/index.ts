@@ -11,14 +11,19 @@ export {
   type Situation,
   type Arrival,
   type Context,
-  type Time,
+  type Learned,
+  type Likeness,
+  type Question,
+  type Dispute,
+  type Conclusion,
   type Proposal,
   type Outcome,
   type Silent,
 } from "./model.js";
 // v0.4.1 §6.6: learning is the mind's, and so is the form of what is learned.
-export { MIND_TAGS, ModelAnswerError, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
+export { ModelAnswerError } from "./reasoning.js";
+export { MIND_TAGS, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
 export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 // v0.4.1 §9: a model held to the digest of its files.
 export { holdFiles, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
-export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT, GUESS_FORM, LEARNING_LAW, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";
+export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";

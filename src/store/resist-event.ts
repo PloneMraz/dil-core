@@ -98,10 +98,12 @@ export interface ActivityEvent {
    * thinks a declared number of times a cycle, and more may collide. `of`: the
    * datum that collided, or `event:<seq>`, the scar of a silence. `why`: its
    * thoughts of the cycle were spent (`allowance`), or it is a silence that only
-   * goes on, and was thought on when it began (`thought-on-before`). Absent:
+   * goes on, and was thought on when it began (`thought-on-before`); or what failed
+   * was a conclusion, and what was learned had foreseen what came
+   * (`learned-already`). Absent:
    * none was passed over, or the mind does not say.
    */
-  readonly passedOver?: readonly { readonly entity: string; readonly of?: string; readonly why: "allowance" | "thought-on-before" }[];
+  readonly passedOver?: readonly { readonly entity: string; readonly of?: string; readonly why: "allowance" | "thought-on-before" | "learned-already" }[];
   /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
