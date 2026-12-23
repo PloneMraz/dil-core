@@ -168,7 +168,7 @@ export interface PredErr {
   readonly signed: Sign;
 }
 
-/** A model of an Other; lives fully under Mode-B (T6). */
+/** A model of an Other; lives fully under Mode-B, of an Other that reacts (T6). */
 export interface OtherConcept {
   readonly entity_id: string;
   readonly context_map: Readonly<Record<string, unknown>>;

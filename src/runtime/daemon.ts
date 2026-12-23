@@ -86,7 +86,7 @@ import { DIL_CLAIM, advanceStoreKey, keepGuardianCopy } from "../store/substrate
 export interface DaemonDeps {
   /** The host's structural declaration, checked by the precondition gate. */
   readonly host: HostDeclaration;
-  /** The live source the daemon takes (the Mode-B Other, tag D). */
+  /** The live source the daemon takes (Mode-B's, tag D). */
   readonly source: HostSource;
   readonly layers: Layers;
   readonly glob: GlobMod;

@@ -1,7 +1,9 @@
 /**
  * T6 — Other-Concept Synthesis (protocol §6.3, §8.4; stage 4d).
  *
- * Builds an OtherConcept per entity. It lives fully ONLY under Mode-B: the
+ * Builds an OtherConcept per entity. It lives fully ONLY under Mode-B, and there only
+ * of an Other that reacts (§8.4); this code is not told which do, and counts alike
+ * whatever resists: the
  * independence evidence — resistance the agent could not author (mismatches) and
  * env-pushed changes — accrues only when there is real external resistance.
  * Under Mode-A (self-confirmation, nothing pushes back) the evidence stays zero

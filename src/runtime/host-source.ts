@@ -10,7 +10,7 @@
  * not author the action.
  *
  * For the minimal host a scripted source stands in; a real deployment supplies a
- * live source (the Mode-B Other — decisions.ts tag D).
+ * live source, what lies outside the agent and can resist (Mode-B — decisions.ts tag D).
  */
 
 import type { Emission } from "../loop/layers/t2.js";
