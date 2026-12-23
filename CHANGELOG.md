@@ -6,6 +6,27 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### fix: lượt nghĩ thuộc về thứ đã chờ lâu nhất, không thuộc về thứ host liệt kê trước
+**Commit:** `8e2c9c2`
+
+Mỗi chu kỳ mind có một lượt nghĩ cho những gì nó không lường trước. Một thứ thay đổi ngẫu nhiên thì lần nào cũng không lường được, nên nếu host liệt kê nó trước, nó chiếm hết lượt. Thứ có quy luật đứng sau không bao giờ được nghĩ tới. Plone duyệt sửa ngày 2026-12-23.
+
+- **Hàng chờ** ([src/mind/waiting.ts](src/mind/waiting.ts), `THOUGHT_ORDER_LAW`): thứ không được nghĩ tới sẽ chờ, giữ nguyên chỗ, và chờ với lần trả về mới nhất bị bỏ lại. Lượt kế tiếp thuộc về thứ đứng đầu. Điều sai với thứ đã học và điều không lường trước vẫn có lượt riêng, mỗi loại một hàng.
+- **Thứ mới gặp một lần** chưa có gì để tìm, nên chỉ dùng lượt khi không ai chờ.
+- **Số lượt nghĩ mỗi chu kỳ không đổi.** Mind không chọn theo thứ có vẻ đáng nghĩ hơn, vì trước khi tìm thì chưa có gì cho biết điều đó.
+- **Ghi lại:** `passedOver` giờ nêu cả những gì không lường trước (`unforeseen`). Trường mới `takenUp` nêu thứ từng bị bỏ lại và nay đã được nghĩ tới. Khi khởi động lại, mind dựng lại hàng chờ từ hai trường này.
+- **Số đo**, 80 chu kỳ, 5 lần chạy với số ngẫu nhiên khác nhau, đếm số lần không đoán đúng:
+
+| Thế giới | Trước | Sau |
+|---|---|---|
+| Ba thứ ngẫu nhiên, rồi một chu trình ba bước | 80, 80, 80, 80, 80 | 6, 6, 6, 6, 6 |
+| Nhiệt độ ngẫu nhiên, rồi quạt chạy khi trên 30 | 26, 11, 60, 52, 19 | 9, 9, 10, 8, 12 |
+| Đồng xu, rồi đèn đổi luân phiên | 5, 9, 5, 6, 5 | 5, 5, 5, 6, 5 |
+| Đồng xu, rồi đèn đổi quy luật giữa chừng | 10, 15, 11, 13, 11 | 11, 12, 10, 14, 12 |
+
+- **Giới hạn đã biết:** chờ theo lượt thì càng nhiều thứ cùng chờ, mỗi thứ càng lâu tới lượt.
+- **Kiểm chứng:** 693 test qua, trong đó 6 test mới ([src/mind/waiting.test.ts](src/mind/waiting.test.ts)), có một test dừng rồi chạy lại ở nhiều chỗ khác nhau.
+
 ### feat!: việc học thuộc hẳn về mind, model chỉ suy luận
 **Commit:** `6dbe96a`
 
