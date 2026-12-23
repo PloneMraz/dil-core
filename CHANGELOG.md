@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: host khai báo agent làm được gì, và mind học cả từ việc mình làm lẫn việc không làm
+**Commit:** `2295c95`
+
+Trước đây mind chỉ học từ những gì region trả về. Một cái đèn chỉ sáng khi agent bấm nút thì đối với nó là một cái đèn sáng tắt không theo trật tự nào. Plone duyệt ngày 2026-12-23.
+
+- **Khai báo** (protocol §4, `host.effectors`): thân agent có tay nào và làm được gì, ví dụ `{ id: "button", does: ["press"] }`. Không được nói làm vậy thì điều gì sẽ đến, vì đó là thứ agent phải tự gặp (INV-5). Cổng khởi động từ chối khai báo nói thêm bất cứ điều gì khác. Mỗi lần khởi động đều ghi lại khai báo.
+- **Học từ việc mình làm** (protocol §6.6, `OWN_ACT_LAW`): mỗi việc mind đã làm và đã tới được region, cùng mỗi chu kỳ mà một tay đã khai không làm gì, đều nằm trong những điều đã xảy ra. Cả hai lấy từ con dấu của chu kỳ (trường mới `did`), nên dựng lại được từ store sau khi khởi động lại. Việc bị giữ lại không tính là đã làm. Thứ region trả về dưới tên một việc của agent cũng không được tính (INV-6).
+- **Vì sao phải ghi cả lúc không làm gì:** khi đèn sáng trễ một chu kỳ sau lúc bấm, chỉ ghi việc đã làm thì đoán đúng 210 trên 600 lần, ghi cả lúc đứng yên thì đúng cả 600. Khi đèn sáng ngay sau lúc bấm thì trước đây đúng 79 trên 600, nay đúng cả 600.
+- **Không đổi:** dạng của một phỏng đoán và file Geera-1.
+- **Checker** ([src/conformance/own-acts.ts](src/conformance/own-acts.ts)): mỗi việc mà con dấu nói mind đã làm phải khớp với một lần phát ra của mind trong chu kỳ đó, và đã tới được region.
+- **Plone đã quyết, chưa dựng:** việc chọn hành động thuộc phần của mind ở lại, không thuộc model; và khi không còn gì gây bất ngờ thì agent theo bài *Aviplestos*.
+- **Test:** thêm 10, tổng cộng 709.
+
 ### docs: Geera là model dựng cho agent chạy bằng dil-core, Geera-1 là bản thử nghiệm số 1
 **Commit:** `794e672`
 
