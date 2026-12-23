@@ -6,6 +6,16 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### docs: lõi viết bằng TypeScript, model và cầu nối viết bằng ngôn ngữ nào cũng được
+**Commit:** `ebd45f9`
+
+Luật "chỉ TypeScript" có từ commit đầu tiên (`21e8834`), và không nơi nào còn đọc được có ghi lý do. Plone duyệt thay luật ngày 2026-12-23.
+
+- **Luật mới** (AGENTS.md): lõi trong `src/` viết bằng TypeScript, để một lệnh kiểm được toàn bộ. Model và cầu nối viết bằng ngôn ngữ nào cũng được, miễn chạy bên trong host, được giữ theo digest, và mọi trao đổi được ghi lại. Geera-1 không còn là ngoại lệ.
+- **README** nói cách gọi một model viết bằng ngôn ngữ khác: qua một module JavaScript ngắn, chương trình được khai trong danh sách file, trao đổi được báo qua `exchanged` với địa chỉ là một URL ở `localhost`. Đã thử với một model Python nhỏ; Java chưa thử.
+- **Hai giới hạn hiện nay:** chưa có cách hỏi một chương trình đang chạy sẵn, và digest không phủ môi trường chạy cùng thư viện của ngôn ngữ đó. Hai việc này đợi làm cùng cầu nối.
+- **Sửa số test trong README:** 699, trước ghi 696.
+
 ### feat: kèm Geera-1, model tham khảo của tác giả
 **Commit:** `87be62a`
 
