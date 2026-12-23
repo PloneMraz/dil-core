@@ -35,6 +35,7 @@
  * attended, so nothing needs accounting for.
  */
 
+import { BODY_CHANNEL } from "../acts.js";
 import { OWN_CHANNEL, T7_ATTENTION_SPAN, T7_MIN_SEEN } from "../decisions.js";
 import type { HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { InfoUnit, ModField, StandingExpectation } from "../types.js";
@@ -270,6 +271,8 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         // What came at the keeper's door — an opening of the store — is
         // not a return owed again: its not coming is no absence.
         if (channelOf(st.predicted) === OWN_CHANNEL) continue;
+        // Nor is what moved the agent's hand once owed again.
+        if (channelOf(st.predicted) === BODY_CHANNEL) continue;
         // Its channel answers the agent's emissions, and none went out: it owes nothing.
         if (input.noReturnOwed && !input.ofItself!.has(channelOf(st.predicted))) continue;
         // A cast stands for it and it did not return: the cast says what its

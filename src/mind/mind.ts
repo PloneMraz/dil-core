@@ -141,7 +141,6 @@ export function createMind(model: Model = standingModel): Mind {
       });
     } else test(proposal.action);
     commands.push({ cycle, proposal });
-    learning.commanded(cycle);
   };
   const silences = silenceHearing(model, {
     command,
@@ -151,7 +150,7 @@ export function createMind(model: Model = standingModel): Mind {
     },
   });
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver, takeUp, effectors) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver, takeUp, effectors, acts) => {
     said = sayExchange;
     const cycle = field?.t ?? 0;
     const standing = window.length > 0 ? window[window.length - 1]! : observed;
@@ -168,7 +167,7 @@ export function createMind(model: Model = standingModel): Mind {
     }
 
     silences.returned(entityId, channelOf(observed));
-    const views: Views | null = read !== undefined && record !== undefined ? { cycle, memory: read, history: record, write, effectors: effectors ?? [] } : null;
+    const views: Views | null = read !== undefined && record !== undefined ? { cycle, memory: read, history: record, write, effectors: effectors ?? [], acts } : null;
 
     // 1. Expect, from what was met before (INV-8). Where one was cast earlier for
     // this return, that is the expectation, and none is formed beside it (§6.4);

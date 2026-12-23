@@ -26,7 +26,7 @@ const press = { by: "button", do: "press" };
 type Change = HostCycleInput["changes"][number];
 
 /** The mind presses at each of these cycles, over so many things that return; the host reports what it is told to at the cycle after. */
-function lived(o: { report?: (act: unknown) => readonly Change[]; also?: (cycle: number) => Partial<HostCycleInput>; things?: number; cycles?: number; at?: readonly number[]; t2?: T2Options; events?: EventLog }): EventLog {
+function lived(o: { acts?: (act: unknown) => readonly unknown[]; report?: (act: unknown) => readonly Change[]; also?: (cycle: number) => Partial<HostCycleInput>; things?: number; cycles?: number; at?: readonly number[]; t2?: T2Options; events?: EventLog }): EventLog {
   const events = o.events ?? createEventLog();
   let act: unknown = null;
   let i = 0;
@@ -35,9 +35,10 @@ function lived(o: { report?: (act: unknown) => readonly Change[]; also?: (cycle:
       if (i >= (o.cycles ?? 14)) return null;
       const also = o.also?.(i) ?? {};
       const changes = [...(act !== null ? (o.report?.(act) ?? []) : []), ...(also.changes ?? [])];
+      const did = act !== null ? o.acts?.(act) : undefined;
       act = null;
       i += 1;
-      return { signals: Array.from({ length: o.things ?? 1 }, (_, k) => ({ source_id: "ch", raw_payload: { entity: `e${k}`, value: "abc"[(i + k) % 3] }, t: i })), ...also, changes };
+      return { signals: Array.from({ length: o.things ?? 1 }, (_, k) => ({ source_id: "ch", raw_payload: { entity: `e${k}`, value: "abc"[(i + k) % 3] }, t: i })), ...also, changes, ...(did !== undefined ? { acts: did } : {}) };
     },
     deliver(_response, commands) {
       act = commands[0] ?? null;
@@ -95,6 +96,16 @@ test("an agent started again is judged from there, and one that matches by a rul
   const own = lived({ report, t2: { matches: () => false } });
   assert.deepEqual(of(own, "button"), ["ENV_PUSHED"]);
   assert.deepEqual(verdicts(own), ["pass"]);
+});
+
+test("an act the body reports is told to be the agent's own; one by a hand the host never declared does not pass", () => {
+  const reported = (events: EventLog) => checkConformance(events).results.flatMap((r) => r.claims).filter((c) => c.claim.includes("the body reported")).map((c) => c.verdict);
+  const events = lived({ acts: (a) => [a], things: 12, cycles: 30, at: [9, 20] });
+  assert.deepEqual(of(events, "body:button"), ["SELF_WRITTEN", "SELF_WRITTEN"]);
+  assert.deepEqual([verdicts(events), reported(events)], [["pass"], ["pass"]]);
+  assert.match(inspectEventLog(events), /body:button .*press.*:SELF_WRITTEN/);
+  const other = lived({ acts: () => [{ by: "lever", do: "pull" }] });
+  assert.deepEqual([of(other, "body:lever"), reported(other)], [["ENV_PUSHED"], ["fail"]]);
 });
 
 test("a label that the log contradicts is caught", () => {

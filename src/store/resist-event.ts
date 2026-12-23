@@ -111,20 +111,14 @@ export interface ActivityEvent {
    */
   readonly takenUp?: readonly { readonly entity: string; readonly of: string; readonly unforeseen?: true }[];
   /**
-   * What the mind commanded in this cycle that reached the region, in order: the
-   * act, and the place in the log of its emission. By it the mind learns from what
-   * it did, and from having done nothing (v0.4.1 §6.6), and makes that again at a
-   * start. What was withheld is not among it, nor what went to the agent's store or
-   * its keeper. Absent: nothing was, or the seal was written before this was kept.
-   */
-  readonly did?: readonly { readonly act: unknown; readonly emission: number }[];
-  /**
    * What T2 made of each change of this cycle (INV-6; v0.4.1 §6.3): the change as
    * the host reported it, or as the agent's own store answered, and whose it is.
    * `UNDECIDED` stands only while the line is not yet trusted. Absent: nothing was
-   * reported to change, or the seal was written before this was kept.
+   * reported to change, or the seal was written before this was kept. `datum`: the
+   * change is an act the body reported it did, and this is the datum the report is
+   * (§4, loop/acts.ts). What the mind did is read here, and nowhere else (§6.6).
    */
-  readonly changes?: readonly { readonly id: string; readonly value: unknown; readonly agency: AgencyTag }[];
+  readonly changes?: readonly { readonly id: string; readonly value: unknown; readonly agency: AgencyTag; readonly datum?: string }[];
   /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.

@@ -11,7 +11,7 @@ import { createMind, type Mind } from "./mind.js";
 import type { Model } from "./model.js";
 import type { AlikeDatum, GuessDatum } from "./learning.js";
 
-export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false, more: Pick<CycleDeps, "effectors" | "parts"> = {}) {
+export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false, { hand = (commands) => commands, ...more }: Pick<CycleDeps, "effectors" | "parts"> & { readonly hand?: (commands: readonly unknown[]) => readonly unknown[] } = {}) {
   let mind: Mind = createMind(first);
   const data = createDataStore();
   const events = createEventLog();
@@ -27,9 +27,15 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
       open: { domain: "region", source: s.source_id, about: (s.raw_payload as { entity: string }).entity },
     })),
   });
+  /** What the mind commanded last: the hand does it, and reports it with the next cycle, unless it is told otherwise. */
+  let commanded: readonly unknown[] = [];
   /** One cycle, in which these return in order; the rest are not there to, unless silences count. */
-  const step = (...returns: readonly (readonly [string, unknown])[]) =>
-    cycle.run({ signals: returns.map(([entity, value]) => ({ source_id: "ch", raw_payload: { entity, value }, t: ++t })), changes: [], ...(silencesCount ? {} : { present: new Set(returns.map(([e]) => e)) }) });
+  const step = (...returns: readonly (readonly [string, unknown])[]) => {
+    const did = hand(commanded);
+    const result = cycle.run({ ...(did.length > 0 ? { acts: did } : {}), signals: returns.map(([entity, value]) => ({ source_id: "ch", raw_payload: { entity, value }, t: ++t })), changes: [], ...(silencesCount ? {} : { present: new Set(returns.map(([e]) => e)) }) });
+    commanded = result.tests;
+    return result;
+  };
   /** What was expected of the region's returns, in order: `·` held, `x` failed, `?` not foreseen. */
   const marks = (entity?: string): string =>
     events.all()

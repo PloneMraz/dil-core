@@ -57,9 +57,11 @@ import type { TaggedDatum } from "../store/tags.js";
 
 import { holdsUnits, runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
 import { appraise } from "./appraisal.js";
+import { actsDefect, admitReport, reportOf, reportSignal } from "./acts.js";
 import { formatOf, takenApart, takenDefect } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
 import {
+  actsReported,
   gatherT2,
   gatherT3,
   gatherT4,
@@ -76,7 +78,6 @@ import { isStoreQuery, storeQuery, STORE_CHANNEL, type T3Input, type T3Output } 
 import { answerQuery, matchesCue, type StoreReturn } from "./store-query.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
 import type { RecordView, StoreView, T5Input, T5Output, T5Result } from "./layers/t5.js";
-import { testedAct } from "./layers/t5.js";
 import type { TrialAnswer, TrialViews } from "./layers/trial.js";
 import { createRecordView, recordSeq } from "./record-view.js";
 import type { T6Input, T6Output } from "./layers/t6.js";
@@ -262,6 +263,15 @@ export interface HostCycleInput {
    * and a change it brought about is tagged HOST_REACTED at T2.
    */
   readonly reactions?: readonly { readonly faculty: string; readonly action: unknown }[];
+  /**
+   * What the body did by the effectors the host declared, since the last cycle
+   * (v0.4.1 §4; loop/acts.ts): each act as it was done, in the form a command has,
+   * `{ by, do }`. The host MUST report every one: a command whose act is not reported
+   * was not done, as far as the agent can know. Each is a datum that runs every layer,
+   * and T2 tells whose act it was; what T2 tells to be its own is what the mind learns
+   * from as done (§6.6).
+   */
+  readonly acts?: readonly unknown[];
 }
 
 /** The flow mode a cycle ran in (protocol §6, §13.3). */
@@ -344,6 +354,8 @@ export function createCycle(deps: CycleDeps): Cycle {
   /** This cycle: the mind is stopped; and no return is owed (see `run`). */
   let mindStopped = false;
   let noReturnOwed = false;
+  /** This cycle: the senses are stopped, and the body reported nothing: what it did is not known. */
+  let unheard = false;
   /** While no return is owed: the channels that still owe theirs (none while the mind is stopped). */
   let ofItself: ReadonlySet<string> | undefined;
   /** Store query-returns awaiting ingestion at the next cycle's T1 (§6.4). */
@@ -410,6 +422,7 @@ export function createCycle(deps: CycleDeps): Cycle {
    * was built from can be recorded by id (v0.3.4 §9).
    */
   const unitDatum = new WeakMap<InfoUnit, string>();
+  const idOf = (unit: InfoUnit): string | undefined => unitDatum.get(unit);
   /** The units kept from one cycle to the next, by who keeps them. */
   const unitsKept = function* (): Iterable<readonly [string, readonly InfoUnit[]]> {
     for (const [key, spec] of Object.entries(layers)) {
@@ -599,7 +612,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t4 = runLayer(layers.t4, { units: t3.output.units }, field, datum);
     datum = t4.datum;
     logExit(4);
-    const t5 = runLayer(layers.t5, { bound: t4.output.bound, holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { bound: t4.output.bound, idOf, ...(unheard ? {} : { acts: actsReported(t2.output) }), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
@@ -675,7 +688,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     datum = t4.datum;
     logExit(4);
     channel.publish(4, t4.output);
-    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
+    const t5 = runLayer(layers.t5, { ...gatherT5(channel, mindStopped, unheard), idOf, holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
     channel.publish(5, t5.output);
@@ -730,7 +743,17 @@ export function createCycle(deps: CycleDeps): Cycle {
       lastLateral: [...lastLateral],
       pendingWrites: [...pendingWrites],
     }),
-    run(regionInput): CycleResult {
+    run(given): CycleResult {
+      const unsound = actsDefect(given.acts);
+      if (unsound !== null) throw new TaggingGateError(unsound);
+      // What the body did comes in as what the region returned does: a signal that
+      // enters as a datum, and a change for T2 to tell whose it is.
+      const acts = (given.acts ?? []).map((act, k) => ({ act, datum: `act-${cycle}-${k}` }));
+      const regionInput: HostCycleInput = acts.length === 0 ? given : {
+        ...given,
+        signals: [...given.signals, ...acts.map(({ act }) => reportSignal(act, now()))],
+        changes: [...given.changes, ...acts.map(({ act, datum }) => ({ id: reportOf(act).entity, value: act, datum }))],
+      };
       // A signal whose taking in is not soundly said is refused before the cycle
       // begins, as the gate refuses a datum with no tags: nothing half-recorded.
       for (const s of regionInput.signals) {
@@ -746,6 +769,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const sensingStopped = parts.sensing === false;
       mindStopped = !parts.mind;
       const effectorStopped = !parts.effector;
+      unheard = sensingStopped && acts.length === 0;
       noReturnOwed = mindStopped || (lastEmission === null && cycle > 0);
       // With the mind stopped nothing expects at all. With only the hand held, a
       // channel that returns of itself still owes its return.
@@ -759,7 +783,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         const at = now();
         const ran = lastRunAt === null ? 0 : Math.max(0, at - lastRunAt);
         lastRunAt = at;
-        const outside = regionInput.signals.some((s) => s.source_id !== OWN_CHANNEL);
+        const outside = given.signals.some((s) => s.source_id !== OWN_CHANNEL);
         const fromKeeper = regionInput.signals.some((s) => s.source_id === OWN_CHANNEL);
         emittedAt = new Map();
         if (mindStopped) {
@@ -897,6 +921,12 @@ export function createCycle(deps: CycleDeps): Cycle {
         enteredNow.add(id);
       };
       regionInput.signals.forEach((signal, i) => {
+        const report = acts[i - given.signals.length];
+        if (report !== undefined) {
+          enter(report.datum, admitReport(signal));
+          admittedAt.set(i, report.datum);
+          return;
+        }
         const declared = admit(signal);
         const id = `signal-${cycle}-${i}`;
         if (signal.taken !== undefined) {
@@ -1004,13 +1034,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // it; any other is for the region, and with the effector stopped is withheld.
       const heldBack = (action: unknown): boolean =>
         effectorStopped && !isStoreQuery(action) && ownActionOf(action) === undefined;
-      // What the mind commanded that reaches the region: what it did (v0.4.1 §6.6).
-      const did: { readonly act: unknown; readonly emission: number }[] = [];
-      for (const e of pass.emissions) {
-        const act = e.issuingLayer === 5 && !effectorStopped && ownActionOf(e.action) === undefined ? testedAct(e.action) : undefined;
-        if (act !== undefined) did.push({ act, emission: events.size() });
-        emit(e.issuingLayer, e.action, heldBack(e.action));
-      }
+      for (const e of pass.emissions) emit(e.issuingLayer, e.action, heldBack(e.action));
 
       // ── What T5 read of `[data]` (v0.3.7 §9, "Reading memory") ──
       // One line for each purpose, naming the data read, in the order first read.
@@ -1520,8 +1544,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             scars,
             ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(takenUp.length > 0 ? { takenUp } : {}),
-            ...(did.length > 0 ? { did } : {}),
-            ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency })) } : {}),
+            ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency, ...(change.datum !== undefined ? { datum: change.datum } : {}) })) } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

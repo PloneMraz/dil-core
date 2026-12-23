@@ -18,6 +18,7 @@
  */
 
 import type { InfoUnit, ModField, Predicted } from "../types.js";
+import type { ReportedAct } from "../acts.js";
 import type { Silence } from "./silence.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
 import type { Cast, Exchange, PredictRule, RecordView, StoreView, WriteRequest } from "./t5.js";
@@ -162,11 +163,12 @@ export function tryArrival(
   stood: Predicted | undefined,
   views: TrialViews,
   effectors?: readonly EffectorDeclared[],
+  acts?: readonly ReportedAct[],
 ): TrialAnswer {
   return asked({ of: entityId }, views, (m) =>
     rule(
       entityId, window.map(m.copy), m.copy(observed), m.contribute, m.ask, m.write, m.test, structuredClone(field), m.read, m.record, m.said, m.expect,
-      typeof stood === "object" ? m.copy(stood) : stood, m.passOver, m.takeUp, structuredClone(effectors),
+      typeof stood === "object" ? m.copy(stood) : stood, m.passOver, m.takeUp, structuredClone(effectors), structuredClone(acts),
     ),
   );
 }

@@ -1034,10 +1034,10 @@ export function checkConformance(
     const namedModelClaims: ClaimCheck[] = namedModels.asked
       ? [claim("each start names what the mind thinks with by the digest of its files, or that nothing stands there, and once a model stood there no cycle ran with another, but one put in its place by the agreement of the agent and its guardian: on a report with evidence, after a trial, a term and a commit, each step on record; or one a recovery brought back from its own place (§9, v0.4.1)", "trace", namedModels.defect !== undefined ? "fail" : "pass")]
       : [];
-    // v0.4.1 §6.6: what the mind learns from as done was done.
+    // v0.4.1 §4, §6.6: what the mind learns from as done, the body reported.
     const ownActs = readOwnActs(records);
     const ownActClaims: ClaimCheck[] = ownActs.asked
-      ? [claim("every act a cycle's seal says the mind did is an emission of the mind's in that cycle that reached the region (§6.6, v0.4.1)", "trace", ownActs.defect !== undefined ? "fail" : "pass")]
+      ? [claim("every act the body reported entered as a datum, by an effector the host had declared, and was told whose act it was (§4, §6.6, v0.4.1)", "trace", ownActs.defect !== undefined ? "fail" : "pass")]
       : [];
     // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
     const agency = readAgency(records);
@@ -1340,7 +1340,7 @@ export function checkConformance(
               : namedModels.defect !== undefined
                 ? `${namedModels.defect} (§9, v0.4.1)`
               : ownActs.defect !== undefined
-                ? `${ownActs.defect} (§6.6, v0.4.1)`
+                ? `${ownActs.defect} (§4, §6.6, v0.4.1)`
               : agency.defect !== undefined
                 ? `${agency.defect} (INV-6, §6.4, v0.4.1)`
               : unheld

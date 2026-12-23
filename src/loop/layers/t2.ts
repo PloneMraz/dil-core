@@ -40,6 +40,8 @@ export interface Emission {
 export interface ObservedChange {
   readonly id: string;
   readonly value: unknown;
+  /** Where the change is an act the body reported (loop/acts.ts): the datum its report is. */
+  readonly datum?: string;
 }
 
 /** A change with its agency classification. */
@@ -186,8 +188,9 @@ export function createT2(opts: T2Options = {}): LayerSpec<T2Input, T2Output> & S
       // agent's own store — its queries answered, its writes coming back — are
       // tagged SELF_WRITTEN as they should be, but they are no change the region
       // could have pushed, and counted they held the vote down (dil-arc3,
-      // 2026-10-11).
-      const classified = tagged.filter((t) => t.agency !== "UNDECIDED" && !isStoreEcho(t.change.value));
+      // 2026-10-11). So with an act of its own the body reports.
+      const own = (t: TaggedChange): boolean => isStoreEcho(t.change.value) || (t.change.datum !== undefined && t.agency === "SELF_WRITTEN");
+      const classified = tagged.filter((t) => t.agency !== "UNDECIDED" && !own(t));
       const pushed = classified.filter((t) => t.agency === "ENV_PUSHED").length;
       castVotes(contribute, { [ALERTNESS]: share(pushed, classified.length) });
       return { tagged, crystallized };

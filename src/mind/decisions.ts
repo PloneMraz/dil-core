@@ -57,14 +57,16 @@ export const LEARNING_LAW =
 
 /** DECIDE@IMPL tag J — how what the agent did is among what the mind learns from (mind/learning.ts). */
 export const OWN_ACT_LAW =
-  "each act of the mind's that reached the region is among what happened, after all that returned in its cycle and before what returns in the next, as something of the effector it names ({ by, do }) with what was done as its value, and an act that names none as a whole; an effector the host declared by which nothing was done in a cycle is there with null; both are read from that cycle's seal; what returns under such a name is not learned from; no return is expected of it, and no guess says it will come" as const;
+  "each act the body reports, and T2 tells to be the agent's own, is among what happened, after all that returned in the cycle before the report and before what returns with it, as something of the effector it names ({ by, do }) with what was done as its value, and an act that names none as a whole; an effector the host declared, of which no act is reported that is the agent's own or not yet decided, is there with null, save where the senses were stopped and no report was taken in; a report T2 tells to be another's is a return; what returns under such a name is not learned from; no return is expected of it, and no guess says it will come" as const;
 /**
  * Rationale (Plone, 2026-12-23; §6.6): what comes may hang on what the agent did. In a
  * world where a lamp is lit by its press, the mind that left its acts out foresaw 79
  * of 600 returns, and with them all 600. Where the lamp is lit a cycle later, acts
  * alone gave 210 and acts with the cycles of doing nothing all 600: with no trace of a
  * cycle without an act, "two back" is another time each time. The form of a guess
- * needed no change.
+ * needed no change. From what was commanded alone the mind would learn of an act the
+ * hand never did; so it learns from the body's report, and only from what T2 told to
+ * be its own.
  */
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */

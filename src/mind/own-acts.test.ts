@@ -43,8 +43,11 @@ function hand() {
 /** Pressed in these cycles, by no order of its own. */
 const PRESSED = (i: number): boolean => (i * i + (i >> 2)) % 5 < 2;
 const own = (shown: readonly Happening[]) => shown.filter((x) => x.of.startsWith("own act")).map((x) => [x.cycle, x.of, x.value]);
-const didOf = (events: EventLog): ActivityEvent["did"][] =>
-  events.all().filter((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal").map((r) => r.activity.did);
+/** Of each cycle, the acts its seal says the body reported, and whose T2 told each to be. */
+const reportsOf = (events: EventLog) =>
+  events.all().filter((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal").map((r) => (r.activity.changes ?? []).filter((c) => c.datum !== undefined).map((c) => [c.value, c.agency]));
+/** T2 draws its line at the third cycle: until then no act is known to be the agent's. */
+const DRAWN = 2;
 
 /** A lamp that is lit so many cycles after the button was pressed, and dark otherwise. */
 function lamp(after: number, declared: boolean, cycles = 80) {
@@ -61,7 +64,7 @@ test("what the agent did is learned from: a lamp that is lit by its own press co
   const a = lamp(1, true);
   assert.match(a.marks("lamp").slice(40), /^·+$/);
   assert.ok(a.guesses().some((g) => g.then.of === "lamp" && g.when.some((c) => c.of === "own act:button")), "by a guess that names its own act");
-  const claims = checkConformance(a.events).results.flatMap((r) => r.claims).filter((c) => c.claim.includes("the mind did"));
+  const claims = checkConformance(a.events).results.flatMap((r) => r.claims).filter((c) => c.claim.includes("the body reported"));
   assert.deepEqual(claims.map((c) => c.verdict), ["pass"]);
 });
 
@@ -70,14 +73,16 @@ test("and so is having done nothing, where the host says what it could have done
   assert.match(lamp(2, false).marks("lamp").slice(40), /[x?]/, "with no effector declared a cycle with no act leaves nothing to count by");
 });
 
-test("the seal says what was done, and what the mind has at hand it makes again from there", () => {
+test("what the mind has at hand of what was done it makes again from the seals", () => {
   const { h, model } = hand();
   const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON, { id: "wheel" }] });
   const cycle = (i: number) => ((h.next = PRESSED(i)), a.step(["lamp", "dark"]));
   for (let i = 0; i < 8; i++) cycle(i);
   const lived = own(h.shown);
-  assert.deepEqual(lived, [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [["own act:button", PRESSED(i) ? "press" : null], ["own act:wheel", null]].map(([of, value]) => [i, of, value])));
-  assert.deepEqual(didOf(a.events).map((d) => d?.map((x) => x.act)), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (PRESSED(i) ? [press] : undefined)));
+  // The press of cycle 0 is reported before T2 has drawn its line: it is neither done nor left undone.
+  assert.ok(PRESSED(0));
+  assert.deepEqual(lived, [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [...(i === 0 ? [] : [["own act:button", PRESSED(i) ? "press" : null]]), ["own act:wheel", null]].map(([of, value]) => [i, of, value])));
+  assert.deepEqual(reportsOf(a.events), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i > 0 && PRESSED(i - 1) ? [[press, i < DRAWN ? "UNDECIDED" : "SELF_WRITTEN"]] : [])));
   // Another mind over the same store, with nothing at hand: it reads the same.
   const whole = h.shown;
   a.use(model);
@@ -89,27 +94,97 @@ test("the seal says what was done, and what the mind has at hand it makes again 
 test("an act is kept whatever came between: a cycle in which nothing returned, and one in which only the mind's own writes did", () => {
   const { h, model } = hand();
   const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON] });
-  a.step(["lamp", "dark"]);
+  for (let i = 0; i < 3; i++) a.step(["lamp", "dark"]);
   h.next = true;
   a.step(["lamp", "dark"]);
   a.step();
   a.step();
   a.step(["lamp", "lit"]);
-  assert.deepEqual(own(h.shown), [[0, "own act:button", null], [1, "own act:button", "press"], [2, "own act:button", null], [3, "own act:button", null]]);
+  assert.deepEqual(own(h.shown).slice(-3), [[3, "own act:button", "press"], [4, "own act:button", null], [5, "own act:button", null]]);
 });
 
-test("what was withheld was not done, and what goes to the keeper is no act on the region", () => {
+test("the body's report is a datum like any that comes, tagged and run through every layer, and is no return", () => {
+  const { h, model } = hand();
+  const a = fixtureAgent(model, undefined, true, { effectors: [BUTTON] });
+  for (let i = 0; i < 8; i++) ((h.next = i === 4), a.step(["lamp", "dark"]));
+  const [id, datum] = a.data.entries().find(([k]) => k.startsWith("act-"))!;
+  assert.deepEqual([id, datum.payload, datum.open], ["act-5-0", { entity: "body:button", value: "press" }, { domain: "body", source: "own-body", about: "body:button", kind: "act" }]);
+  assert.equal(Object.keys(datum.fixed).length, 4);
+  const lines = a.events.all().filter((r) => r.kind === "activity" && "datumId" in r && r.datumId === id).map((r) => (r.kind === "activity" && r.activityKind === "layer-exit" ? r.layer : (r as { activityKind: string }).activityKind));
+  assert.deepEqual(lines, ["entry", 1, 2, 3, 4, 5, 6, 7, 8]);
+  // Nothing was expected of it, nothing resisted in it, and it is not demanded again.
+  assert.equal(a.events.all().some((r) => JSON.stringify(r).includes("body:button") && (r.kind === "scar" || (r.kind === "activity" && (r.activityKind === "expectation" || r.activityKind === "resistance-reading")))), false);
+});
+
+test("a command the hand does not carry out was not done: the mind learns from what was, and not from what it commanded", () => {
+  const { h, model } = hand();
+  // The hand slips at every third press, and the lamp is lit by a press that was made.
+  let nth = 0;
+  let pressed = false;
+  const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON], hand: (commands) => ((pressed = commands.length > 0 && ++nth % 3 !== 0), pressed ? commands : []) });
+  let slips = 0;
+  for (let i = 0; i < 120; i++) {
+    h.next = PRESSED(i);
+    // The hand moves between two cycles, before the lamp is seen: so is it here.
+    const commanded = i > 0 && PRESSED(i - 1);
+    const lit = commanded && (nth + 1) % 3 !== 0;
+    if (commanded && !lit) slips += 1;
+    a.step(["lamp", lit ? "lit" : "dark"]);
+  }
+  assert.ok(slips > 5);
+  assert.match(a.marks("lamp").slice(60), /^·+$/);
+});
+
+test("a hand that did other than it was told is the region's doing: a return, that resists, and no act of the mind's", () => {
+  const { h, model } = hand();
+  const a = fixtureAgent(model, undefined, true, { effectors: [BUTTON], hand: (commands) => commands.map(() => ({ by: "button", do: "pull" })) });
+  for (let i = 0; i < 9; i++) ((h.next = i === 4), a.step(["lamp", "dark"]));
+  assert.deepEqual(reportsOf(a.events)[5], [[{ by: "button", do: "pull" }, "ENV_PUSHED"]]);
+  assert.ok(h.shown.some((x) => x.of === "body:button" && x.value === "pull" && x.cycle === 5));
+  assert.ok(own(h.shown).every(([, , value]) => value === null), "by its own act it did nothing");
+  const whole = h.shown;
+  const met = a.events.all().filter((r) => r.kind === "scar" && r.event.source_id === "body:button");
+  assert.equal(met.length, 1, "met for the first time, and not owed again");
+  a.use(model);
+  a.step(["lamp", "dark"]);
+  assert.deepEqual(h.shown.filter((x) => x.cycle < 8), whole.filter((x) => x.cycle < 8), "and the same when it is made again from the store");
+});
+
+test("what was withheld was not done; what goes to the keeper is no act on the region; and with the senses stopped nothing is known of what was done", () => {
   const { h, model } = hand();
   let effector = true;
-  const asks: Model = { ...model, propose: (c) => (c.cycle === 3 ? { action: { kind: "request", what: "storage" } } : model.propose!(c)) };
-  const a = fixtureAgent(asks, undefined, false, { effectors: [BUTTON], parts: () => ({ mind: true, effector }) });
-  for (let i = 0; i < 6; i++) {
-    effector = i !== 1;
-    h.next = i < 3;
-    a.step(["lamp", "dark"]);
+  let sensing = true;
+  const asks: Model = { ...model, propose: (c) => (c.cycle === 5 ? { action: { kind: "request", what: "storage" } } : model.propose!(c)) };
+  const a = fixtureAgent(asks, undefined, false, { effectors: [BUTTON], parts: () => ({ mind: true, effector, sensing }) });
+  for (let i = 0; i < 10; i++) {
+    effector = i !== 3;
+    sensing = i !== 7;
+    h.next = i >= 2 && i < 5;
+    a.step(...(sensing ? [["lamp", "dark"] as const] : []));
   }
-  assert.deepEqual(own(h.shown).map(([, , value]) => value), ["press", null, "press", null, null]);
-  assert.deepEqual(didOf(a.events).map((d) => d?.length), [1, undefined, 1, undefined, undefined, undefined]);
+  const known = [[2, "press"], [3, null], [4, "press"], [5, null], [7, null], [8, null]];
+  assert.deepEqual(own(h.shown).filter(([cycle]) => (cycle as number) >= 2).map(([cycle, , value]) => [cycle, value]), known);
+  a.use(model);
+  a.step(["lamp", "dark"]);
+  assert.deepEqual(own(h.shown).filter(([cycle]) => (cycle as number) >= 2).map(([cycle, , value]) => [cycle, value]), [...known, [9, null]], "nor when it is made again from the store");
+});
+
+test("the body's report answers no expectation of the region's: an act that brings nothing back is still met with silence", () => {
+  const { h, model } = hand();
+  const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON] });
+  for (let i = 0; i < 4; i++) a.step(["lamp", "dark"]);
+  h.next = true;
+  a.step(["lamp", "dark"]);
+  a.step();
+  assert.ok(a.events.all().some((r) => r.kind === "activity" && r.activityKind === "resistance-reading" && r.entity === "way:outside" && r.cycleMark === 5));
+});
+
+test("an act that cannot be written down, or that is nothing, is refused before the cycle begins", () => {
+  for (const act of [null, undefined, { by: "button", do: null }, () => 1]) {
+    const a = fixtureAgent(standingModel, undefined, false, { effectors: [BUTTON], hand: () => [act] });
+    assert.throws(() => a.step(["lamp", "dark"]), /what cannot be written down, or null/);
+    assert.equal(a.events.size(), 0);
+  }
 });
 
 test("nothing the region returns is taken for an act of the agent's (INV-6)", () => {
@@ -180,18 +255,21 @@ test("an effector that is not wholly declared, or that says what its act brings,
   assert.equal(checkPrecondition(host([BUTTON, { id: "mouth" }])).outcome, "qualify");
 });
 
-test("a seal that says the mind did what it did not is caught from the log", () => {
+test("a report the log does not bear out is caught", () => {
   const { h, model } = hand();
   const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON] });
-  for (let i = 0; i < 3; i++) ((h.next = true), a.step(["lamp", "dark"]));
-  const records = a.events.all();
+  for (let i = 0; i < 5; i++) ((h.next = i === 3), a.step(["lamp", "dark"]));
+  // A loop with no daemon writes no manifest: what the host declares is put before its log.
+  const declared = (effectors: HostDeclaration["effectors"]) => ({ kind: "gap", effectors }) as unknown as LogRecord;
+  const records = [declared([BUTTON]), ...a.events.all()];
   assert.deepEqual(readOwnActs(records), { asked: true });
-  const seal = records.find((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.did !== undefined)!;
+  assert.match(readOwnActs([declared([]), ...records.slice(1)]).defect!, /by button, which the host had not declared/);
+  const at = records.findIndex((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.changes?.some((c) => c.datum !== undefined));
+  const seal = records[at] as CycleSealActivity;
   assert.deepEqual(deserializeEventRecord(serializeEventRecord(seal)), seal, "and the durable log keeps it");
-  const { emission } = seal.activity.did![0]!;
-  const changed = (at: number, to: (r: LogRecord) => unknown) => readOwnActs(records.map((r, i) => (i === at ? (to(r) as LogRecord) : r))).defect;
-  const saying = (did: ActivityEvent["did"]) => changed(records.indexOf(seal), () => ({ ...seal, activity: { ...seal.activity, did } }));
-  assert.match(saying([{ act: { by: "button", do: "pull" }, emission }])!, /is of another act/);
-  assert.match(saying([{ act: press, emission: 0 }])!, /is no emission of the mind's in that cycle/);
-  assert.match(changed(emission, (r) => ({ ...r, withheld: true }))!, /did not reach the region/);
+  const saying = (change: (c: NonNullable<ActivityEvent["changes"]>[number]) => object | null) =>
+    readOwnActs(records.map((r, i): LogRecord => (i === at ? { ...seal, activity: { ...seal.activity, changes: seal.activity.changes!.flatMap((c) => (c.datum === undefined ? [c] : [change(c)].filter((x) => x !== null))) as ActivityEvent["changes"] & object } } : r))).defect;
+  assert.match(saying((c) => ({ ...c, value: { by: "button", do: "pull" } }))!, /is said to be of another act than it is/);
+  assert.match(saying((c) => ({ ...c, datum: "act-9-9" }))!, /did not enter in that cycle as a report/);
+  assert.match(saying(() => null)!, /whose act it was is not said/);
 });

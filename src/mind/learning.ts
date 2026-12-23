@@ -20,9 +20,9 @@
  * pass to the part of the mind that stays; Plone, 2026-12-23, not built.)
  *
  * WHAT THE MIND DID IS AMONG WHAT HAPPENED (Plone, 2026-12-23). What comes may hang on
- * what the agent did, and on its having done nothing. Both are read from the seal of
- * the cycle that did or did not, so the mind learns from what reached the region and
- * not from what it meant to do.
+ * what the agent did, and on its having done nothing. The body reports each act with
+ * the cycle after it, and T2 tells whether it was the mind's; so the mind learns from
+ * what was done, and not from what it commanded or meant to do.
  *
  * WHAT IS LEARNED IS IN THE STORE, and read there each time it is used: each
  * guess a datum, with its tally, built from the returns it was laid over. What is
@@ -30,6 +30,7 @@
  * again from the store at a start and wherever a cycle ran without the mind.
  */
 
+import { effectorOf, isNoReturn, type ReportedAct } from "../loop/acts.js";
 import type { InfoUnit } from "../loop/types.js";
 import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
@@ -79,6 +80,8 @@ export interface Views {
   readonly write: WriteFn;
   /** What the host declared the agent can act by (§4): of each, that nothing was done is learned from too. */
   readonly effectors: readonly EffectorDeclared[];
+  /** What the body reported it did since the cycle before, and whose act each was (§4); undefined where no report was taken in. */
+  readonly acts: readonly ReportedAct[] | undefined;
 }
 
 export interface Learning {
@@ -92,8 +95,6 @@ export interface Learning {
   atHand(waits: Waits): boolean;
   /** And whether its thing had returned before it there: of what came once there is nothing to find yet. */
   cameBefore(waits: Waits): boolean;
-  /** The mind commanded something in this cycle: in the next it learns from what of it reached the region. */
-  commanded(cycle: number): void;
   /** A cycle in which only the agent's own writes came back: the mind ran. */
   ran(cycle: number): void;
   report(): { readonly taken: number; readonly concluded: number; readonly refused: number };
@@ -117,6 +118,8 @@ const tallyOf = (trials: readonly Trial[]): Tally => {
   return { held, failed, lately: trials.map((x) => x.held).slice(-MIND_FITS_LATELY) };
 };
 const formOf = ({ when, then }: Guess): Guess => ({ when, then });
+
+type Seal = CycleSealActivity["activity"];
 
 type Kind = "guess" | "alike";
 const ASIDE = "-set-aside";
@@ -143,9 +146,8 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
   let revised = new Map<string, unknown>();
   let anew: string[] = [];
   let spoke: readonly Spoke[] = [];
-  // The last cycle of which it is at hand what the mind did, and the last in which it commanded something.
+  // The last cycle of which it is at hand what the mind did.
   let known = -1;
-  let commandedAt = -1;
   let taken = 0;
   const reasoning = createReasoning(model, tell);
 
@@ -163,14 +165,22 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
 
   /**
    * What the mind did in a cycle, after all that returned in it, since it is of what
-   * comes next; and by which effector it did nothing. The cycle's seal is what says
-   * so, and is what a guess built from it names.
+   * comes next; and by which effector it did nothing. The body says so, with the cycle
+   * after, and T2 says whose act each was: one that is not the agent's own is a return,
+   * and what is not decided yet is neither done nor left undone. An act names the datum
+   * its report is; that nothing was done, the seal of the cycle it was not done after.
    */
-  function did(seq: number, { cycle, did: acts = [] }: CycleSealActivity["activity"], effectors: readonly EffectorDeclared[]): void {
-    const id = `event:${seq}`;
-    const done = acts.map(({ act }) => actAs(act));
-    const still = effectors.map((e) => actedNot(e.id)).filter((x) => !done.some((d) => d.of === x.of));
-    for (const x of [...done, ...still]) recent.push({ ...x, cycle, id });
+  function did(cycle: number, seal: number | undefined, acts: readonly ReportedAct[] | undefined, effectors: readonly EffectorDeclared[]): void {
+    if (acts === undefined) return;
+    const known = acts.filter(isNoReturn);
+    for (const a of known) if (a.agency === "SELF_WRITTEN") recent.push({ ...actAs(a.act), cycle, id: a.datum });
+    if (seal === undefined) return;
+    for (const e of effectors) if (!known.some((a) => effectorOf(a.act) === e.id)) recent.push({ ...actedNot(e.id), cycle, id: `event:${seal}` });
+  }
+  /** What the body reported in a cycle, from its seal; undefined where the senses were stopped and nothing was taken in. */
+  function reported({ changes = [], stopped = [] }: Seal): readonly ReportedAct[] | undefined {
+    const acts = changes.flatMap(({ value, agency, datum }) => (datum !== undefined ? [{ datum, act: value, agency }] : []));
+    return acts.length === 0 && stopped.includes("sensing") ? undefined : acts;
   }
 
   /** The latest returns, and of each effector its latest acts, so many of each: what is done takes no return's place. */
@@ -189,8 +199,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
   /** At the first call of a cycle: what the working copy lacks, from the store. */
   function wake(v: Views): void {
     const missed = v.cycle - last - 1;
-    // Where the host declares no effector and nothing was commanded, there is nothing it did to be read.
-    const undone = missed > 0 || v.effectors.length > 0 || commandedAt > known ? v.cycle - 1 - known : 0;
+    const undone = v.cycle - 1 - known;
     if (missed < 0 && undone <= 0) return;
     if (missed >= 0) {
       revised = new Map();
@@ -206,24 +215,32 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
         stale = false;
       }
     }
-    if (missed > 0 || undone > 0) {
-      const seals = v.history.cycles(missed > 0 ? LATELY : DID, Math.min(Math.max(missed, undone), MIND_SHOWN)).slice().reverse();
-      for (const { seq, record, abandoned } of seals) {
-        if (abandoned === true || record.kind !== "activity" || record.activityKind !== "cycle-seal") continue;
-        const { cycle, admitted = [] } = record.activity;
+    // One cycle back, what the body did is at hand; that it did nothing is told of what the host declared, by that cycle's seal.
+    if (missed > 0 || undone > 1 || (undone > 0 && v.effectors.length > 0)) {
+      const seals = v.history.cycles(missed > 0 ? LATELY : DID, Math.min(Math.max(missed, undone), MIND_SHOWN)).slice().reverse()
+        .flatMap(({ seq, record, abandoned }) => (abandoned !== true && record.kind === "activity" && record.activityKind === "cycle-seal" ? [{ seq, seal: record.activity }] : []));
+      for (const [i, { seq, seal }] of seals.entries()) {
+        const { cycle, admitted = [] } = seal;
         if (cycle > last) {
+          const mine = new Set((reported(seal) ?? []).filter(isNoReturn).map((a) => a.datum));
           for (const { datumId } of admitted) {
-            if (recent.some((h) => h.id === datumId)) continue;
+            if (mine.has(datumId) || recent.some((h) => h.id === datumId)) continue;
             const payload = v.memory.read(datumId, LATELY)?.payload;
             if (payload === undefined) continue;
             const entity = (payload as { entity?: unknown } | null)?.entity;
             if (typeof entity === "string" && isOwnAct(entity)) continue;
             recent.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle, id: datumId });
           }
-          waiting.replay(record.activity);
+          waiting.replay(seal);
         }
-        if (cycle > known) did(seq, record.activity, v.effectors);
+        const next = seals[i + 1]?.seal;
+        if (cycle > known && cycle < v.cycle - 1 && next?.cycle === cycle + 1) did(cycle, seq, reported(next), v.effectors);
       }
+      const before = seals.at(-1);
+      did(v.cycle - 1, before?.seal.cycle === v.cycle - 1 ? before.seq : undefined, v.acts, v.effectors);
+      recent = latest();
+    } else if (undone > 0) {
+      did(v.cycle - 1, undefined, v.acts, []);
       recent = latest();
     }
     known = v.cycle - 1;
@@ -327,7 +344,6 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
         }
       }
     },
-    commanded: (cycle) => void (commandedAt = cycle),
     ran(cycle) {
       if (cycle === last + 1 && !stale) {
         last = cycle;

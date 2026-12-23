@@ -43,6 +43,7 @@
 import type { ContributeFn, HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpectation, Wait } from "../types.js";
 import type { BoundInfo } from "./t4.js";
+import { isNoReturn, type ReportedAct } from "../acts.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { Silence, SilenceRule } from "./silence.js";
 import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
@@ -153,6 +154,8 @@ export interface RecordView {
 
 export interface T5Input {
   readonly bound: readonly BoundInfo[];
+  /** The datum an observation is, from the driver. */
+  readonly idOf?: (unit: InfoUnit) => string | undefined;
   /** The cycle's view of `[data]`, from the driver (v0.3.7). */
   readonly view?: StoreView;
   /** The cycle's view of `[event]`, from the driver (v0.3.9). */
@@ -180,6 +183,12 @@ export interface T5Input {
   readonly silences?: readonly Silence[];
   /** The effectors the host declared, and what each can do (v0.4.1 §4), from the driver. */
   readonly effectors?: readonly EffectorDeclared[];
+  /**
+   * What the body reported it did since the cycle before, with whose act T2 told each
+   * to be (loop/acts.ts). Absent where no report was taken in, the senses being
+   * stopped: that nothing was done is then not known.
+   */
+  readonly acts?: readonly ReportedAct[];
   /** The views of the store for a model on trial beside the rule (v0.4.1 §9): its own, so that its reads are not the mind's. */
   readonly trial?: TrialViews;
 }
@@ -356,7 +365,10 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  *
  * And it receives `effectors`, what the host declared the agent can act by and what
  * each can do (v0.4.1 §4). **Why a rule needs it.** To know that it did nothing, it
- * must know what it could have done.
+ * must know what it could have done. And `acts`, what the body reported it did since
+ * the cycle before, and whose act T2 told each to be; undefined where no report was
+ * taken in. A report of the agent's own act is no return: no rule is asked what it
+ * expects of one. One that T2 told to be the region's, the hand moved by another, is.
  *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
@@ -379,6 +391,7 @@ export type PredictRule = ((
   passOver?: PassOverFn,
   takeUp?: TakeUpFn,
   effectors?: readonly EffectorDeclared[],
+  acts?: readonly ReportedAct[],
 ) => InfoUnit | Expecting | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
@@ -567,7 +580,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
 
   return {
     index: 5,
-    consumes: [4],
+    consumes: [2, 4],
     inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence, EXPECTATION_UPDATE_LAW: opts.law ?? lawOf(opts.predict) },
     thinksWith: thinkerOf(opts.predict),
     tryBeside(rule) {
@@ -584,11 +597,15 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
     },
     heldUnits: () => windows.entries(),
     process(input, field, emit, contribute): T5Output {
+      // What the agent did itself, as its body reports it, is no return: nothing is
+      // expected of it, and nothing resisted in it (INV-6).
+      const noReturn = new Set((input.acts ?? []).filter(isNoReturn).map((a) => a.datum));
+      const bound = noReturn.size === 0 ? input.bound : input.bound.filter((b) => !noReturn.has(input.idOf?.(b.unit) ?? ""));
       if (input.mindStopped) {
         // The mind is stopped: nothing expects. No rule is asked — not the
         // declared one, and not the reference one in its place. What arrived
         // is accrued as what arrived, for the mind to find when it runs again.
-        for (const b of input.bound) {
+        for (const b of bound) {
           const nextWindow = [...(windows.get(b.entity_id) ?? []), b.unit];
           while (nextWindow.length > windowSize * 2) nextWindow.shift();
           windows.set(b.entity_id, nextWindow);
@@ -654,7 +671,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         const answer = trySilences(beside, input.silences, (entityId) => (windows.get(entityId) ?? []).slice(-windowNow), field, input.trial ?? {});
         if (answer !== null) tried.push(answer);
       }
-      const results = input.bound.map((b): T5Result => {
+      const results = bound.map((b): T5Result => {
         const id = b.entity_id;
         const observed = b.unit;
         const window = (windows.get(id) ?? []).slice(-windowNow);
@@ -679,9 +696,9 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp, input.effectors);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp, input.effectors, input.acts);
         // And the one on trial, of the same arrival, after it: it is told nothing of what this one said.
-        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}, input.effectors));
+        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}, input.effectors, input.acts));
         const confidence = Math.min(1, count / recurrence);
         if (stood !== undefined && awaited !== undefined && "entity" in stood.of) {
           met.push(stood.id);

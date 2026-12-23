@@ -23,6 +23,7 @@
 import type { InfoUnit } from "../loop/types.js";
 import type { Silence, SilenceRule } from "../loop/layers/silence.js";
 import type { ExpectFn, TestFn } from "../loop/layers/t5.js";
+import { BODY_CHANNEL } from "../loop/acts.js";
 import { OWN_CHANNEL } from "../loop/decisions.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
@@ -92,7 +93,7 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
     ...(model.proposeOnSilence !== undefined ? { rule } : {}),
     returned: (entityId, channel) => {
       settled.delete(entityId);
-      settled.delete(channel === OWN_CHANNEL ? "way:keeper" : "way:outside");
+      if (channel !== BODY_CHANNEL) settled.delete(channel === OWN_CHANNEL ? "way:keeper" : "way:outside");
     },
   };
 }

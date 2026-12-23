@@ -24,9 +24,9 @@ export interface HostSource {
    * region. `response` is the cycle's closing emission (T8), one every cycle.
    * `commands` are the actions the mind itself commanded, T5's tests (§6.4), in
    * the order it commanded them, and most cycles there are none: a host with
-   * hands carries these out. The log records each as gone out to the region, so
-   * a host that leaves them undone leaves the record saying more than was done,
-   * and the mind learning from what never happened (§6.6).
+   * hands carries these out, and MUST report with the next cycle's input what it
+   * did by them (`HostCycleInput.acts`), each as it was done: what is not reported
+   * was not done, as far as the agent can know, and the mind learns so (§4, §6.6).
    *
    * Not called where nothing reaches the region: the mind or the effector is
    * stopped. What the agent addressed to its own keeper is not among them.

@@ -111,6 +111,8 @@ export interface ReactionFaculty {
  * the agent finds that out by doing it (INV-5).
  *
  * The mind commands one by the action `{ by: <its id>, do: <one of these> }`.
+ * What was done by it the host reports with the next cycle, in the same form
+ * (`HostCycleInput.acts`): the mind learns from that, and not from the command.
  */
 export interface EffectorFaculty {
   /** The name the mind and the log know it by. */

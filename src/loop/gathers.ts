@@ -17,6 +17,7 @@
 import type { MeaningChannel } from "./meaning-channel.js";
 import type { LayerIndex, ActivityEnvironment } from "./types.js";
 import type { HostCycleInput } from "./cycle.js";
+import type { ReportedAct } from "./acts.js";
 import type { Emission, T2Input, T2Output } from "./layers/t2.js";
 import type { T3Input, T3Output } from "./layers/t3.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
@@ -67,8 +68,13 @@ export function gatherT4(ch: MeaningChannel): T4Input {
   return { units: mustRead<T3Output>(ch, 4, 3).units };
 }
 
-export function gatherT5(ch: MeaningChannel, mindStopped = false): T5Input {
-  return { bound: mustRead<T4Output>(ch, 5, 4).bound, ...(mindStopped ? { mindStopped } : {}) };
+export function gatherT5(ch: MeaningChannel, mindStopped = false, unheard = false): T5Input {
+  return { bound: mustRead<T4Output>(ch, 5, 4).bound, ...(unheard ? {} : { acts: actsReported(mustRead<T2Output>(ch, 5, 2)) }), ...(mindStopped ? { mindStopped } : {}) };
+}
+
+/** What the body reported it did, with whose act T2 told each to be. */
+export function actsReported(t2: T2Output): readonly ReportedAct[] {
+  return t2.tagged.flatMap(({ change, agency }) => (change.datum !== undefined ? [{ datum: change.datum, act: change.value, agency }] : []));
 }
 
 export function gatherT6(ch: MeaningChannel): T6Input {
