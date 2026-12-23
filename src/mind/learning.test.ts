@@ -56,7 +56,7 @@ test("the names carry nothing: with every one changed for a sign, it does the sa
 
 test("it learns one thing from another, met in the same cycle or before, and a number from the one before it", () => {
   const a = fixtureAgent(undefined);
-  const on = [true, true, false, true, false, false, true, false, true, true, false, false];
+  const on = [true, true, false, true, false, false, true, false, true, true, false, false, true, false, true];
   on.forEach((x, i) => a.step(["switch", x], ["lamp", x ? "lit" : "out"], ["count", i * 3]));
   assert.match(a.marks("lamp"), /·{5}$/, a.marks("lamp"));
   assert.match(a.marks("count"), /·{5}$/, a.marks("count"));
@@ -80,13 +80,14 @@ test("where what held holds no more, it learns again, and what it learned before
 
 test("a guess set aside and found again is taken up again, not written a second time", () => {
   const a = fixtureAgent(undefined);
-  let s = 1;
   const aside = new Set<string>();
   let again = 0;
-  for (let i = 0; i < 150; i++) {
-    s = (s * 1103515245 + 12345) % 2147483648;
-    a.step(["coin", s / 2147483648 < 0.5 ? "heads" : "tails"]);
-    for (const g of a.guesses()) if (g.aside) aside.add(g.id); else if (aside.delete(g.id)) again += 1;
+  // The world turns to and fro, each time for longer than what is kept at hand.
+  for (let turn = 0; turn < 4; turn++) {
+    for (const v of turn % 2 === 0 ? turns(80, "light", "dark") : turns(80, "light", "light", "dark")) {
+      a.step(["sky", v]);
+      for (const g of a.guesses()) if (g.aside) aside.add(g.id); else if (aside.delete(g.id)) again += 1;
+    }
   }
   assert.ok(again > 0);
   const forms = a.guesses().map((g) => JSON.stringify([g.when, g.then]));

@@ -97,7 +97,7 @@ test("the host goes down and comes up: what was seen before is still the data it
 
 test("what the agent learned is there after its host was down, whatever model thinks then", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-restart-learned-"));
-  life(root, createMind().rule, ["sun", "rain", "sun", "rain", "sun", "rain"]);
+  life(root, createMind().rule, ["sun", "rain", "sun", "rain", "sun", "rain", "sun", "rain"]);
   // It came down after rain. What is expected now is what was learned then.
   life(root, createMind({ propose: () => null }).rule, ["sun", "rain", "sun"]);
   const { events, close } = openHostStore(hostAt(root));

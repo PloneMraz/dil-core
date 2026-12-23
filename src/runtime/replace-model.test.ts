@@ -271,12 +271,12 @@ test("the one tried is given what the one in place is given; what it answers goe
   const before = life.log().length;
   life.delivered.length = 0;
   await life.tries();
-  for (let i = 0; i < 3; i++) life.meet("fog");
+  for (let i = 0; i < 5; i++) life.meet("fog");
   life.meet("fail");
   life.d.close();
   const since = life.log().slice(before);
   const tried = since.filter((r): r is ModelTriedRecord => r.kind === "model-tried");
-  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { payload: unknown; builtFrom: string[] }[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather").at(x === "fail" ? -1 : x === "fog" ? 0 : 2)!;
+  const of = (x: string) => tried.flatMap((r) => r.answers as { of: string; expects?: unknown; writes?: { payload: unknown; builtFrom: string[] }[]; tests?: unknown[]; failed?: string }[]).filter((a) => a.of === "weather" && (x !== "fog again" || (a.writes ?? []).length > 0)).at(x === "fail" ? -1 : 0)!;
   assert.deepEqual(of("fog").expects, { unforeseen: true }, "nothing the agent has learned says");
   assert.deepEqual(of("fog").tests, ["act on the region"]);
   assert.ok(of("fog again").writes!.length > 0 && of("fog again").writes![0]!.builtFrom.length > 0, "the mind it is tried in learns, as the one in place does, and none of that is written");

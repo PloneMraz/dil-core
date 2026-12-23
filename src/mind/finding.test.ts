@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { fixtureAgent } from "./fixture-agent.js";
+import { costOf, evidence } from "./evidence.js";
 import { find, findAlike } from "./finding.js";
 import type { Guess, Happening } from "./guess.js";
 
@@ -48,17 +49,41 @@ test("a condition is added where a guess collided, and it is the one that parts 
 
 test("a number is told by the one before it, and by more or less where no value comes twice", () => {
   assert.deepEqual(find([0, 3, 6].map((value, cycle) => ({ of: "x", value, cycle })))[0], { when: [], then: { of: "x", as: { of: "x", back: 1 }, plus: 3 } });
-  const heat = [44, 19, 17, 32, 52];
+  const heat = [44, 19, 17, 32, 52, 12, 38];
   const happened = heat.flatMap((t, i): Happening[] => [{ of: "heat", value: t, cycle: i }, { of: "fan", value: t > 30 ? "on" : "off", cycle: i }]);
   assert.deepEqual(find(happened)[0], { when: [{ of: "heat", back: 1, is: "more", to: { value: 19 } }], then: { of: "fan", value: "on" } });
 });
 
-test("the further back, the more times it must have held", () => {
-  // One comes every fifth time, and no other value comes twice.
-  const fifth = (n: number): Happening[] => Array.from({ length: n }, (_, i) => ({ of: "x", value: i % 5 === 0 ? "one" : `other-${i}`, cycle: i }));
-  const five: Guess = { when: [{ of: "x", back: 5, is: "same", to: { value: "one" } }], then: { of: "x", value: "one" } };
-  const has = (n: number): boolean => find(fifth(n)).some((g) => JSON.stringify(g) === JSON.stringify(five));
-  assert.deepEqual([11, 16, 21, 26].map(has), [false, false, false, true], "five back, so five times");
+test("the further back, the more has to speak for it", () => {
+  // One comes every so many times, and no other value comes twice.
+  const every = (k: number, n: number): Happening[] => Array.from({ length: n }, (_, i) => ({ of: "x", value: i % k === 0 ? "one" : `other-${i}`, cycle: i }));
+  const back = (k: number): Guess => ({ when: [{ of: "x", back: k, is: "same", to: { value: "one" } }], then: { of: "x", value: "one" } });
+  const has = (k: number, held: number): boolean => find(every(k, k * held + 1)).some((g) => JSON.stringify(g) === JSON.stringify(back(k)));
+  assert.deepEqual([2, 3].map((held) => has(3, held)), [false, true]);
+  assert.deepEqual([3, 4].map((held) => has(8, held)), [false, true]);
+});
+
+test("a guess is set against how often it would be right by chance", () => {
+  // Held six times in eight: of what comes half the time that is little, and of what comes one time in ten it is much.
+  assert.ok(evidence(6, 2, 0.5) < 1 && evidence(6, 2, 0.1) > 10);
+  assert.ok(evidence(4, 0, 0.5) > evidence(3, 0, 0.5) && evidence(4, 0, 0.5) > evidence(4, 1, 0.5));
+  assert.ok(evidence(5, 5, 0.5) < 0, "right as often as chance speaks against it");
+  // A step back costs a doubling, and a condition as many as there are things it could have been about.
+  assert.deepEqual([costOf(3, 0, 4), costOf(1, 1, 1), costOf(1, 1, 4)], [3, 1, 3]);
+});
+
+test("a thing without order is mostly not foreseen, rather than guessed at", () => {
+  let [guesses, unforeseen] = [0, 0];
+  for (const seed of [1, 2, 3, 4]) {
+    const r = chance(seed);
+    const a = fixtureAgent(undefined);
+    for (let i = 0; i < 200; i++) a.step(["coin", r() < 0.5 ? "heads" : "tails"]);
+    guesses += a.guesses().length;
+    unforeseen += count(a.marks(), "?");
+  }
+  // Before a guess was set against chance: some 70 in 200 tosses, and nearly every toss expected.
+  assert.ok(guesses / 4 < 15, `${guesses / 4} guesses in 200 tosses`);
+  assert.ok(unforeseen / 800 > 0.5, `${unforeseen} of 800 not foreseen`);
 });
 
 test("what comes by chance is not learned as if it had an order, and what holds nine times in ten is still expected", () => {
@@ -72,7 +97,7 @@ test("what comes by chance is not learned as if it had an order, and what holds 
   }
   // The exceptions are one in ten: no rule does better than to miss those.
   assert.ok(failed / 600 < 0.2, `missed ${failed} of 600`);
-  assert.ok(guesses / 3 < 40, `${guesses / 3} guesses in 200 returns`);
+  assert.ok(guesses / 3 < 10, `${guesses / 3} guesses in 200 returns`);
 });
 
 test("two things are alike where more than one guess is the same with the one in the other's place", () => {

@@ -57,14 +57,27 @@ export const LEARNING_LAW =
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
 export const FINDING_LAW =
-  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and as many times as the steps it reaches back, added up over what it names; the best is the one that holds at the highest rate, (held + 1) / (spoken + 2), and of those as good the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
+  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
 /**
  * Rationale (Plone, 2026-12-23): finding is part of learning, so it is the mind's and
  * not a model's: a change of model must not change what the agent is able to
  * learn. It begins with the simplest and adds a condition only on a collision. What
- * happened once has not repeated; and each step further back is one more place for
- * a chance likeness, so it asks for one more time. What this rule does not look for
- * is not learned: two conditions of which neither helps alone, for one.
+ * happened once has not repeated.
+ * Until 2026-12-23 it asked for as many times held as steps back, and never how
+ * often the guess would be right by chance; the mind took about 70 guesses of 200
+ * tosses of a coin, each right half the time from then on. A thing without order
+ * then scarred at every other return and taught nothing by it, which §6.6 rules out.
+ * What this rule does not look for is not learned: two conditions of which neither
+ * helps alone, for one. Nor is what cannot be told from chance in so few returns
+ * (MIND_SHOWN): a rule that holds seven times in ten is often not found.
+ */
+
+/** DECIDE@IMPL tag J — what a rule is taken to be like before it is tried: as if it had held so often, and failed so often. */
+export const MIND_RULE_BEFORE = { held: 4, failed: 1 } as const;
+/**
+ * Rationale: a rule mostly holds, and one failure must not end it. Tried at 2, 4
+ * and 8 held to 1 failed (2026-12-23): 2 lost more of what holds only mostly, 8 took
+ * more of what was chance. Tunable, NOT derived.
  */
 
 /** DECIDE@IMPL — when the model is asked to reason, and what is done with its answer. */

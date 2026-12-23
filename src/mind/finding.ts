@@ -9,10 +9,11 @@
  * held from the times it failed best. A guess with nothing against it gets none.
  *
  * WHAT IT ASKS OF A GUESS (`FINDING_LAW`). That it held twice, since what happened
- * once has not repeated; and as many times as the steps it reaches back, added up
- * over all it names. Among what happened there is always something, far enough
- * back or with conditions enough, that went before a thing by chance. Each step
- * further asks for one more time, so what is far-fetched has to show more.
+ * once has not repeated; and that what happened speaks for it more than it costs
+ * (evidence.ts). Among what happened there is always something, far enough back or
+ * with conditions enough, that went before a thing by chance. So a guess is set
+ * against how often it would be right by chance alone, and each step further, and
+ * each condition, has to be paid for by what it explains.
  *
  * NAMES CARRY NOTHING. Two things are the same or not, a number is more or less,
  * a return is before or after: nothing here looks at what a word says. Where two
@@ -21,6 +22,7 @@
  */
 
 import { MIND_FITS_LATELY, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY } from "./decisions.js";
+import { chancesOf, costOf, evidence } from "./evidence.js";
 import { inPlace, same, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 
 /** A guess and how it fares on what happened. */
@@ -28,6 +30,13 @@ interface Fit {
   readonly held: number;
   readonly failed: number;
   readonly rate: number;
+  /** By how much what happened speaks for it, over what it costs. */
+  readonly worth: number;
+}
+/** What a guess is set against: how often it is right by chance, and what it costs. */
+interface Against {
+  readonly chance: number;
+  readonly cost: number;
 }
 interface Found extends Fit {
   readonly guess: Guess;
@@ -42,19 +51,23 @@ interface Held {
 
 const key = (value: unknown): string => JSON.stringify(value) ?? "undefined";
 
-/** How often a guess held of the times it would have spoken; null: not one the mind takes. */
-function fitOf(spoke: readonly boolean[], reach: number): Fit | null {
+/** How a guess fared at the times it would have spoken, oldest first. */
+function fitOf(spoke: readonly boolean[], { chance, cost }: Against): Fit {
   const held = spoke.filter((x) => x).length;
-  if (held < Math.max(2, reach)) return null;
-  const now = spoke.slice(-MIND_FITS_LATELY);
-  if (now.filter((x) => x).length * 2 <= now.length) return null;
+  const failed = spoke.length - held;
   const lately = spoke.slice(-MIND_TALLY_LATELY);
-  return { held, failed: spoke.length - held, rate: (lately.filter((x) => x).length + 1) / (lately.length + 2) };
+  return { held, failed, rate: (lately.filter((x) => x).length + 1) / (lately.length + 2), worth: evidence(held, failed, chance) - cost };
+}
+/** The same, where it is one the mind takes; null: it is not. */
+function takenOf(spoke: readonly boolean[], against: Against): Fit | null {
+  const fit = fitOf(spoke, against);
+  const now = spoke.slice(-MIND_FITS_LATELY);
+  return fit.held < 2 || fit.worth < 0 || now.filter((x) => x).length * 2 <= now.length ? null : fit;
 }
 
-/** Whether one is better than another: it holds at a higher rate; as high, it reaches less far; as far, it held more often. */
+/** Whether one is better than another: more speaks for it; as much, it holds at a higher rate; as high, it reaches less far; as far, it held more often. */
 const better = (a: Fit & { readonly reach: number }, b: Fit & { readonly reach: number }): boolean =>
-  a.rate !== b.rate ? a.rate > b.rate : a.reach !== b.reach ? a.reach < b.reach : a.held > b.held;
+  a.worth !== b.worth ? a.worth > b.worth : a.rate !== b.rate ? a.rate > b.rate : a.reach !== b.reach ? a.reach < b.reach : a.held > b.held;
 
 /** What happened, laid out so that any return can be read from any time at once. */
 function layOut(happened: readonly Happening[]) {
@@ -143,14 +156,25 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     return out;
   }
 
+  const chances = chancesOf(times.map((t) => keys[t]!));
+  /** What a guess that says this is set against, with so many conditions, reaching so far. */
+  function against(then: Then, conditions: number, reach: number): Against {
+    const cost = costOf(reach, conditions + ("as" in then ? 1 : 0), things.length);
+    if (!("as" in then)) return { chance: conditions === 0 ? chances.any : chances.value(key(then.value)), cost };
+    const { plus } = then;
+    if (plus === undefined) return { chance: chances.as, cost };
+    return { chance: chances.sum(times.flatMap((t) => ((v) => (v === undefined ? [] : [key(v + plus)]))(number(t)))), cost };
+  }
+
   /** The best guess that says this: with no condition, and one more for as long as one more makes it hold better. */
   function sharpen(then: Then, reach: number, right: readonly (boolean | null)[]): Found | null {
     let best: Found | null = null;
     let conditions: readonly Condition[] = [];
     let reached = reach;
     let speaks = right.map((x) => x !== null);
-    const judge = (at: readonly boolean[], far: number): Fit | null => fitOf(right.filter((_, i) => at[i]).map((x) => x === true), far);
-    const plain = judge(speaks, reached);
+    const spokeAt = (at: readonly boolean[]): boolean[] => right.filter((_, i) => at[i]).map((x) => x === true);
+    const judge = (): Fit | null => takenOf(spokeAt(speaks), against(then, conditions.length, reached));
+    const plain = judge();
     if (plain !== null) best = { guess: { when: [], then }, reach: reached, ...plain };
     for (;;) {
       const wrong = times.flatMap((_, i) => (speaks[i] && right[i] === false ? [i] : []));
@@ -160,18 +184,16 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
         if (!wrong.some((i) => !c.at[i])) continue;
         const at = speaks.map((x, i) => x && c.at[i]!);
         const far = reached + c.reach;
-        const spoke = right.filter((_, i) => at[i]);
-        const holds = spoke.filter((x) => x === true).length;
-        if (holds < Math.max(2, far)) continue;
-        // Not yet to be taken, perhaps: what it is worth is how well it parts them.
-        const fit = { held: holds, failed: spoke.length - holds, rate: (holds + 1) / (spoke.length + 2), reach: far };
+        // Not yet to be taken, perhaps: one more condition may make it so.
+        const fit = { ...fitOf(spokeAt(at), against(then, conditions.length + 1, far)), reach: far };
+        if (fit.held < 2) continue;
         if (next === null || better(fit, next)) next = { ...fit, at, condition: c.condition };
       }
       if (next === null) return best;
       conditions = [...conditions, next.condition];
       reached = next.reach;
       speaks = [...next.at];
-      const fit = judge(speaks, reached);
+      const fit = judge();
       if (fit !== null && (best === null || better({ ...fit, reach: reached }, best))) best = { guess: { when: conditions, then }, reach: reached, ...fit };
     }
   }
@@ -186,7 +208,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     if (keys[at] !== value) continue;
     const right = times.map((t, i) => (seen[i] === undefined ? null : keys[seen[i]!] === keys[t]));
     if (nearest) keep(sharpen({ of, as: term }, term.back, right));
-    else ((fit) => keep(fit === null ? null : { guess: { when: [], then: { of, as: term } }, reach: term.back, ...fit }))(fitOf(right.filter((x) => x !== null).map((x) => x === true), term.back));
+    else ((fit) => keep(fit === null ? null : { guess: { when: [], then: { of, as: term } }, reach: term.back, ...fit }))(takenOf(right.filter((x) => x !== null).map((x) => x === true), against({ of, as: term }, 0, term.back)));
     nearest = false;
   }
   // As something was, and a number more.
