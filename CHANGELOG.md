@@ -6,6 +6,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### fix: kháng cự từ thân của agent thuộc về Mode-A
+**Commit:** `b43856a`
+
+Bản ghi bên dưới chỉ nói thân không phải nguồn kháng cự bên ngoài, mà chưa nói nó là gì. Plone chỉ ra ngày 2026-12-23: bản chất nó vẫn là một nguồn kháng cự, và quy được vào Mode-A.
+
+- **Mở định nghĩa Mode-A** (DIL-en-v11 §2, §6.1, §8.2, §8.5; protocol §3, §6.4, §8.2, §11, §13 tiêu chí 5): trước đây Mode-A chỉ gồm kháng cự từ dữ liệu agent đang giữ. Nay là kháng cự đến từ bên trong agent: dữ liệu đang giữ, và thân của chính nó.
+- **Thân khác dữ liệu ở một điểm:** kháng cự của thân không do lăng kính của agent tạo ra, và agent không viết lại được. Nhưng nó chỉ cho biết tay có làm đúng lệnh không, nên chỉ sửa được điều agent nghĩ mình đã làm, không sửa được điều agent tin về region. Vì vậy có thân thì Mode-A phong phú hơn, chứ không thay được Mode-B.
+- **Khi không phân biệt được** tay tự hỏng hay bị bên ngoài đẩy thì tính vào Mode-A, để agent không nhận nhầm thứ có thể là của mình thành kháng cự từ bên ngoài.
+- **Hai phép đọc đã tính nhầm, nay đã sửa:** tiêu chí 5 từng lấy scar của thân làm bằng chứng rằng Mode-B có trả về và được ghi nhận; tín hiệu absorption ([src/runtime/absorption.ts](src/runtime/absorption.ts)) từng im lặng chừng nào tay còn trượt, dù mọi nguồn bên ngoài đã bị học thuộc.
+- **Checker** nay nêu ở tiêu chí 5 có bao nhiêu scar là của thân.
+- **Test:** thêm 1, tổng cộng 723.
+
+### fix: bài kiểm khóa của store không còn thỉnh thoảng hỏng
+**Commit:** `fb70137`
+
+- **Vì sao hỏng:** bài kiểm tìm chữ "sun" trong chuỗi base64 của một dòng đã niêm phong. Base64 ngẫu nhiên có lúc trùng đúng ba chữ đó: đo được 219 trên 50.000 lần.
+- **Bài kiểm còn không bắt được gì:** một dòng chưa hề niêm phong cũng qua được phép so này, vì base64 của nó cũng không chứa "sun".
+- **Cách sửa** ([src/store/cipher.test.ts](src/store/cipher.test.ts)): tìm chính nội dung gốc trong các byte. Đo lại 50.000 lần, không lần nào hỏng. Phần mã hóa không đổi.
+
 ### feat: thân trả lời mọi lệnh, và tay không nghe lệnh là một mismatch
 **Commit:** `8a857e6`
 
