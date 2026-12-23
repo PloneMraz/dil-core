@@ -26,9 +26,9 @@
  *     thought goes to what has waited longest (waiting.ts).
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
  *     was found (loop/layers/silence.ts). It learns from that whether a thing comes
- *     (coming.ts), and the model may propose what to do on it. And it **foresees**
- *     silence, where it concludes that a thing will not come: then its return is the
- *     mismatch, and its silence is none (§6.4).
+ *     (coming.ts), and the model may propose what to do on it. A silence is a mismatch
+ *     where the mind expected the thing to come. Where it concluded that it would not,
+ *     its return is the mismatch; where it concluded nothing, neither is (§6.4).
  *   - **Commands** — what the model proposes, pushed as T5's test, with what the
  *     model expects it to bring back where it says (§6.4). The mind does not
  *     score its command (INV-8); the region's return does.
@@ -38,7 +38,7 @@
  */
 
 import type { InfoUnit, ModField } from "../loop/types.js";
-import { bySilence, type NotComingRule, type SilenceMeans, type SilenceRule } from "../loop/layers/silence.js";
+import { bySilence, type Missed, type MissingRule, type SilenceMeans, type SilenceRule } from "../loop/layers/silence.js";
 import { namedRule, type Expecting, type ExpectingSilence, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
@@ -179,18 +179,23 @@ export function createMind(model: Model = standingModel): Mind {
       const of = comingOf(s.entity_id);
       // Whether another guess is looked for is told by what was learned, and not by what was concluded from it.
       if (says.includes(false)) {
-        if (s.foreseen !== true) means.passOver({ entity_id: of, scar: s.scar, why: "learned-already" });
+        if (s.foreseen !== true && s.unforeseen !== true) means.passOver({ entity_id: of, scar: s.scar, why: "learned-already" });
       } else if (think(views!, means.field, { matter: "coming", of, id: `event:${s.scar}` }, means.takeUp)) means.passOver({ entity_id: of, scar: s.scar, why: "allowance" });
     }
-    // What was foreseen failed nothing: there is nothing to propose on.
+    // What was foreseen matched: there is nothing to propose on.
     const failed = found.filter((s) => s.foreseen !== true);
     if (failed.length > 0) silences.rule?.(failed, means);
   };
-  /** What the mind concludes will not come, asked once all that came has (§6.4). */
-  const notComing: NotComingRule = (returned, means) => {
+  /** What the mind expected of what did not come, asked once all that came has (§6.4): by what it concludes, and by nothing else. */
+  const ofMissing: MissingRule = (missing, means) => {
     said = means.said;
     const views = viewsOf(means);
-    return views === null ? [] : learning.notComing(returned, views);
+    return views === null ? undefined : learning.ofMissing(missing, views).map((x): Missed => {
+      if (x.comes === null) return { of: x.of, unforeseen: true, ...(x.unconcluded.length > 0 ? { unconcluded: x.unconcluded } : {}) };
+      if (!x.comes) return { of: x.of, predicted: "none", heldBy: x.heldBy };
+      const last = means.window(x.of).at(-1);
+      return { of: x.of, predicted: x.says === undefined || last === undefined ? "any" : withValue(last, returning(x.of, x.says.value, valueOf(last))), heldBy: x.heldBy };
+    });
   };
 
   // What the model proposes, commanded: with its expectation in the same act
@@ -309,7 +314,7 @@ export function createMind(model: Model = standingModel): Mind {
     rule: Object.assign(
       namedRule(
         `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
-        Object.assign(rule, { onSilence: hearing, notComing }),
+        Object.assign(rule, { onSilence: hearing, ofMissing }),
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),

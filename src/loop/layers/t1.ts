@@ -9,8 +9,8 @@
  *
  * THE FIELD (INV-7). T1 reads `trust`: how many silent cycles it holds the
  * environment confirmed through (T1_GRACE_MAX) — none at NEUTRAL, which is the
- * reference behaviour. A silence against a background of returns is a mismatch
- * (§4), not the environment gone. It votes `trust` from what only it sees:
+ * reference behaviour. A silence against a background of returns is an answer
+ * like another (§4), not the environment gone. It votes `trust` from what only it sees:
  * whether the region said anything at all this cycle.
  */
 

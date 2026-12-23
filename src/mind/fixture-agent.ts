@@ -17,7 +17,7 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
   const events = createEventLog();
   let t = 0;
   // The rule of whatever mind is in place, and what it hears.
-  const standsIn: PredictRule = Object.defineProperties(((...args) => mind.rule(...args)) as PredictRule, { onSilence: { get: () => mind.rule.onSilence }, notComing: { get: () => mind.rule.notComing } });
+  const standsIn: PredictRule = Object.defineProperties(((...args) => mind.rule(...args)) as PredictRule, { onSilence: { get: () => mind.rule.onSilence }, ofMissing: { get: () => mind.rule.ofMissing } });
   const cycle = createCycle({
     layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: standsIn }), t6: createT6(), t7: createT7(), t8: createT8() },
     data, events, glob: createGlobMod({}, 0), initialEmission: { action: "boot" }, now: () => ++t,

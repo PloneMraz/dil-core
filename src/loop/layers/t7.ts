@@ -1,14 +1,17 @@
 /**
  * T7 — Absence Registration (protocol §6.3; stage 4d).
  *
- * Emits a signed PredErr for registered absence (ABS-INV): when an entity that
- * was expected fails to return this cycle, its absence is registered as a
- * NEGATIVE PredErr (observed = null, signed = "-"). A single silence against a
- * background of returns is a valid mismatch (protocol §4); unbroken silence is a
- * void field, handled by the precondition gate, not here.
+ * Registers absence (ABS-INV), and sets it beside what was expected (§6.4). Where a
+ * return was, it is a mismatch: a NEGATIVE PredErr (observed = null, signed = "-").
+ * Where silence was, it matches. Where nothing was, it does neither (Plone, 2026-12-23: a
+ * mismatch is an answer that differs from what was expected, and silence is no mismatch
+ * of itself). A region that never returns anything is a void field, handled by the
+ * precondition gate, not here.
  *
- * T7 accrues which entities are expected to recur (INV-5): an entity seen at
- * least `minObservationsToExpect` times is expected next cycle.
+ * What was expected of a thing is the rule's to say (`T5Output.missing`), and T7 expects
+ * nothing on its behalf. A rule that does not say has what it last expected of the thing
+ * go on standing: T7 accrues that (INV-5), from the time the thing has been seen
+ * `minObservationsToExpect` times.
  *
  * ATTENTION (INV-7), and why it belongs here first. Without it, expectation is
  * FLAT: every entity ever seen is expected back every cycle, for ever. With one
@@ -35,16 +38,16 @@
  * attended, so nothing needs accounting for.
  */
 
-import { BODY_CHANNEL } from "../acts.js";
-import { OWN_CHANNEL, T7_ATTENTION_SPAN, T7_MIN_SEEN } from "../decisions.js";
+import { T7_ATTENTION_SPAN, T7_MIN_SEEN } from "../decisions.js";
 import type { HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { InfoUnit, ModField, StandingExpectation } from "../types.js";
-import { predictedUnit } from "./t5.js";
+import type { Missed } from "./silence.js";
+import { INWARD, predictedUnit } from "./t5.js";
 import { ALERTNESS, axis, castVotes, rising, share } from "../field.js";
 
 export interface T7Input {
-  /** This cycle's expectations (entity → predicted), used to update memory. */
-  readonly expectations: readonly { readonly entity_id: string; readonly predicted: InfoUnit }[];
+  /** This cycle's expectations (entity → predicted), used to update memory. `unforeseen`: there was none, and none goes on standing. */
+  readonly expectations: readonly { readonly entity_id: string; readonly predicted: InfoUnit; readonly unforeseen?: boolean }[];
   /** Entities that actually returned this cycle. */
   readonly observed: ReadonlySet<string>;
   /**
@@ -80,7 +83,7 @@ export interface T7Input {
   readonly unasked?: ReadonlySet<string>;
   /**
    * The expectations whose wait has passed by this cycle (v0.4.0 §6.4, "An
-   * expectation waits, and silence collides"), from the driver; `returned`
+   * expectation waits, and silence is an answer too"), from the driver; `returned`
    * where what one looked to came this cycle by its way. One whose return did
    * not come is an absence, unless silence is what it predicted.
    */
@@ -91,8 +94,8 @@ export interface T7Input {
    * that one, and what T7 remembers of the entity demands nothing beside it.
    */
   readonly awaited?: ReadonlySet<string>;
-  /** What T5's rule expected not to come this cycle: its silence matches, and is no absence (§6.4). */
-  readonly notComing?: ReadonlySet<string>;
+  /** What T5's rule expected of each thing that did not come (§6.4). Absent: it does not say, and what was last expected stands. */
+  readonly missing?: readonly Missed[];
   /** The casts T5 compared a return with this cycle: they are met, not due. */
   readonly met?: readonly number[];
 }
@@ -126,8 +129,10 @@ export interface T7Output {
   readonly absences: readonly AbsenceReading[];
   /** The casts whose wait passed this cycle and are done with: an absence, or the silence they predicted. */
   readonly lapsed?: readonly number[];
-  /** What was demanded back and did not come, where silence was what was expected of it: by the cast whose wait passed, or by what T5's rule said this cycle. */
+  /** What did not come, where silence was what was expected of it: by the cast whose wait passed, or by what T5's rule said this cycle. */
   readonly foreseen?: readonly { readonly entity_id: string; readonly cast?: number }[];
+  /** What did not come, and nothing was expected of it: neither matched nor failed. */
+  readonly unforeseen?: readonly string[];
 }
 
 export interface T7Options {
@@ -167,6 +172,8 @@ interface ExpectState {
   seen: number;
   /** The tick this entity was last seen at — its recency, and its salience. */
   lastSeen: number;
+  /** Nothing was expected of it when it was. */
+  unforeseen?: boolean;
 }
 
 /** The physical channel a unit arrived on (T3 types it into the content); "" when it says none. */
@@ -212,6 +219,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         st.predicted = e.predicted;
         st.seen += 1;
         st.lastSeen = tick;
+        st.unforeseen = e.unforeseen === true;
         expected.set(e.entity_id, st);
       }
 
@@ -225,6 +233,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // action went out, or from what was taken in, and its wait has passed.
       const lapsed: number[] = [];
       const foreseen: { readonly entity_id: string; readonly cast?: number }[] = [];
+      const unforeseen: string[] = [];
       const waited: AbsenceReading[] = [];
       // Of the entities a cast demanded of the region: how many were owed now, and how many fell silent.
       let owed = 0;
@@ -254,7 +263,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           ...(d.predicted === "any" ? { any: true as const } : {}),
         });
       }
-      const done = () => ({ ...(lapsed.length > 0 ? { lapsed } : {}), ...(foreseen.length > 0 ? { foreseen } : {}) });
+      const done = () => ({ ...(lapsed.length > 0 ? { lapsed } : {}), ...(foreseen.length > 0 ? { foreseen } : {}), ...(unforeseen.length > 0 ? { unforeseen } : {}) });
       if (input.noReturnOwed && input.ofItself === undefined) return { absences: waited, ...done() };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
@@ -265,6 +274,8 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // so the absent source's resistance is readable per-source in the trace.
       const absences: AbsenceReading[] = [];
       let attended = 0;
+      let stillWaited = false;
+      const told = input.missing === undefined ? undefined : new Map(input.missing.map((m) => [m.of, m]));
       for (const [id, st] of expected) {
         if (st.seen < minSeen) continue;
         // The region says it is not there: not silent, just absent from the
@@ -277,19 +288,29 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         // its not-returning is not a mismatch. The return itself, if it comes,
         // is registered as it always was.
         if (tick - st.lastSeen > span) continue;
-        // What came at the keeper's door — an opening of the store — is
-        // not a return owed again: its not coming is no absence.
-        if (channelOf(st.predicted) === OWN_CHANNEL) continue;
-        // Nor is what moved the agent's hand once owed again.
-        if (channelOf(st.predicted) === BODY_CHANNEL) continue;
+        // What came at the keeper's door — an opening of the store — is not
+        // a return owed again, nor what moved the agent's hand once, nor what
+        // the agent's own store sent back, whatever name T4 bound it to.
+        if (INWARD.has(channelOf(st.predicted))) continue;
         // Its channel answers the agent's emissions, and none went out: it owes nothing.
         if (input.noReturnOwed && !input.ofItself!.has(channelOf(st.predicted))) continue;
         // A cast stands for it and it did not return: the cast says what its
         // silence is — awaited still, predicted, or an absence already counted.
-        if (input.awaited?.has(id) && !input.observed.has(id)) continue;
+        if (input.awaited?.has(id) && !input.observed.has(id)) {
+          stillWaited = true;
+          continue;
+        }
+        if (input.observed.has(id)) {
+          attended += 1;
+          continue;
+        }
+        const says = told === undefined ? (st.unforeseen === true ? undefined : { predicted: st.predicted }) : told.get(id);
+        if (says === undefined || "unforeseen" in says) {
+          unforeseen.push(id);
+          continue;
+        }
         attended += 1;
-        if (input.observed.has(id)) continue;
-        if (input.notComing?.has(id)) {
+        if (says.predicted === "none") {
           foreseen.push({ entity_id: id });
           continue;
         }
@@ -299,9 +320,10 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           channel: channelOf(st.predicted),
           recurrence: st.seen,
           observed: null, // the missing InfoUnit
-          predicted: st.predicted,
+          predicted: predictedUnit(id, says.predicted, { boundLayer: 5, ref: "the rule's" }, st.predicted.t, channelOf(st.predicted)),
           delta: 1,
           signed: "-", // absence is negative
+          ...(says.predicted === "any" ? { any: true as const } : {}),
         });
       }
       // Its vote: how much of what the loop was attending to fell silent.
@@ -310,6 +332,11 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // more particular fell silent this cycle, that says it, and the least
       // one adds nothing to it.
       const least = (a: AbsenceReading): boolean => a.entity_id === "way:outside";
+      // Nor does it stand against what the rule expected: of all it knows, that nothing would come.
+      if (foreseen.length > 0 && absences.length + missed + unforeseen.length === 0 && !stillWaited) {
+        for (const a of waited.filter(least)) foreseen.push({ entity_id: a.entity_id, cast: a.cast! });
+        return { absences: waited.filter((a) => !least(a)), ...done() };
+      }
       return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length + missed > 0))], ...done() };
     },
     // INV-4: the predicted unit of each absence is an InfoUnit.

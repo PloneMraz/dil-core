@@ -1,6 +1,6 @@
 /**
  * Action and expectation are born together; an expectation waits, and silence
- * collides (protocol v0.4.0 §6.4; Plone, 2026-11-15).
+ * is an answer too (protocol §6.4; Plone, 2026-11-15).
  *
  * The mind that commands an action forms, in the same act, an expectation of
  * what it will bring back; and what the host took in gives rise to
@@ -90,7 +90,7 @@ test("no return within the wait is a mismatch by absence, and not before the wai
   l.cycle.run({ signals: [sky(2)], changes: [] }); // waited 1
   const waiting = (): number => l.readings().filter((r) => r.entity === "rain").length;
   assert.equal(waiting(), 0, "the wait has not passed");
-  l.cycle.run({ signals: [sky(3)], changes: [] }); // waited 2: silence collides
+  l.cycle.run({ signals: [sky(3)], changes: [] }); // waited 2: silence, where a return was expected
   const reading = l.readings().find((r) => r.entity === "rain")!;
   assert.equal(reading.mismatchKind, "absence");
   assert.equal(reading.cast, l.place(l.casts().find((c) => c.of === "rain")));

@@ -43,10 +43,10 @@
 import type { ContributeFn, HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpectation, Wait } from "../types.js";
 import type { BoundInfo } from "./t4.js";
-import { answered, isNoReturn, type BodyWord, type ReportedAct } from "../acts.js";
+import { BODY_CHANNEL, answered, isNoReturn, type BodyWord, type ReportedAct } from "../acts.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
-import type { NotComing, NotComingRule, Silence, SilenceMeans, SilenceRule } from "./silence.js";
-import { tryArrival, tryNotComing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
+import type { Missed, MissingRule, Silence, SilenceMeans, SilenceRule } from "./silence.js";
+import { tryArrival, tryMissing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
@@ -156,6 +156,8 @@ export interface RecordView {
 
 export interface T5Input {
   readonly bound: readonly BoundInfo[];
+  /** What the region says is there this cycle, from the driver, where the host says (`T7Input.present`): what is not is not silent. */
+  readonly present?: ReadonlySet<string>;
   /** The datum an observation is, from the driver. */
   readonly idOf?: (unit: InfoUnit) => string | undefined;
   /** The cycle's view of `[data]`, from the driver (v0.3.7). */
@@ -213,8 +215,8 @@ export interface T5Output {
   readonly takenUp?: readonly TakenUp[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
-  /** What the rule expects not to come this cycle, of what did not (`silence.ts`), with how much was accrued of it: T7 makes no absence of these. */
-  readonly notComing?: readonly (NotComing & { readonly confidence: number; readonly recurrence: number })[];
+  /** What the rule expected of each thing that did not come (`silence.ts`), with how much was accrued of it: T7 sets its silence beside that. Absent: the rule does not say, and what was last expected stands. */
+  readonly missing?: readonly (Missed & { readonly confidence: number; readonly recurrence: number })[];
   /** What a model on trial answered, given what the rule was given (v0.4.1 §9). Nothing of it goes anywhere but the log. */
   readonly tried?: readonly TrialAnswer[];
 }
@@ -239,7 +241,7 @@ export function namedRule(law: string, rule: PredictRule): PredictRule {
     named,
     { law },
     rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {},
-    rule.notComing !== undefined ? { notComing: rule.notComing } : {},
+    rule.ofMissing !== undefined ? { ofMissing: rule.ofMissing } : {},
     rule.thinksWith !== undefined ? { thinksWith: rule.thinksWith } : {},
   );
 }
@@ -378,8 +380,9 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
- * of the rule itself could carry it (`silence.ts`). And one that foresees silence
- * (`notComing`) says, after them, what it expected not to come.
+ * of the rule itself could carry it (`silence.ts`). And one that says so (`ofMissing`)
+ * is asked, after them, what it expected of each thing that did not come. Of a rule that
+ * does not, what it last expected of a thing goes on standing.
  */
 export type PredictRule = ((
   entityId: string,
@@ -404,8 +407,8 @@ export type PredictRule = ((
   readonly law?: string;
   /** Told of what the cycle before found silent; absent: the rule does not hear silences. */
   readonly onSilence?: SilenceRule;
-  /** Asked, after the cycle's arrivals, what it expects not to come of what did not; absent: it foresees no silence. */
-  readonly notComing?: NotComingRule;
+  /** Asked, after the cycle's arrivals, what it expected of what did not come. */
+  readonly ofMissing?: MissingRule;
   /** The model it thinks with, and what that is held to; null: none, the place is empty (v0.4.1 §9). */
   readonly thinksWith?: Thinker | null;
 };
@@ -462,6 +465,9 @@ export interface RegionTest {
   readonly kind: "test";
   readonly action: unknown;
 }
+
+/** The channels by which the agent's own store, its keeper and its body speak: nothing that came by one is owed again. */
+export const INWARD: ReadonlySet<unknown> = new Set([STORE_CHANNEL, OWN_CHANNEL, BODY_CHANNEL]);
 
 /** The physical channel a unit arrived on (T3 types it into the content). */
 function channelOf(unit: InfoUnit | null): unknown {
@@ -791,13 +797,22 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
 
         return { entity_id: id, expectation, predErr, ...(silence ? { silence: true as const } : {}) };
       });
-      // All that came has: what of the rest was expected not to (§6.4).
+      // All that came has: what was expected of the rest (§6.4).
       const returned = new Set([...bound.map((b) => b.entity_id), ...metNow]);
-      const notComing = (predict.notComing?.(returned, means) ?? [])
-        .filter((n) => !returned.has(n.of))
-        .map((n) => ({ ...n, confidence: Math.min(1, (counts.get(n.of) ?? 0) / recurrence), recurrence: counts.get(n.of) ?? 0 }));
+      // Only of what could have: what the region says is not there is not silent, and what the
+      // agent's own store, keeper or body sent is owed by none of them.
+      const missing = new Set([...windows].flatMap(([id, w]) => (!returned.has(id) && (input.present === undefined || input.present.has(id)) && !INWARD.has(channelOf(w.at(-1)!)) ? [id] : [])));
+      const told = missing.size === 0 ? [] : predict.ofMissing?.(missing, means);
+      const ofMissing =
+        predict.ofMissing === undefined || told === undefined
+          ? undefined
+          : [...missing].map((of) => ({
+              ...(told.find((m) => m.of === of) ?? { of, unforeseen: true as const }),
+              confidence: Math.min(1, (counts.get(of) ?? 0) / recurrence),
+              recurrence: counts.get(of) ?? 0,
+            }));
       if (beside !== null) {
-        const answer = tryNotComing(beside, returned, windowOf, field, input.trial ?? {}, input.effectors, body);
+        const answer = tryMissing(beside, missing, windowOf, field, input.trial ?? {}, input.effectors, body);
         if (answer !== null) tried.push(answer);
       }
       // Its vote: how much of what returned did not match what it expected — of
@@ -823,7 +838,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(heard.length > 0 ? { heard } : {}),
         ...(passedOver.length > 0 ? { passedOver } : {}),
         ...(takenUp.length > 0 ? { takenUp } : {}),
-        ...(notComing.length > 0 ? { notComing } : {}),
+        ...(ofMissing !== undefined ? { missing: ofMissing } : {}),
         ...(tried.length > 0 ? { tried } : {}),
       };
     },

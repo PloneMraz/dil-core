@@ -96,7 +96,7 @@ export function gatherT6(ch: MeaningChannel): T6Input {
 
 /** What each return leaves T7 to demand back: what was expected of it, or, where that was silence, what came. */
 export function demandedOf(results: T5Output["results"]): T7Input["expectations"] {
-  return results.map((r) => ({ entity_id: r.entity_id, predicted: r.silence === true && r.predErr.observed !== null ? r.predErr.observed : r.expectation.predicted }));
+  return results.map((r) => ({ entity_id: r.entity_id, predicted: r.silence === true && r.predErr.observed !== null ? r.predErr.observed : r.expectation.predicted, ...(r.unforeseen === true ? { unforeseen: true } : {}) }));
 }
 
 export function gatherT7(
@@ -109,7 +109,7 @@ export function gatherT7(
   const t5 = mustRead<T5Output>(ch, 7, 5);
   return {
     expectations: demandedOf(t5.results),
-    ...(t5.notComing !== undefined ? { notComing: new Set(t5.notComing.map((n) => n.of)) } : {}),
+    ...(t5.missing !== undefined ? { missing: t5.missing } : {}),
     observed: new Set(t5.results.map((r) => r.entity_id)),
     // Host ingest, like T1's and T3's: which entities the region says are there
     // this cycle. Not a channel read, so INV-3 is not in play.

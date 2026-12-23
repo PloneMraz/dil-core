@@ -27,8 +27,6 @@ import { isOwnAct, type Happening } from "./guess.js";
 
 const COMING = "coming:";
 export const comingOf = (thing: string): string => `${COMING}${thing}`;
-/** The thing it is said of. */
-export const thingOf = (coming: string): string => coming.slice(COMING.length);
 export const isComing = (of: string): boolean => of.startsWith(COMING);
 /** Names the mind keeps for what no return tells: nothing that returns under one is learned from. */
 export const isTheMinds = (of: string): boolean => isOwnAct(of) || isComing(of);

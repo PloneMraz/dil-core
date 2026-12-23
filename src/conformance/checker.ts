@@ -940,7 +940,7 @@ export function checkConformance(
       );
       return againstRegion && held.some((id) => !scarredAt.has(`${id}@${x.cycleMark}`));
     });
-    // A silence is a mismatch too, with the expecting side alone to hold it.
+    // Where a return was expected a silence is a mismatch too, with the expecting side alone to hold it.
     // What a cast was is scarred in the cycle its wait passed; what was demanded
     // from memory may bear the scar already, of an earlier cycle of one silence.
     const position = new Map<string, string>();
@@ -1045,10 +1045,10 @@ export function checkConformance(
     const ownActClaims: ClaimCheck[] = ownActs.asked
       ? [claim(`every act the body reported entered as a datum, by an effector the host had declared, and was told whose act it was; and every command by one is answered in the log, or its silence is (§4, §6.4, §6.6, v0.4.1)${ownActs.unanswered > 0 ? `: ${ownActs.unanswered} of ${ownActs.commands} the body never answered` : ""}`, "trace", ownActs.defect !== undefined ? "fail" : "pass")]
       : [];
-    // §6.4: silence that was foreseen matches, and what is said to have been so is held against the rest of the log.
+    // §6.4: a silence is a mismatch only where a return was expected, and where it is said that none was, that is held against the rest of the log.
     const foreseenSilences = readForeseenSilences(records);
     const foreseenSilenceClaims: ClaimCheck[] = foreseenSilences.asked
-      ? [claim("what a cycle found silent stands by its record, a scar or a line that silence was foreseen; and of what is said to have been foreseen silent nothing returned, and nothing failed (§6.4, §6.6, v0.4.1)", "trace", foreseenSilences.defect !== undefined ? "fail" : "pass")]
+      ? [claim("what a cycle found silent stands by its record, a scar where a return was expected, or a line that silence was, or that nothing was; and of what such a line is of nothing returned, and nothing failed (§6.4, §6.6, v0.4.1)", "trace", foreseenSilences.defect !== undefined ? "fail" : "pass")]
       : [];
     // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
     const agency = readAgency(records);

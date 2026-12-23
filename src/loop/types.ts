@@ -104,7 +104,7 @@ export interface Wait {
 
 /**
  * An expectation that stands, waiting for its return (v0.4.0 §6.4, "An
- * expectation waits, and silence collides"). `id` is the place in `[event]` of
+ * expectation waits, and silence is an answer too"). `id` is the place in `[event]` of
  * its `cast` record. `of`: the entity it is about, or the way the least
  * expectation of an action looks to — `outside` (what the host's senses bring)
  * or `keeper` (what the agent's own keeper answers). At most one stands for an

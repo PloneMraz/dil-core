@@ -115,11 +115,11 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   const on = (...es: string[]): HostCycleInput => ({ signals: es.map((e) => sig(e, "x")), changes: [], present: new Set(["a", "b", "c"]) });
   const thoughts: string[] = [];
   const { daemon, events } = agent(
-    { proposeOnSilence: (c) => (thoughts.push(c.entityId), null) },
+    { proposeOnSilence: (c) => (thoughts.push(c.unforeseen === true ? `${c.entityId}, unforeseen` : c.entityId), null) },
     scriptedSource([on("a", "b", "c"), on("a", "b", "c"), on("c"), on("c"), on("c")]),
   );
   while (daemon.step());
-  assert.deepEqual(thoughts, ["a", "b"], "one a cycle, the one passed over next");
+  assert.deepEqual(thoughts, ["a", "b, unforeseen"], "one a cycle, what failed first, the one passed over next");
   // What was met for the first time is passed over too, being more than one thought's worth.
   const left = passed(events).filter((p) => p.cycle > 0 && p.unforeseen === undefined);
   // What the model was not asked of bears the thing's name; what was not learned from, the name whether it comes is kept under.
@@ -127,7 +127,9 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   assert.deepEqual(got.map((p) => [p.cycle, p.entity, p.why]), [[3, "b", "allowance"], [4, "a", "thought-on-before"]]);
   assert.deepEqual(left.filter((p) => p.entity.startsWith("coming:")).map((p) => [p.cycle, p.entity, p.why]), [[3, "coming:b", "allowance"], [4, "coming:a", "allowance"], [4, "coming:b", "allowance"]]);
   for (const p of left) {
-    const scar = events.all()[Number(p.of!.slice("event:".length))]!;
-    assert.ok(scar.kind === "scar" && scar.event.mismatch_kind === "absence" && scar.anchor.cycle === p.cycle - 1);
+    // Of one it had learned, that it comes was expected, and failed; of the other nothing was.
+    const r = events.all()[Number(p.of!.slice("event:".length))]!;
+    if (r.kind === "scar") assert.ok(r.event.mismatch_kind === "absence" && r.anchor.cycle === p.cycle - 1);
+    else assert.ok(r.kind === "activity" && r.activityKind === "expectation" && r.silence === true && r.unforeseen === true && r.cycleMark === p.cycle - 1);
   }
 });

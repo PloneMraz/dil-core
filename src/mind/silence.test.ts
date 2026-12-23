@@ -1,7 +1,7 @@
 /**
  * What does not come reaches the mind, and the mind says what its own act will
  * bring back (protocol §6.4, "Action and expectation are born together", "An
- * expectation waits, and silence collides").
+ * expectation waits, and silence is an answer too").
  */
 
 import { test } from "node:test";

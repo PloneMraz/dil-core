@@ -174,8 +174,11 @@ export const RECORD_SCAN = 4096;
 /**
  * DECIDE@IMPL tag B — how many times T7 must have seen an entity before its
  * absence is registered (Plone, 2026-11-19: declared here, where it had been
- * written into t7.ts). Tunable, NOT derived: one sighting is enough to expect
- * a thing back, as the reference always did.
+ * written into t7.ts). Tunable, NOT derived: under persistence
+ * (EXPECTATION_UPDATE_LAW) one sighting is enough to expect a thing back, as the
+ * reference always did. A rule that says itself what it expected of what did not
+ * come, as the mind's does, is taken at its word, and this does not stand in for it
+ * (protocol §6.4; Plone, 2026-12-23).
  */
 export const T7_MIN_SEEN = 1;
 /**
@@ -369,7 +372,7 @@ export const T1_GRACE_MAX = 2;
 /**
  * Rationale: T1 confirms "that an activity-environment is present". A single
  * silence against a background of returns is not the environment's absence
- * (protocol §4: it is a mismatch, registered at T7). How many silent cycles it
+ * (protocol §4: it is an answer like another, and T7 sets it beside what was expected). How many silent cycles it
  * holds through is trust's: none at NEUTRAL or below (the reference behaviour:
  * confirmed only when the region said something), up to T1_GRACE_MAX at full
  * trust. Tunable, NOT derived.

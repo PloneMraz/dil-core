@@ -88,15 +88,17 @@ export interface Arrival extends Situation {
 }
 
 /**
- * What did not come (§6.4, "silence collides"). The cycle before found it, and
+ * What did not come (§6.4, "silence is an answer too"). The cycle before found it, and
  * the mind is told of it before anything that arrives in this one.
  */
 export interface Silent extends Situation {
-  /** The value expected; undefined where it was only that something return. `entityId` is `way:outside` where that was the least expectation of an action. */
+  /** Nothing was expected of it, and nothing failed (`Arrival.foreseen`). */
+  readonly unforeseen?: true;
+  /** The value expected; undefined where nothing was, or where it was only that something return. `entityId` is `way:outside` where that was the least expectation of an action. */
   readonly expected: unknown;
   /** Whether it was an expectation the mind cast that failed (`Proposal.expects`). */
   readonly cast: boolean;
-  /** The record of its scar, as `event:<seq>`: what a datum written from it was built from. */
+  /** The record of its scar, or, where nothing was expected, of the line that says so, as `event:<seq>`: what a datum written from it was built from. */
   readonly record: string;
 }
 

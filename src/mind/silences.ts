@@ -1,6 +1,6 @@
 /**
- * The mind hearing silence (protocol §6.4, "An expectation waits, and silence
- * collides"; loop/layers/silence.ts for how one reaches it).
+ * The mind hearing silence (protocol §6.4, "An expectation waits, and silence is
+ * an answer too"; loop/layers/silence.ts for how one reaches it).
  *
  * A return that differs comes to the mind as an arrival. A silence comes as
  * nothing, so the mind is told of it apart, the cycle after it was found and
@@ -18,7 +18,8 @@
  * `coming:<the thing>`.
  *
  * A model that proposes nothing on a silence is not told of one. The mind is. And of one the
- * mind foresaw the model is not asked: nothing failed.
+ * mind foresaw the model is not asked: it matched. Of one of which nothing was expected it
+ * is, as it is of any arrival, and is told so.
  */
 
 import type { InfoUnit } from "../loop/types.js";
@@ -69,13 +70,15 @@ export function silenceHearing(model: Model, shared: Shared): SilenceHearing {
           ...(means.record !== undefined ? { history: means.record } : {}),
           expected: s.predicted === undefined ? undefined : shared.valueOf(s.predicted),
           cast: ownAct(s),
+          ...(s.unforeseen === true ? { unforeseen: true as const } : {}),
           record: `event:${s.scar}`,
         },
       };
     });
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(means.field, ALERTNESS)));
-    // Its own act first: that is what it asked and was not answered.
-    const open = [...told.filter((x) => ownAct(x.s)), ...told.filter((x) => !ownAct(x.s) && !settled.has(x.s.entity_id))];
+    // Its own act first: that is what it asked and was not answered. Then what failed, as of what returned, and last what nothing was expected of.
+    const others = told.filter((x) => !ownAct(x.s) && !settled.has(x.s.entity_id));
+    const open = [...told.filter((x) => ownAct(x.s)), ...others.filter((x) => x.s.unforeseen !== true), ...others.filter((x) => x.s.unforeseen === true)];
     for (const { s } of told) {
       const at = open.findIndex((x) => x.s === s);
       if (at < 0) means.passOver({ entity_id: s.entity_id, scar: s.scar, why: "thought-on-before" });
