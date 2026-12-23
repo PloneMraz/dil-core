@@ -45,8 +45,8 @@ import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpec
 import type { BoundInfo } from "./t4.js";
 import { answered, isNoReturn, type BodyWord, type ReportedAct } from "../acts.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
-import type { Silence, SilenceRule } from "./silence.js";
-import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
+import type { NotComing, NotComingRule, Silence, SilenceMeans, SilenceRule } from "./silence.js";
+import { tryArrival, tryNotComing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
@@ -60,6 +60,8 @@ export interface T5Result {
   readonly predErr: PredErr;
   /** The cast this return was compared with, where one stood waiting for it (v0.4.0 §6.4). */
   readonly cast?: number;
+  /** Silence was what was expected, and this came (§6.4). */
+  readonly silence?: true;
   /** Nothing the rule holds said what would come: nothing was expected, and so nothing failed (v0.4.1 §6.6, `Unforeseen`). */
   readonly unforeseen?: true;
   /** Where it was not foreseen: the data that had said what would come, where the rule came to no conclusion (`Unforeseen.unconcluded`). */
@@ -211,6 +213,8 @@ export interface T5Output {
   readonly takenUp?: readonly TakenUp[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
+  /** What the rule expects not to come this cycle, of what did not (`silence.ts`), with how much was accrued of it: T7 makes no absence of these. */
+  readonly notComing?: readonly (NotComing & { readonly confidence: number; readonly recurrence: number })[];
   /** What a model on trial answered, given what the rule was given (v0.4.1 §9). Nothing of it goes anywhere but the log. */
   readonly tried?: readonly TrialAnswer[];
 }
@@ -235,6 +239,7 @@ export function namedRule(law: string, rule: PredictRule): PredictRule {
     named,
     { law },
     rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {},
+    rule.notComing !== undefined ? { notComing: rule.notComing } : {},
     rule.thinksWith !== undefined ? { thinksWith: rule.thinksWith } : {},
   );
 }
@@ -373,7 +378,8 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
- * of the rule itself could carry it (`silence.ts`).
+ * of the rule itself could carry it (`silence.ts`). And one that foresees silence
+ * (`notComing`) says, after them, what it expected not to come.
  */
 export type PredictRule = ((
   entityId: string,
@@ -393,11 +399,13 @@ export type PredictRule = ((
   takeUp?: TakeUpFn,
   effectors?: readonly EffectorDeclared[],
   body?: BodyWord,
-) => InfoUnit | Expecting | Unforeseen) & {
+) => InfoUnit | Expecting | ExpectingSilence | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
   /** Told of what the cycle before found silent; absent: the rule does not hear silences. */
   readonly onSilence?: SilenceRule;
+  /** Asked, after the cycle's arrivals, what it expects not to come of what did not; absent: it foresees no silence. */
+  readonly notComing?: NotComingRule;
   /** The model it thinks with, and what that is held to; null: none, the place is empty (v0.4.1 §9). */
   readonly thinksWith?: Thinker | null;
 };
@@ -478,6 +486,12 @@ export interface Expecting {
   readonly heldBy: readonly (InfoUnit | string)[];
 }
 
+/** An expectation that it would not come, with the held data it is: its coming is the mismatch (§6.4). */
+export interface ExpectingSilence {
+  readonly predicted: "none";
+  readonly heldBy: readonly (InfoUnit | string)[];
+}
+
 /**
  * What a rule returns where nothing it holds says what will come of a thing met
  * before (v0.4.1 §6.6): the arrival was not foreseen. Nothing was expected, so
@@ -496,11 +510,11 @@ export interface Unforeseen {
   readonly unconcluded?: readonly string[];
 }
 
-function isUnforeseen(out: InfoUnit | Expecting | Unforeseen): out is Unforeseen {
+function isUnforeseen(out: InfoUnit | Expecting | ExpectingSilence | Unforeseen): out is Unforeseen {
   return (out as Unforeseen).unforeseen === true;
 }
 
-function isExpecting(out: InfoUnit | Expecting): out is Expecting {
+function isExpecting(out: InfoUnit | Expecting | ExpectingSilence): out is Expecting | ExpectingSilence {
   return (out as Expecting).heldBy !== undefined && (out as Expecting).predicted !== undefined;
 }
 
@@ -660,20 +674,22 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       const takeUp: TakeUpFn = (x) => {
         takenUp.push(x);
       };
+      const windowOf = (entityId: string): readonly InfoUnit[] => (windows.get(entityId) ?? []).slice(-windowNow);
+      const means: SilenceMeans = {
+        contribute, ask, write, test, field, said, expect, passOver, takeUp,
+        ...(input.effectors !== undefined ? { effectors: input.effectors } : {}),
+        ...(body !== undefined ? { body } : {}),
+        ...(input.view !== undefined ? { read: input.view } : {}),
+        ...(input.record !== undefined ? { record: input.record } : {}),
+        window: windowOf,
+      };
       if (predict.onSilence !== undefined && input.silences !== undefined && input.silences.length > 0) {
         for (const s of input.silences) heard.push(s.scar);
-        predict.onSilence(input.silences, {
-          contribute, ask, write, test, field, said, expect, passOver, takeUp,
-          ...(input.effectors !== undefined ? { effectors: input.effectors } : {}),
-          ...(body !== undefined ? { body } : {}),
-          ...(input.view !== undefined ? { read: input.view } : {}),
-          ...(input.record !== undefined ? { record: input.record } : {}),
-          window: (entityId) => (windows.get(entityId) ?? []).slice(-windowNow),
-        });
+        predict.onSilence(input.silences, means);
       }
       const tried: TrialAnswer[] = [];
       if (beside !== null && input.silences !== undefined) {
-        const answer = trySilences(beside, input.silences, (entityId) => (windows.get(entityId) ?? []).slice(-windowNow), field, input.trial ?? {}, input.effectors, body);
+        const answer = trySilences(beside, input.silences, windowOf, field, input.trial ?? {}, input.effectors, body);
         if (answer !== null) tried.push(answer);
       }
       const results = bound.map((b): T5Result => {
@@ -720,6 +736,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
             expectation: { predicted, confidence, recurrence: count, built_from: window.slice(), held_by: stood.heldBy.slice(), held_by_declared: true },
             predErr: { observed, predicted, delta: matched ? 0 : 1, signed: "+" },
             cast: stood.id,
+            ...(stood.predicted === "none" ? { silence: true as const } : {}),
           };
         }
         // Accrue this observation into the bounded window: kept up to the longest
@@ -735,6 +752,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
             expectation: { predicted, confidence, recurrence: count, built_from: [], held_by: [], held_by_declared: true },
             predErr: { observed, predicted, delta: 1, signed: "+" },
             neverMet: true,
+            silence: true,
           };
         }
         if (isUnforeseen(out)) {
@@ -748,9 +766,10 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
             ...(out.unconcluded !== undefined && out.unconcluded.length > 0 ? { unconcluded: out.unconcluded } : {}),
           };
         }
-        const predicted = isExpecting(out) ? out.predicted : out;
+        const silence = isExpecting(out) && out.predicted === "none";
+        const predicted = predictedUnit(id, isExpecting(out) ? out.predicted : out, observed.ref_frame, observed.t, channelOf(observed));
 
-        const matched = contentEqual(observed, predicted);
+        const matched = !silence && contentEqual(observed, predicted);
         const predErr: PredErr = {
           observed,
           predicted,
@@ -770,8 +789,17 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
           held_by_declared: isExpecting(out),
         };
 
-        return { entity_id: id, expectation, predErr };
+        return { entity_id: id, expectation, predErr, ...(silence ? { silence: true as const } : {}) };
       });
+      // All that came has: what of the rest was expected not to (§6.4).
+      const returned = new Set([...bound.map((b) => b.entity_id), ...metNow]);
+      const notComing = (predict.notComing?.(returned, means) ?? [])
+        .filter((n) => !returned.has(n.of))
+        .map((n) => ({ ...n, confidence: Math.min(1, (counts.get(n.of) ?? 0) / recurrence), recurrence: counts.get(n.of) ?? 0 }));
+      if (beside !== null) {
+        const answer = tryNotComing(beside, returned, windowOf, field, input.trial ?? {}, input.effectors, body);
+        if (answer !== null) tried.push(answer);
+      }
       // Its vote: how much of what returned did not match what it expected — of
       // what the region and the Others returned. What comes back on the store's
       // own channel (the agent's writes, its memory's answers) returns as it was
@@ -795,6 +823,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(heard.length > 0 ? { heard } : {}),
         ...(passedOver.length > 0 ? { passedOver } : {}),
         ...(takenUp.length > 0 ? { takenUp } : {}),
+        ...(notComing.length > 0 ? { notComing } : {}),
         ...(tried.length > 0 ? { tried } : {}),
       };
     },

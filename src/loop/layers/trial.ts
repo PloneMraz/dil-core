@@ -19,17 +19,17 @@
 
 import type { InfoUnit, ModField, Predicted } from "../types.js";
 import type { BodyWord } from "../acts.js";
-import type { Silence } from "./silence.js";
+import type { Silence, SilenceMeans } from "./silence.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
 import type { Cast, Exchange, PredictRule, RecordView, StoreView, WriteRequest } from "./t5.js";
 
-/** What the model on trial answered, asked of one arrival, or of what fell silent. */
+/** What the model on trial answered, asked of one arrival, of what fell silent, or of what would not come. */
 export interface TrialAnswer {
   /** The entity that returned; or those that did not. */
   readonly of: string | readonly string[];
   /** The place of the record of each silence, where it was of those. */
   readonly silences?: readonly number[];
-  /** What it expected, as the content of the unit it gave; `{ unforeseen: true }` where nothing it holds said what would come, or, with `unconcluded`, where something did and it came to no conclusion to expect by. */
+  /** What it expected, as the content of the unit it gave; `none`, that it would not come, and where `of` is a list, that none of these would; `{ unforeseen: true }` where nothing it holds said what would come, or, with `unconcluded`, where something did and it came to no conclusion to expect by. */
   readonly expects?: unknown;
   /** What it asked of the store, and what it would have written, commanded and cast to wait. */
   readonly asks?: readonly unknown[];
@@ -62,7 +62,7 @@ const plain = (x: unknown): unknown => {
 function asked(
   of: Pick<TrialAnswer, "of" | "silences">,
   views: TrialViews,
-  ask: (means: Means) => ReturnType<PredictRule> | void,
+  ask: (means: Means) => ReturnType<PredictRule> | { readonly notComing: readonly string[] } | void,
 ): TrialAnswer {
   const asks: unknown[] = [];
   const writes: unknown[] = [];
@@ -130,6 +130,7 @@ function asked(
   try {
     const out = ask(means);
     if (out === undefined) return answer({});
+    if ("notComing" in out) return answer({ of: out.notComing, expects: "none" });
     return answer({ expects: "unforeseen" in out ? { unforeseen: true, ...(out.unconcluded !== undefined ? { unconcluded: [...out.unconcluded] } : {}) } : plain(contentOf("predicted" in out ? out.predicted : out)) });
   } catch (err) {
     return answer({ failed: err instanceof Error ? err.message : String(err) });
@@ -173,6 +174,34 @@ export function tryArrival(
   );
 }
 
+/** The roads of one that is told of silence, and of what it is asked at the end of a cycle's arrivals. */
+function silenceMeans(m: Means, window: (entityId: string) => readonly InfoUnit[], field: ModField, effectors: readonly EffectorDeclared[] | undefined, body: BodyWord | undefined): SilenceMeans {
+  return {
+    contribute: m.contribute, ask: m.ask, write: m.write, test: m.test, field: structuredClone(field), said: m.said, expect: m.expect, passOver: m.passOver, takeUp: m.takeUp,
+    ...(effectors !== undefined ? { effectors: structuredClone(effectors) } : {}),
+    ...(body !== undefined ? { body: structuredClone(body) } : {}),
+    ...(m.read !== undefined ? { read: m.read } : {}),
+    ...(m.record !== undefined ? { record: m.record } : {}),
+    window: (entityId) => window(entityId).map(m.copy),
+  };
+}
+
+/** Ask it what it expects not to come, of what did not, where it foresees silence; null: nothing. */
+export function tryNotComing(
+  rule: PredictRule,
+  returned: ReadonlySet<string>,
+  window: (entityId: string) => readonly InfoUnit[],
+  field: ModField,
+  views: TrialViews,
+  effectors?: readonly EffectorDeclared[],
+  body?: BodyWord,
+): TrialAnswer | null {
+  const foresees = rule.notComing;
+  if (foresees === undefined) return null;
+  const answer = asked({ of: [] }, views, (m) => ({ notComing: foresees(new Set(returned), silenceMeans(m, window, field, effectors, body)).map((n) => n.of).filter((of) => !returned.has(of)) }));
+  return answer.of.length === 0 && answer.failed === undefined && answer.exchanges === undefined ? null : answer;
+}
+
 /** Tell it what the cycle before found silent, where it hears silences. */
 export function trySilences(
   rule: PredictRule,
@@ -188,14 +217,7 @@ export function trySilences(
   return asked({ of: silences.map((s) => s.entity_id), silences: silences.map((s) => s.scar) }, views, (m) =>
     hear(
       silences.map((s) => (s.predicted !== undefined ? { ...s, predicted: m.copy(s.predicted) } : { ...s })),
-      {
-        contribute: m.contribute, ask: m.ask, write: m.write, test: m.test, field: structuredClone(field), said: m.said, expect: m.expect, passOver: m.passOver, takeUp: m.takeUp,
-        ...(effectors !== undefined ? { effectors: structuredClone(effectors) } : {}),
-        ...(body !== undefined ? { body: structuredClone(body) } : {}),
-        ...(m.read !== undefined ? { read: m.read } : {}),
-        ...(m.record !== undefined ? { record: m.record } : {}),
-        window: (entityId) => window(entityId).map(m.copy),
-      },
+      silenceMeans(m, window, field, effectors, body),
     ),
   );
 }

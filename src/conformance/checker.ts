@@ -26,6 +26,7 @@ import { measureGuardianWindow, type GuardianWindowReport } from "./window.js";
 import { laterLaws, readConversions, type LawStretch } from "./conversions.js";
 import { readAgency } from "./agency.js";
 import { readOwnActs } from "./own-acts.js";
+import { readForeseenSilences } from "./foreseen-silences.js";
 import { resisting } from "./first-meetings.js";
 import { readLocalModels } from "./local-models.js";
 import { readDelegatedOpenings } from "./delegated-openings.js";
@@ -190,6 +191,7 @@ function datumOf(rec: DatumBearing): TaggedDatum {
  *     accumulation demonstrably observable in the trace.
  *   - PARTIAL — readings present and none failing, but no entity ramped to
  *     saturation (too little recurrence to establish the ramp — never a false pass).
+ * A silence foreseen (§6.4) is no reading of the ramp: nothing returned to be accrued.
  * Until 2026-10-19 a pass needed only a confidence below 1 and one at 1 in an
  * entity's series, in any order and at any recurrence: a confidence raised with
  * recurrence standing still, or fallen from saturation as recurrence rose, passed.
@@ -751,7 +753,7 @@ export function checkConformance(
     // cycle-mark proxy (which a reloading impostor also passes) and not a self-
     // declared guard (which trusts the declarer). This is the trace-verifiable
     // consequence a third party can measure on a foreign system.
-    const accum = measureAccumulation(expectations);
+    const accum = measureAccumulation(expectations.filter((x) => x.silence !== true));
     const claims: ClaimCheck[] = [
       claim("cycle-marks non-decreasing (basic monotonicity)", "trace", nonDecreasing ? "pass" : "partial"),
       claim("accumulation observable — confidence ramps with recurrence to saturation (INV-5)", "trace", accum.verdict),
@@ -1043,6 +1045,11 @@ export function checkConformance(
     const ownActClaims: ClaimCheck[] = ownActs.asked
       ? [claim(`every act the body reported entered as a datum, by an effector the host had declared, and was told whose act it was; and every command by one is answered in the log, or its silence is (§4, §6.4, §6.6, v0.4.1)${ownActs.unanswered > 0 ? `: ${ownActs.unanswered} of ${ownActs.commands} the body never answered` : ""}`, "trace", ownActs.defect !== undefined ? "fail" : "pass")]
       : [];
+    // §6.4: silence that was foreseen matches, and what is said to have been so is held against the rest of the log.
+    const foreseenSilences = readForeseenSilences(records);
+    const foreseenSilenceClaims: ClaimCheck[] = foreseenSilences.asked
+      ? [claim("what a cycle found silent stands by its record, a scar or a line that silence was foreseen; and of what is said to have been foreseen silent nothing returned, and nothing failed (§6.4, §6.6, v0.4.1)", "trace", foreseenSilences.defect !== undefined ? "fail" : "pass")]
+      : [];
     // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
     const agency = readAgency(records);
     const agencyClaims: ClaimCheck[] = agency.asked
@@ -1292,6 +1299,7 @@ export function checkConformance(
       ...localModelClaims,
       ...namedModelClaims,
       ...ownActClaims,
+      ...foreseenSilenceClaims,
       ...agencyClaims,
       ...openingClaims,
       ...recoveryClaims,
@@ -1351,6 +1359,8 @@ export function checkConformance(
                 ? `the expectation for ${unheld.entity} at cycle ${unheld.cycleMark} names as what it is data with no recorded entry, or data that did not scar when it mismatched against the region (§9)`
               : unheldInSilence
                 ? `what was expected of ${unheldInSilence.entity} did not come at cycle ${unheldInSilence.cycleMark}, and the data named as that expectation show no entry, or no scar of it (§9)`
+              : foreseenSilences.defect !== undefined
+                ? `${foreseenSilences.defect} (§6.4, §6.6, v0.4.1)`
               : "scars carry the ResistEvent and every cycle left an activity record; provenance moves only along the §9 graph edges (prior and nascent each entered once); every datum that ran shows its entry; all records carry four fixed tags, ≥3 open tags incl domain, and a context anchor; the log is append-only with read-only records",
     );
   }

@@ -76,7 +76,7 @@ export interface Arrival extends Situation {
   readonly held: boolean;
   /** Whether there was one: false where nothing the agent has learned said what would come, and then nothing held or failed. */
   readonly foreseen: boolean;
-  /** The value expected; undefined where nothing was, or where a cast expected only that something return, or silence. */
+  /** The value expected; undefined where nothing was, or where a cast expected only that something return, or where silence was: `foreseen` then, and not `held`. */
   readonly expected: unknown;
   /**
    * Present where the return was compared with an expectation cast earlier for

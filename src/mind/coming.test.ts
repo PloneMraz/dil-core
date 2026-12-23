@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 
+import { readForeseenSilences } from "../conformance/foreseen-silences.js";
 import { fixtureAgent } from "./fixture-agent.js";
 import { isOwnAct, type Happening } from "./guess.js";
 import { loadModel } from "./load.js";
@@ -100,12 +101,68 @@ test("a thing that is gone is known to be within a few cycles", () => {
 });
 
 test("what a thing says when it comes is learned as if it had never been silent", () => {
-  // Its words go round, and it comes in some cycles and not in others, without order.
+  // Its words go round, and it comes in some cycles and not in others.
   const comes = (k: number): boolean => ((k * 2654435761) >>> 7) % 100 < 50;
   const agent = fixtureAgent(geera, undefined, true);
   let n = 0;
   for (let k = 0; k < 160; k++) agent.step(["still", "here"], ...(comes(k) ? [["who", ["red", "blue", "green"][n++ % 3]!] as const] : []));
-  assert.match(agent.marks("who").slice(-40), /^·+$/);
+  // What it says is never missed: what goes against the mind is that it came, where it was not expected to.
+  const failed = agent.events.all().filter((r) => r.kind === "scar" && r.anchor.cycle > 30 && r.event.source_id === "who");
+  assert.ok(failed.every((r) => r.kind === "scar" && (r.event.expected as { readonly expected?: unknown }).expected === "silence"));
+  assert.ok(!agent.marks("who").slice(-40).includes("?"));
+});
+
+const absences = (w: ReturnType<typeof before>): number[] =>
+  w.agent.events.all().flatMap((r) => (r.kind === "scar" && r.event.mismatch_kind === "absence" && r.datumId === undefined ? [r.anchor.cycle] : []));
+
+test("a silence the mind foresees is no mismatch: what is gone for good fails it a few times, and no more", () => {
+  const w = before();
+  live(w, 200, Infinity);
+  const gone = w.agent.events.all().filter((r) => r.kind === "activity" && r.activityKind === "expectation" && r.silence === true);
+  assert.ok(absences(w).length <= 6 && gone.length > 150, `${absences(w).length} failed, ${gone.length} foreseen`);
+  assert.equal(readForeseenSilences(w.agent.events.all()).defect, undefined);
+  // Mended when no one looks for it any more: that it comes is what goes against the mind, and what had said it would not is scarred.
+  const at = w.agent.events.size();
+  w.step(null, "dark");
+  const back = w.agent.events.all().slice(at).filter((r) => r.kind === "scar");
+  assert.ok(back.length >= 2 && back.every((r) => r.kind === "scar" && (r.event.expected as { expected: unknown }).expected === "silence"));
+  assert.ok(back.some((r) => r.kind === "scar" && (r.scar.payload as { then?: { of: string } }).then?.of === "coming:lamp"));
+});
+
+test("a mind whose model concludes nothing foresees no silence, and each is a mismatch as before", () => {
+  const w = before({ ...standingModel, concludes: () => null });
+  live(w, 60, Infinity);
+  assert.equal(absences(w).length, 60 - absences(w)[0]!);
+});
+
+test("what goes against what was concluded, and not against what was learned, is said to be so, of whether it came and not of what it says", () => {
+  const model: Model = { ...geera, concludes: (q) => {
+    const of = q.learned.filter((g) => g.then.of === q.of);
+    return q.of === "coming:who" && of.length > 0 ? { value: false, from: [of[0]!.id] } : geera.concludes(q);
+  } };
+  const agent = fixtureAgent(model, undefined, true);
+  // It comes twice and then not, over and over.
+  for (let k = 0; k < 90; k++) agent.step(["still", "here"], ...(k % 3 !== 2 ? [["who", "red"] as const] : []));
+  const over = agent.events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.cycle > 60 ? [(r.activity.passedOver ?? []).map((p) => [p.entity, p.why, p.of?.split("-")[0]])] : []));
+  assert.equal(over.length, 29);
+  for (const [i, of] of over.entries()) assert.deepEqual(of, (61 + i) % 3 !== 2 ? [["coming:who", "learned-already", "signal"]] : [], `cycle ${61 + i}`);
+});
+
+test("what the model sends another when it is asked at the end of the arrivals is recorded in that cycle, though nothing came", () => {
+  let sent: { to: string; sent: unknown; returned: unknown }[] = [];
+  const w = before({ ...geera, concludes: (q) => (q.of.startsWith("coming:") && sent.push({ to: "local", sent: q.of, returned: null }), geera.concludes(q)), exchanged: () => sent.splice(0) });
+  live(w, 60, Infinity);
+  w.agent.step();
+  const cycles = w.agent.events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "exchange" ? [r.cycleMark] : []));
+  assert.equal(cycles.at(-1), 60);
+});
+
+test("what the model proposes on a silence, it is asked of those that failed it only", () => {
+  const told: string[] = [];
+  const w = before({ ...geera, proposeOnSilence: (s) => (told.push(s.record), null) });
+  live(w, 120, 7);
+  const log = w.agent.events.all();
+  assert.ok(told.length > 0 && told.every((x) => log[Number(x.slice(6))]!.kind === "scar"));
 });
 
 test("it is learned the same whatever the model, one that hears no silence among them", () => {
@@ -117,6 +174,17 @@ test("it is learned the same whatever the model, one that hears no silence among
   assert.ok(lives[0]!.some((g) => g.then.of === "coming:lamp"));
   assert.deepEqual(lives[1], lives[0]);
   assert.deepEqual(lives[2], lives[0]);
+});
+
+test("of several that fall silent together the same is learned, whichever of them were foreseen", () => {
+  const comes = (k: number, i: number): boolean => k < 3 || (k + i) % (i + 2) === 0;
+  const run = (model: Model) => {
+    const a = fixtureAgent(model, undefined, true);
+    for (let k = 0; k < 60; k++) a.step(["still", "here"], ...["d", "a", "c", "b"].flatMap((of, i) => (comes(k, i) ? [[of, "x"] as const] : [])));
+    return a.guesses();
+  };
+  const some = run({ ...geera, concludes: (q) => (q.of === "coming:b" ? null : geera.concludes(q)) });
+  assert.deepEqual(some, run(geera));
 });
 
 test("a mind that starts anew has from the store what it was told of silence, and learns on as if it had not stopped", () => {
@@ -139,7 +207,7 @@ test("each silence waits its turn like a return, and a mind that starts anew kee
     const log = a.events.all();
     // A start leaves records of its own, so a silence is named here by the cycle that found it.
     const named = (xs: readonly { readonly entity: string; readonly of?: string }[] = []) =>
-      xs.map(({ entity, of = "" }) => [entity, of.startsWith("event:") ? ((r) => (r.kind === "scar" ? `silent in ${r.anchor.cycle}` : of))(log[Number(of.slice(6))]!) : of]);
+      xs.map(({ entity, of = "" }) => [entity, of.startsWith("event:") ? ((r) => (r.kind === "scar" ? `silent in ${r.anchor.cycle}` : r.kind === "activity" && r.activityKind === "expectation" ? `silent in ${r.cycleMark}` : of))(log[Number(of.slice(6))]!) : of]);
     return { guesses: a.guesses(), turns: log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? [[named(r.activity.passedOver), named(r.activity.takenUp)]] : [])) };
   };
   const whole = run([]);
@@ -175,13 +243,14 @@ test("the cycle's record names what fell silent, and each guess of it what it wa
   const log = w.agent.events.all();
   const silent = log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.silent ?? []).map((s) => ({ ...s, cycle: r.activity.cycle })) : []));
   assert.ok(silent.length > 0);
-  for (const { scar, cycle } of silent) {
-    const r = log[scar]!;
-    assert.ok(r.kind === "scar" && r.event.mismatch_kind === "absence" && r.anchor.cycle === cycle);
+  for (const { scar, foreseen, cycle } of silent) {
+    const r = log[scar ?? foreseen]!;
+    if (scar !== undefined) assert.ok(r.kind === "scar" && r.event.mismatch_kind === "absence" && r.anchor.cycle === cycle);
+    else assert.ok(r.kind === "activity" && r.activityKind === "expectation" && r.silence === true && r.delta === 0 && r.heldBy!.length > 0 && r.cycleMark === cycle);
   }
   const written = log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.written ?? []) : [])).filter((x) => x.open.about === "coming:lamp");
   assert.ok(written.length > 0 && written.every((x) => x.builtFrom.length > 0));
-  assert.ok(written.some((x) => x.builtFrom.some((from) => silent.some((s) => `event:${s.scar}` === from))));
+  assert.ok(written.some((x) => x.builtFrom.some((from) => silent.some((s) => `event:${s.scar ?? s.foreseen}` === from))));
 });
 
 test("what returns under the name the mind keeps for it is not learned from", () => {

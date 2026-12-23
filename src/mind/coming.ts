@@ -11,8 +11,14 @@
  *
  * WHY APART FROM WHAT THE THING SAYS. Put in the place of a value, a silence stood
  * between one return and the next, and what the thing says could not be told any more:
- * of one whose words go round, coming in half the cycles by chance, 79 of 320 were
+ * of one whose words go round, coming in half the cycles, 79 of 320 were
  * foreseen, and all 320 with the two apart (measured 2026-12-23).
+ *
+ * WHAT IS LEARNED OF IT IS EXPECTED BY (§6.4; Plone, same day). A lamp the mind knew to be out for
+ * good was demanded back every cycle, and scarred it: 169 times in 169 cycles. The mind
+ * now concludes whether a thing comes, like anything else by its model, and where it
+ * concludes that it does not, silence is what is expected: 4 scars, until that was
+ * learned, and none after. What it is told of a silence, and learns, is the same either way.
  */
 
 import { isBody, isOfAct } from "../loop/acts.js";
@@ -21,6 +27,8 @@ import { isOwnAct, type Happening } from "./guess.js";
 
 const COMING = "coming:";
 export const comingOf = (thing: string): string => `${COMING}${thing}`;
+/** The thing it is said of. */
+export const thingOf = (coming: string): string => coming.slice(COMING.length);
 export const isComing = (of: string): boolean => of.startsWith(COMING);
 /** Names the mind keeps for what no return tells: nothing that returns under one is learned from. */
 export const isTheMinds = (of: string): boolean => isOwnAct(of) || isComing(of);

@@ -26,7 +26,8 @@
  *
  * WHAT DID NOT COME IS AMONG IT TOO (coming.ts). The loop finds that something it
  * expected fell silent, and the mind is told a cycle later. It learns from that whether
- * a thing comes, apart from what it says when it does.
+ * a thing comes, apart from what it says when it does; and what it concludes from that
+ * is expected like any conclusion: that it will not come, too (§6.4).
  *
  * WHAT IS LEARNED IS IN THE STORE, and read there each time it is used: each
  * guess a datum, with its tally, built from the returns it was laid over. What is
@@ -40,13 +41,13 @@ import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
 import type { OpenTags } from "../store/tags.js";
 import { MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY } from "./decisions.js";
-import { comingOf, isComing, isTheMinds, ofAThing, placeIn, withComings, type Kept } from "./coming.js";
+import { comingOf, isComing, isTheMinds, ofAThing, placeIn, thingOf, withComings, type Kept } from "./coming.js";
 import { find, findAlike } from "./finding.js";
 import { actAs, actedNot, actNotKnown, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryOn, type Alike, type Guess, type Trial } from "./guess.js";
-import type { Learned, Likeness, Model, Question } from "./model.js";
+import type { Conclusion, Learned, Likeness, Model, Question } from "./model.js";
 import type { CycleSealActivity, EffectorDeclared } from "../store/resist-event.js";
 import type { Waiting, Waits } from "./waiting.js";
-import type { Silence } from "../loop/layers/silence.js";
+import { bySilence, type NotComing, type Silence } from "../loop/layers/silence.js";
 import { createReasoning } from "./reasoning.js";
 
 /** The open tags every datum the mind writes carries. */
@@ -74,6 +75,8 @@ export interface Before {
   readonly said: readonly unknown[];
   /** What was concluded; null: nothing the mind can expect by, or it did not reason. */
   readonly concluded: Foreseen | null;
+  /** What says it would not come, where that was concluded: silence is then what is expected, and nothing of what it says (§6.4). */
+  readonly silence: readonly string[] | null;
   /** The guesses of the thing itself that spoke, where the mind reasoned and came to nothing to expect by. */
   readonly unconcluded: readonly string[];
   /** What the guesses reasoned from said of whether it would come; absent where it has not been silent in what is at hand. */
@@ -99,6 +102,8 @@ export interface Learning {
   met(entityId: string, value: unknown, unit: InfoUnit, views: Views): string | undefined;
   /** What did not come where it was expected to (§6.4): every guess that spoke of whether it would is told. What those reasoned from said; undefined where it is no longer at hand. */
   silent(silence: Silence, views: Views): readonly unknown[] | undefined;
+  /** What the mind concludes will not come, of what has not when all that came this cycle has. */
+  notComing(returned: ReadonlySet<string>, views: Views): readonly NotComing[];
   /** Look for what would have foreseen this, and take what fits. */
   think(views: Views, waits: Waits): void;
   /** Whether a return is among the latest, which the mind keeps at hand. */
@@ -257,7 +262,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
             if (typeof entity === "string" && isTheMinds(entity)) continue;
             recent.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle, id: datumId });
           }
-          for (const { entity, scar } of silent) silence({ entity_id: entity, cycle, scar });
+          for (const s of silent.map((x) => ({ entity_id: x.entity, cycle, scar: x.scar ?? x.foreseen })).sort(bySilence)) silence(s);
           waiting.replay(seal);
         }
         const next = seals[i + 1]?.seal;
@@ -340,6 +345,16 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
     for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), by, v);
   };
 
+  type From = Pick<Question, "learned" | "likenesses">;
+  const reasonTo = (of: string, happened: readonly Kept[], from: From): Conclusion | null =>
+    reasoning.conclude({ of, happened: happened.map(({ of, value, cycle }) => ({ of, value, cycle })), ...from });
+  /** What says that a thing will not come now, reasoned by the model from what was learned of whether it does; null: it is not concluded. */
+  function concludedSilent(coming: string, happened: readonly Kept[], from: From): readonly string[] | null {
+    if (!from.learned.some((g) => g.then.of === coming) && !from.likenesses.some((a) => a.alike.includes(coming))) return null;
+    const c = reasonTo(coming, happened, from);
+    return c?.value === false ? c.from : null;
+  }
+
   return {
     expect(entityId, v, reason) {
       wake(v);
@@ -348,15 +363,17 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       const coming = comingOf(entityId);
       const whether = shown.some((h) => h.of === coming) ? spoken(coming, shown, from, v) : null;
       spokeOfComing = whether?.each ?? [];
+      const silence = reason && whether !== null ? concludedSilent(coming, shown, from) : null;
       // It has come; what is asked is what it says.
       const before = whether === null ? shown : [...shown, { of: coming, value: true, cycle: v.cycle, id: "" }];
       const { each, handed, said } = spoken(entityId, before, from, v);
       spoke = each;
-      const c = reason ? reasoning.conclude({ of: entityId, happened: before.map(({ of, value, cycle }) => ({ of, value, cycle })), ...from }) : null;
+      const c = reason && silence === null ? reasonTo(entityId, before, from) : null;
       return {
         said,
         concluded: c === null ? null : { value: c.value, heldBy: c.from },
-        unconcluded: reason && c === null ? handed.map((s) => s.id) : [],
+        silence,
+        unconcluded: reason && silence === null && c === null ? handed.map((s) => s.id) : [],
         ...(whether !== null ? { coming: whether.said } : {}),
       };
     },
@@ -379,6 +396,15 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       const { each, said } = spoken(comingOf(s.entity_id), shown.slice(0, at), trusted(v), v);
       tellAll(each, false, `event:${s.scar}`, v);
       return said;
+    },
+    notComing(returned, v) {
+      wake(v);
+      const shown = withComings(recent);
+      const from = trusted(v);
+      return [...new Set(shown.flatMap((h) => (isComing(h.of) && !returned.has(thingOf(h.of)) ? [h.of] : [])))].flatMap((coming): NotComing[] => {
+        const heldBy = concludedSilent(coming, shown, from);
+        return heldBy === null ? [] : [{ of: thingOf(coming), heldBy }];
+      });
     },
     atHand: (w) => placeIn(withComings(recent), w) >= 0,
     cameBefore(w) {

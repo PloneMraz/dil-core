@@ -63,6 +63,7 @@ import { formatOf, takenApart, takenDefect } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
 import {
   actsReported,
+  demandedOf,
   ofOthers,
   gatherT2,
   gatherT3,
@@ -624,10 +625,8 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t7 = runLayer(
       layers.t7,
       {
-        expectations: t5.output.results.map((r) => ({
-          entity_id: r.entity_id,
-          predicted: r.expectation.predicted,
-        })),
+        expectations: demandedOf(t5.output.results),
+        ...(t5.output.notComing !== undefined ? { notComing: new Set(t5.output.notComing.map((n) => n.of)) } : {}),
         observed: new Set(t5.output.results.map((r) => r.entity_id)),
         unasked,
         ...(noReturnOwed ? { noReturnOwed } : {}),
@@ -1169,13 +1168,12 @@ export function createCycle(deps: CycleDeps): Cycle {
       // datum is refused, as a `builtFrom` would be; a unit the rule returned
       // that came from no datum (the observation itself, for a fresh entity) is
       // simply nothing held.
-      const heldOf = new Map<T5Result, string[]>();
-      for (const r of pass.t5.results) {
+      const heldIds = (heldBy: readonly (InfoUnit | string)[], declared: boolean): string[] => {
         const ids: string[] = [];
-        for (const h of r.expectation.held_by) {
+        for (const h of heldBy) {
           const id = typeof h === "string" ? (data.has(h) ? h : undefined) : unitDatum.get(h);
           if (id === undefined) {
-            if (r.expectation.held_by_declared) {
+            if (declared) {
               throw new Error(
                 `expectation: held_by names ${typeof h === "string" ? `"${h}", which is no datum` : "a unit that came from no datum"}`,
               );
@@ -1184,10 +1182,15 @@ export function createCycle(deps: CycleDeps): Cycle {
           }
           if (!ids.includes(id)) ids.push(id);
         }
+        return ids;
+      };
+      const heldOf = new Map<T5Result, string[]>();
+      for (const r of pass.t5.results) {
+        const ids = heldIds(r.expectation.held_by, r.expectation.held_by_declared);
         heldOf.set(r, ids);
         // T7 goes on demanding what was expected here: the same data are that
-        // demand. What returns only when asked is never demanded.
-        if (ids.length > 0 && !recalled.has(r.entity_id)) demandedBy.set(r.entity_id, ids);
+        // demand, but where they said it would not come. What returns only when asked is never demanded.
+        if (ids.length > 0 && r.silence !== true && !recalled.has(r.entity_id)) demandedBy.set(r.entity_id, ids);
         else demandedBy.delete(r.entity_id);
       }
       // An expectation built that a datum is, is that datum in use: a scar used
@@ -1209,7 +1212,13 @@ export function createCycle(deps: CycleDeps): Cycle {
         const ids = a.cast !== undefined ? dueNow.find((d) => d.id === a.cast)?.heldBy : demandedBy.get(a.entity_id);
         heldOfAbsence.set(a, (ids ?? []).filter((id) => data.has(id)));
       }
-      const compared = [...heldOf.values(), ...pass.t7.absences.filter((a) => a.cast !== undefined).map((a) => heldOfAbsence.get(a)!)];
+      // And what silence held (§6.4): foreseen by a cast whose wait has passed, or by what the rule said this cycle.
+      const matched = (pass.t7.foreseen ?? []).map(({ entity_id, cast }) => {
+        if (cast !== undefined) return { entity_id, cast, confidence: 0, recurrence: 0, heldBy: (dueNow.find((d) => d.id === cast)?.heldBy ?? []).filter((id) => data.has(id)) };
+        const said = pass.t5.notComing!.find((n) => n.of === entity_id)!;
+        return { entity_id, cast, confidence: said.confidence, recurrence: said.recurrence, heldBy: heldIds(said.heldBy, true) };
+      });
+      const compared = [...heldOf.values(), ...matched.map((m) => m.heldBy), ...pass.t7.absences.filter((a) => a.cast !== undefined).map((a) => heldOfAbsence.get(a)!)];
       for (const id of new Set(compared.flat())) putToUse(id);
       for (const r of pass.t5.results) {
         // `source === entity_id`: for a value-mismatch, the entity IS the resistance
@@ -1217,6 +1226,12 @@ export function createCycle(deps: CycleDeps): Cycle {
         events.append(
           recordExpectation(datumId(), cycle, r.entity_id, r.entity_id, r.expectation.confidence, r.expectation.recurrence, r.predErr.delta, now(), heldOf.get(r) ?? [], r.cast, r.unforeseen === true, r.unconcluded),
         );
+      }
+      // A silence that was foreseen held, as a return does that was: the same
+      // line, and no scar. It happened all the same, and the mind is told of it.
+      for (const m of matched) {
+        silences.push({ entity_id: m.entity_id, cycle, scar: events.size(), foreseen: true, ...(m.cast !== undefined ? { cast: m.cast } : {}) });
+        events.append(recordExpectation(datumId(), cycle, m.entity_id, m.entity_id, m.confidence, m.recurrence, 0, now(), m.heldBy, m.cast, false, [], true));
       }
       // ── Resistance readings for absences (§8, T7) ──
       // The expectation line covers value-mismatch sources; a region that withholds
@@ -1542,7 +1557,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         const of = p.scar !== undefined ? `event:${p.scar}` : p.unit !== undefined ? unitDatum.get(p.unit) : undefined;
         return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why, ...(p.unforeseen === true ? { unforeseen: true as const } : {}) };
       });
-      const silentNow = silences.filter((s) => s.cycle === cycle).map((s) => ({ entity: s.entity_id, scar: s.scar }));
+      const silentNow = silences.filter((s) => s.cycle === cycle).map((s) => ({ entity: s.entity_id, ...(s.foreseen === true ? { foreseen: s.scar } : { scar: s.scar }) }));
       const takenUp = (pass.t5.takenUp ?? []).map((x) => ({ entity: x.entity_id, of: x.datum, ...(x.unforeseen === true ? { unforeseen: true as const } : {}) }));
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──

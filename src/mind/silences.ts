@@ -17,7 +17,8 @@
  * with why (`passedOver`), under the thing's name; one not learned from yet, under
  * `coming:<the thing>`.
  *
- * A model that proposes nothing on a silence is not told of one. The mind is.
+ * A model that proposes nothing on a silence is not told of one. The mind is. And of one the
+ * mind foresaw the model is not asked: nothing failed.
  */
 
 import type { InfoUnit } from "../loop/types.js";

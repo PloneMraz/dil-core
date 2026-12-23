@@ -91,6 +91,8 @@ export interface T7Input {
    * that one, and what T7 remembers of the entity demands nothing beside it.
    */
   readonly awaited?: ReadonlySet<string>;
+  /** What T5's rule expected not to come this cycle: its silence matches, and is no absence (§6.4). */
+  readonly notComing?: ReadonlySet<string>;
   /** The casts T5 compared a return with this cycle: they are met, not due. */
   readonly met?: readonly number[];
 }
@@ -124,6 +126,8 @@ export interface T7Output {
   readonly absences: readonly AbsenceReading[];
   /** The casts whose wait passed this cycle and are done with: an absence, or the silence they predicted. */
   readonly lapsed?: readonly number[];
+  /** What was demanded back and did not come, where silence was what was expected of it: by the cast whose wait passed, or by what T5's rule said this cycle. */
+  readonly foreseen?: readonly { readonly entity_id: string; readonly cast?: number }[];
 }
 
 export interface T7Options {
@@ -220,6 +224,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // An expectation cast to wait stands on its own: it was cast when an
       // action went out, or from what was taken in, and its wait has passed.
       const lapsed: number[] = [];
+      const foreseen: { readonly entity_id: string; readonly cast?: number }[] = [];
       const waited: AbsenceReading[] = [];
       // Of the entities a cast demanded of the region: how many were owed now, and how many fell silent.
       let owed = 0;
@@ -229,7 +234,11 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         lapsed.push(d.id);
         const demanded = "entity" in d.of && !d.keeper;
         if (demanded) owed += 1;
-        if (d.predicted === "none") continue; // silence is what it predicted: it matched
+        if (d.predicted === "none") {
+          // Silence is what it predicted: it matched.
+          if ("entity" in d.of) foreseen.push({ entity_id: d.of.entity, cast: d.id });
+          continue;
+        }
         if (demanded) missed += 1;
         const of = "entity" in d.of ? d.of.entity : `way:${d.of.way}`;
         waited.push({
@@ -245,8 +254,8 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           ...(d.predicted === "any" ? { any: true as const } : {}),
         });
       }
-      const done = lapsed.length > 0 ? { lapsed } : {};
-      if (input.noReturnOwed && input.ofItself === undefined) return { absences: waited, ...done };
+      const done = () => ({ ...(lapsed.length > 0 ? { lapsed } : {}), ...(foreseen.length > 0 ? { foreseen } : {}) });
+      if (input.noReturnOwed && input.ofItself === undefined) return { absences: waited, ...done() };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
       // set. INV-7 down-channel — read as background, never written.
@@ -280,6 +289,10 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
         if (input.awaited?.has(id) && !input.observed.has(id)) continue;
         attended += 1;
         if (input.observed.has(id)) continue;
+        if (input.notComing?.has(id)) {
+          foreseen.push({ entity_id: id });
+          continue;
+        }
 
         absences.push({
           entity_id: id,
@@ -297,7 +310,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // more particular fell silent this cycle, that says it, and the least
       // one adds nothing to it.
       const least = (a: AbsenceReading): boolean => a.entity_id === "way:outside";
-      return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length + missed > 0))], ...done };
+      return { absences: [...absences, ...waited.filter((a) => !(least(a) && absences.length + missed > 0))], ...done() };
     },
     // INV-4: the predicted unit of each absence is an InfoUnit.
     infoUnits: (out) => out.absences.map((a) => a.predicted),

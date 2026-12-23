@@ -26,7 +26,9 @@
  *     thought goes to what has waited longest (waiting.ts).
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
  *     was found (loop/layers/silence.ts). It learns from that whether a thing comes
- *     (coming.ts), and the model may propose what to do on it.
+ *     (coming.ts), and the model may propose what to do on it. And it **foresees**
+ *     silence, where it concludes that a thing will not come: then its return is the
+ *     mismatch, and its silence is none (§6.4).
  *   - **Commands** — what the model proposes, pushed as T5's test, with what the
  *     model expects it to bring back where it says (§6.4). The mind does not
  *     score its command (INV-8); the region's return does.
@@ -36,8 +38,8 @@
  */
 
 import type { InfoUnit, ModField } from "../loop/types.js";
-import type { SilenceRule } from "../loop/layers/silence.js";
-import { namedRule, type Expecting, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
+import { bySilence, type NotComingRule, type SilenceMeans, type SilenceRule } from "../loop/layers/silence.js";
+import { namedRule, type Expecting, type ExpectingSilence, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
 import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
 import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
@@ -167,19 +169,28 @@ export function createMind(model: Model = standingModel): Mind {
   }
 
   /** What did not come is learned from like what did, whatever the model (§6.6); and the model may propose on it. */
+  const viewsOf = ({ read, record, write, field, effectors = [], body }: SilenceMeans): Views | null =>
+    read !== undefined && record !== undefined ? { cycle: field.t, memory: read, history: record, write, effectors, body } : null;
   const hearing: SilenceRule = (found, means) => {
-    const { read, record, write, field, effectors = [], body } = means;
-    if (read !== undefined && record !== undefined) {
-      const views: Views = { cycle: field.t, memory: read, history: record, write, effectors, body };
-      for (const s of found) {
-        const says = ofAThing(s.entity_id) ? learning.silent(s, views) : undefined;
-        if (says === undefined) continue;
-        const of = comingOf(s.entity_id);
-        const foreseen = says.includes(false);
-        if (foreseen || think(views, field, { matter: "coming", of, id: `event:${s.scar}` }, means.takeUp)) means.passOver({ entity_id: of, scar: s.scar, why: foreseen ? "learned-already" : "allowance" });
-      }
+    const views = viewsOf(means);
+    for (const s of views === null ? [] : [...found].sort(bySilence)) {
+      const says = ofAThing(s.entity_id) ? learning.silent(s, views!) : undefined;
+      if (says === undefined) continue;
+      const of = comingOf(s.entity_id);
+      // Whether another guess is looked for is told by what was learned, and not by what was concluded from it.
+      if (says.includes(false)) {
+        if (s.foreseen !== true) means.passOver({ entity_id: of, scar: s.scar, why: "learned-already" });
+      } else if (think(views!, means.field, { matter: "coming", of, id: `event:${s.scar}` }, means.takeUp)) means.passOver({ entity_id: of, scar: s.scar, why: "allowance" });
     }
-    silences.rule?.(found, means);
+    // What was foreseen failed nothing: there is nothing to propose on.
+    const failed = found.filter((s) => s.foreseen !== true);
+    if (failed.length > 0) silences.rule?.(failed, means);
+  };
+  /** What the mind concludes will not come, asked once all that came has (§6.4). */
+  const notComing: NotComingRule = (returned, means) => {
+    said = means.said;
+    const views = viewsOf(means);
+    return views === null ? [] : learning.notComing(returned, views);
   };
 
   // What the model proposes, commanded: with its expectation in the same act
@@ -232,18 +243,19 @@ export function createMind(model: Model = standingModel): Mind {
     const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
     const says = views !== null ? learning.expect(entityId, views, cast === undefined) : null;
     const guessed = says?.concluded ?? null;
+    const quiet = says?.silence ?? null;
     const last = window.length > 0 ? valueOf(window[window.length - 1]!) : undefined;
-    const foreseen = cast !== undefined || views === null || guessed !== null;
+    const foreseen = cast !== undefined || views === null || guessed !== null || quiet !== null;
     const predicted =
       stood !== undefined && typeof stood !== "string" ? stood : guessed !== null ? withValue(observed, returning(entityId, guessed.value, last)) : standing;
-    const out: InfoUnit | Expecting | Unforeseen = views === null ? predicted : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true, ...(says!.unconcluded.length > 0 ? { unconcluded: says!.unconcluded } : {}) };
+    const out: InfoUnit | Expecting | ExpectingSilence | Unforeseen = views === null ? predicted : quiet !== null ? { predicted: "none", heldBy: quiet } : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true, ...(says!.unconcluded.length > 0 ? { unconcluded: says!.unconcluded } : {}) };
     if (foreseen) expectations += 1;
     else unforeseen += 1;
     if (says !== null && says.unconcluded.length > 0) unconcluded += 1;
 
     // 2. Look.
     const value = valueOf(observed);
-    const hit = foreseen && (cast === "any" || (cast !== "silence" && same(valueOf(predicted), value)));
+    const hit = foreseen && quiet === null && (cast === "any" || (cast !== "silence" && same(valueOf(predicted), value)));
     if (hit) held += 1;
     const id = views !== null ? learning.met(entityId, saidOf(value), observed, views) : undefined;
 
@@ -257,9 +269,14 @@ export function createMind(model: Model = standingModel): Mind {
       const matter: Matter | null = right ? null : known ? "failed" : "unforeseen";
       const left = think(views, field, matter === null ? null : { matter, of: entityId, id }, takeUp);
       if (left) passOver?.({ entity_id: entityId, unit: observed, why: "allowance", ...(matter === "unforeseen" ? { unforeseen: true } : {}) });
-      else if (right && foreseen && !hit) passOver?.({ entity_id: entityId, unit: observed, why: "learned-already" });
+      else if (right && foreseen && !hit && quiet === null) passOver?.({ entity_id: entityId, unit: observed, why: "learned-already" });
       // And that it came at all, of a thing that has been silent.
-      if (says!.coming !== undefined && !says!.coming.includes(true) && think(views, field, { matter: "coming", of: comingOf(entityId), id }, takeUp)) passOver?.({ entity_id: comingOf(entityId), unit: observed, why: "allowance" });
+      if (says!.coming !== undefined) {
+        const of = comingOf(entityId);
+        if (says!.coming.includes(true)) {
+          if (quiet !== null) passOver?.({ entity_id: of, unit: observed, why: "learned-already" });
+        } else if (think(views, field, { matter: "coming", of, id }, takeUp)) passOver?.({ entity_id: of, unit: observed, why: "allowance" });
+      }
     }
 
     // 4. Command: what the model proposes, pushed as T5's test (§6.4).
@@ -275,7 +292,7 @@ export function createMind(model: Model = standingModel): Mind {
       };
       const arrival: Arrival = {
         ...situation, value, unit: observed, held: hit, foreseen,
-        expected: !foreseen || cast === "any" || cast === "silence" ? undefined : valueOf(predicted),
+        expected: !foreseen || quiet !== null || cast === "any" || cast === "silence" ? undefined : valueOf(predicted),
         ...(cast !== undefined ? { cast } : {}),
       };
       const context: Context = { ...arrival, on: foreseen && !hit ? "mismatch" : "arrival" };
@@ -292,7 +309,7 @@ export function createMind(model: Model = standingModel): Mind {
     rule: Object.assign(
       namedRule(
         `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
-        Object.assign(rule, { onSilence: hearing }),
+        Object.assign(rule, { onSilence: hearing, notComing }),
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),

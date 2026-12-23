@@ -69,6 +69,11 @@ export interface EventRecord {
   readonly datumId?: string;
 }
 
+/** What a cycle found silent, and the place in the log of its record: the scar it left, or the line that says it was foreseen. */
+export type SilentSeal =
+  | { readonly entity: string; readonly scar: number; readonly foreseen?: undefined }
+  | { readonly entity: string; readonly foreseen: number; readonly scar?: undefined };
+
 /**
  * One cycle's activity, for the log's AUDIT role (§9 "completeness of trace"):
  * what was emitted, what returned, in which flow mode. Trace, not experience —
@@ -124,10 +129,11 @@ export interface ActivityEvent {
   readonly unsaid?: readonly string[];
   /**
    * What this cycle found silent (§6.4): of what a return was expected, and the place of the
-   * scar it left. The mind is told of it in the next, and what it keeps of what happened is made again
+   * scar it left (`scar`); or, where silence was what was expected, of the line that says so
+   * (`foreseen`), there being no scar. The mind is told of it in the next, and what it keeps of what happened is made again
    * from this (§6.6). Absent: nothing was, or the seal was written before this was kept.
    */
-  readonly silent?: readonly { readonly entity: string; readonly scar: number }[];
+  readonly silent?: readonly SilentSeal[];
   /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
@@ -445,6 +451,8 @@ export interface ExpectationActivity {
   readonly cast?: number;
   /** Nothing the agent had learned said what would come (v0.4.1 §6.6): nothing was expected, and `delta` 0 says no more than that nothing failed. */
   readonly unforeseen?: true;
+  /** Silence was expected, and nothing came (v0.4.1 §6.4): it held, `delta` is 0, and there is no return this line is of. */
+  readonly silence?: true;
   /**
    * Only beside `unforeseen`: the guesses, by id, that had said what would come, where
    * the mind reasoned by its model and came to no conclusion to expect by (v0.4.1
@@ -1536,12 +1544,14 @@ export function recordExpectation(
   cast?: number,
   unforeseen = false,
   unconcluded: readonly string[] = [],
+  silence = false,
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
     ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
     ...(cast !== undefined ? { cast } : {}),
     ...(unforeseen ? { unforeseen: true as const } : {}),
+    ...(silence ? { silence: true as const } : {}),
     ...(unconcluded.length > 0 ? { unconcluded: [...unconcluded] } : {}),
   };
 }
