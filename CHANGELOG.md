@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### fix!: một mind vừa học vừa suy luận, model là bộ phận nó dùng để suy luận
+**Commit:** `4ff5430`
+
+Plone đọc bản báo cáo và nhận ra mind và model được viết như hai cá thể tranh nhau xử lý dữ liệu. Lối viết đó đã vào cả luật: §6.6 nói việc học là của mind, suy luận là của model, và model không được giữ lại điều đã học. Như vậy trái với §9, nơi nói model là một cơ chế của mind và cái suy nghĩ là mind.
+
+- **Viết lại, không đổi cách chạy:** protocol §6.6 (cùng một câu ở §9, tag I và J), spec v11, AGENTS.md, CONTEXT.md, README và các chú thích trong code. Mind học, và mind suy luận bằng model, không bằng gì khác.
+- **Ranh giới còn lại** nằm bên trong mind, giữa bộ phận thay được và phần ở lại khi thay. Nó có mặt để khi đổi model, agent không mất điều đã học và không đổi cách học.
+- **Khi không có kết luận:** luật nay đặt yêu cầu lên mind. Phỏng đoán đã nói được điều sẽ đến thì mind phải đi tới một kết luận. Nếu vẫn không có thì nhật ký ghi như vậy, và chỗ trống không được lấp bằng cách khác.
+- **Quy tắc viết** trong AGENTS.md: không viết về mind và model như hai bên chia việc, giành việc hay giấu nhau.
+- **Thay đổi phá vỡ:** trường `keptBack` trong nhật ký (thêm cùng ngày, ở `51ba94f`) đổi tên thành `unconcluded`, và báo cáo của mind cũng vậy. Nhật ký đã ghi bằng tên cũ không được đọc theo tên mới. Vài luật khai báo trong manifest đổi lời (`LEARNING_LAW`, `REASONING_LAW`), không đổi nghĩa.
+- **Kiểm chứng:** 696 test qua. Một test phải sửa vì so theo câu báo lỗi cũ.
+
 ### feat!: toàn bộ suy luận thuộc về model, có một model tối thiểu đi kèm
 **Commit:** `51ba94f`
 
