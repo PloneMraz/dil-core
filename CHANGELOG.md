@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: Geera-2 thay Geera-1
+**Commit:** `fec11eb`
+
+Geera-1 có một lỗi suy luận, lộ ra khi thử cho agent hành động. Plone duyệt đưa Geera-2 vào và bỏ Geera-1 ra ngày 2026-12-23.
+
+- **Lỗi của Geera-1:** nó so tổng số lần đúng. "Đèn tối" đúng 15/16 lần nên thắng "vừa bấm thì đèn sáng" đúng 6/6 lần, dù lần nào bấm thì câu đầu cũng sai.
+- **Luật mới, ngoại lệ thắng quy tắc:** khi một phỏng đoán có mọi điều kiện của phỏng đoán kia và thêm điều kiện nữa, hai cái chỉ được so ở những lần chúng nói khác nhau. Ngoại lệ đúng hơn rõ ở những lần đó thì quy tắc không được nghe. Ngoài ra Geera-2 giống Geera-1.
+- **Đo được** ([src/mind/models/README.md](src/mind/models/README.md)): khi agent chỉ quan sát, hai bản gần như ngang nhau. Khi agent hành động, ở thế giới bốn nút bốn màu, Geera-2 trả lời đúng 100%, Geera-1 đúng 84%. Các số này đo ở nơi dựng Geera, không nằm trong repo này.
+- **Chỉ giữ bản mới nhất** (AGENTS.md): khi có bản mới thì bản trước được lấy ra, để dil-core không phình. Geera-1 còn trong lịch sử của repo.
+- **Cách nạp đổi theo:** `dil-core/models/geera-2.js` thay cho `dil-core/models/geera-1.js`. Ai đang nạp Geera-1 theo tên gói cần giữ file đó cho riêng mình. Bản phát hành 0.3.0 chưa kèm Geera nên không bị ảnh hưởng.
+- **Không đổi:** model đứng sẵn, luật thay model (§9), và dạng của một phỏng đoán. Số bài kiểm vẫn là 723.
+
 ### docs: Mode-B là những gì nằm ngoài agent và có thể lệch với kỳ vọng
 **Commit:** `6ed1507`
 
@@ -119,7 +131,7 @@ Luật "chỉ TypeScript" có từ commit đầu tiên (`21e8834`), và không n
 
 Geera-1 là model suy luận do Plone đặt tên, được dựng và thử ở một thư mục riêng. Plone duyệt chép vào dil-core ngày 2026-12-23.
 
-- **Là gì** ([src/mind/models/geera-1.js](src/mind/models/geera-1.js)): một file quy tắc đọc được, không trọng số, không dữ liệu huấn luyện. Bằng nó, mind gộp bằng chứng của các phỏng đoán, suy qua nhiều bước, và suy ngược về nguyên nhân.
+- **Là gì** ([src/mind/models/geera-1.js](https://github.com/PloneMraz/dil-core/blob/87be62a/src/mind/models/geera-1.js)): một file quy tắc đọc được, không trọng số, không dữ liệu huấn luyện. Bằng nó, mind gộp bằng chứng của các phỏng đoán, suy qua nhiều bước, và suy ngược về nguyên nhân.
 - **Không tự được dùng.** Khi chưa ai đặt model, agent vẫn suy luận bằng model đứng tạm. Người giám hộ chọn model đầu tiên, và người chọn chịu trách nhiệm về lựa chọn đó.
 - **Cách nạp:** `loadModel` với đường dẫn `dil-core/models/geera-1.js`. Gói npm có kèm file này.
 - **Tài liệu** ([src/mind/models/README.md](src/mind/models/README.md)): cách đặt, số đo, và những gì nó không làm được. Nó không đề xuất hành động nào.
