@@ -6,6 +6,26 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: mind học từ điều không đến
+**Commit:** `20e578b`
+
+Plone hỏi vì sao model không phân biệt được cái đèn còn bật lại được với cái đèn tắt hẳn, dù đã thử nhiều lần. Lỗi nằm ở dil-core: đèn tắt hẳn không trả về gì, vòng lặp ghi sẹo cho sự im lặng đó ở mỗi chu kỳ, nhưng mind chỉ học từ điều trả về. Sau 170 chu kỳ im lặng, nó vẫn suy ra bấm nút thì đèn sáng. Plone duyệt sửa ngày 2026-12-23.
+
+- **Sự im lặng là một điều đã xảy ra** ([src/mind/coming.ts](src/mind/coming.ts), `COMING_LAW`). Nó đứng đúng chỗ trong những gì mind nhớ, dưới tên `coming:<thứ đó>`. Mind học một thứ *có đến không* tách khỏi việc *khi đến nó nói gì*.
+- **Vì sao phải tách.** Nếu coi im lặng như một giá trị của thứ đó, nó chen vào giữa các lần trả về và phá quy luật đã học: với một thứ chỉ đến trong nửa số chu kỳ, số lần đoán trúng rơi từ 320/320 xuống 79/320. Tách ra thì vẫn đủ 320.
+- **Không có luật riêng cho sự "mất".** Bật lại được hay không là điều mind rút ra từ những lần đã thử.
+- **Không phụ thuộc model.** Mind luôn nghe sự im lặng, kể cả khi model không nghe, và học như nhau với mọi model. Geera-2 không phải sửa gì.
+- **Log.** Dấu niêm phong mỗi chu kỳ ghi thêm `silent`: thứ gì đã im, và vết sẹo nào ghi điều đó. Mind khởi động lại dựng lại được trí nhớ và lượt nghĩ từ đây.
+- **Luật:** protocol §6.6 thêm mục "What did not come is among what it met"; DIL-en-v11 thêm phần giải thích.
+
+Còn lại:
+
+- Mind biết đèn sẽ im, nhưng vòng lặp vẫn chờ đèn và ghi sẹo ở mỗi chu kỳ.
+- Nguyên nhân của sự mất chỉ học được khi nó lặp lại đủ nhiều trong những gì mind còn giữ. Mất một lần thì mind biết là đã mất, không biết vì sao.
+- Host không khai thứ nào đang có mặt thì mọi thứ từng gặp đều bị chờ ở mỗi chu kỳ. Với 50 thứ như vậy, log dài gấp bốn lần trước.
+
+733/733 phép thử qua, trong đó 10 phép mới. Ở những thế giới thử của dil-models mà không có gì im lặng, kết quả giống hệt trước.
+
 ### feat: Geera-2 thay Geera-1
 **Commit:** `fec11eb`
 
