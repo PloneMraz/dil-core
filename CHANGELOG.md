@@ -6,6 +6,30 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: mind học việc một thứ có đến từ chính những lần nó đến
+**Commit:** `d648c4e`
+
+Lấp chỗ hở nêu ở mục ngay dưới. Trước đây mind chỉ học việc một thứ có đến hay không sau khi thứ đó đã im một lần. Trước lúc đó, nó chỉ kỳ vọng thứ ấy đến khi đoán được thứ ấy sẽ nói gì. Vì vậy xúc xắc luôn có mặt mà im lần đầu thì thường không thành mismatch. Plone duyệt thiết kế ngày 2026-12-23.
+
+- **Đến hai lần là đủ để kỳ vọng lần thứ ba**, theo đúng luật tìm phán đoán đang có. Mind kỳ vọng "nó đến" mà không cần đoán được nó sẽ nói gì.
+- **Hỏi như nhau dù thứ đó có đến hay không**, để model không đoán được từ câu hỏi rằng nó đang vắng.
+- **Để riêng.** Trước lần im đầu tiên, "nó đến" chỉ được xét khi hỏi về chính việc nó có đến không. Để lẫn vào chỗ khác, nó làm sai suy luận nhiều bước của một model trong bộ test.
+- **Ghi gộp.** Những lần đến được cộng vào phán đoán một lần, khi thứ đó im lần đầu, và bản ghi nêu đủ các lần ấy làm căn cứ. Ghi ở từng lần đến làm log nặng thêm khoảng 25–80%; ghi gộp thì không quá 4%.
+- **Không học việc này cho những gì người giữ kho hay thân gửi tới**, vì chúng không đến thì không phải là im lặng.
+- **Luật:** protocol §6.4, §6.6; DIL-en-v11 §6; `COMING_LAW` và `REASONING_LAW`.
+
+**Đo trước và sau** (cùng model Geera-2):
+
+| | Trước | Sau |
+| --- | --- | --- |
+| Xúc xắc có mặt 60 chu kỳ, lần im đầu là mismatch | 7/20 lượt | 20/20 |
+| Đèn sáng 60 chu kỳ rồi mất hẳn: số mismatch | 1 | 5 |
+| Thời gian một chu kỳ với 30 thứ luôn có mặt | 10 ms | 17 ms |
+
+- Đèn mất hẳn gây nhiều mismatch hơn là đúng ý: đã thấy đèn 60 lần thì một lần im chưa đủ để bỏ điều đã học. Từ chu kỳ thứ sáu, im lặng là điều được kỳ vọng.
+- Mỗi chu kỳ mind chỉ có một lượt nghĩ cho việc này. Nhiều thứ cùng xuất hiện một lúc thì thứ cuối được học muộn hơn bấy nhiêu chu kỳ.
+- 47 thế giới thử trong dil-models cho kết quả giống từng byte, sau khi nới một dòng kiểm tra trong bản sao của bộ thử (dòng đó chưa biết câu hỏi mới). 764 test, 764 đạt.
+
 ### feat: im lặng chỉ là mismatch khi điều được kỳ vọng là một phản hồi
 **Commit:** `c593675`
 
@@ -30,7 +54,7 @@ Plone đính chính ngày 2026-12-23: mismatch là phản hồi không khớp v�
 
 - Dòng thứ tư đính chính mục ngay dưới: số "169 còn 4" ở đó chỉ đúng khi vẫn còn thứ khác đến. Khi tất cả cùng im, sẹo chuyển sang kỳ vọng tối thiểu của hành động.
 - 47 thế giới thử trong dil-models cho kết quả giống từng byte. Thời gian mỗi chu kỳ không đổi. 757 test, 757 đạt.
-- **Chỗ còn hở:** mind chỉ học việc một thứ có đến hay không sau khi thứ đó đã im một lần. Trước lúc đó, nó kỳ vọng thứ ấy đến khi kết luận được thứ ấy sẽ nói gì. Vì vậy một con xúc xắc có mặt suốt 60 chu kỳ, khi im lần đầu, không thành mismatch trong 13 trên 20 lượt chạy. Đèn luôn sáng thì cả 20 lượt đều thành mismatch.
+- **Chỗ còn hở** (đã lấp ở mục ngay trên)**:** mind chỉ học việc một thứ có đến hay không sau khi thứ đó đã im một lần. Trước lúc đó, nó kỳ vọng thứ ấy đến khi kết luận được thứ ấy sẽ nói gì. Vì vậy một con xúc xắc có mặt suốt 60 chu kỳ, khi im lần đầu, không thành mismatch trong 13 trên 20 lượt chạy. Đèn luôn sáng thì cả 20 lượt đều thành mismatch.
 
 ### feat: sự im lặng mà mind đã đoán trước không còn là mismatch
 **Commit:** `5536e4f`
