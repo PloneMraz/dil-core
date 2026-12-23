@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: thân báo lại việc tay đã làm, và mind học từ đó chứ không từ lệnh đã phát
+**Commit:** `8c1aaf4`
+
+Trước đây lệnh nào đã tới host thì mind coi là việc đã làm. Tay trượt, hoặc không hề nhúc nhích, thì mind vẫn học như thể mình đã làm. Plone duyệt ngày 2026-12-23.
+
+- **Host báo lại** (protocol §4, `HostCycleInput.acts`): cùng đầu vào của chu kỳ kế, host phải báo mọi việc các tay đã làm, đúng như đã làm chứ không phải như được lệnh, ví dụ `acts: [{ by: "button", do: "press" }]`. Việc không được báo thì đối với agent là chưa làm.
+- **Báo cáo là một datum** ([src/loop/acts.ts](src/loop/acts.ts)): vào qua tagging-gate trên kênh riêng của thân, có đủ bốn tag cố định và bốn tag mở, chạy đủ T1–T8, và T2 cho biết đó là việc của ai.
+- **Mind học gì** (§6.6, `OWN_ACT_LAW`): chỉ việc T2 nhận là của agent mới được học là đã làm. Việc T2 nói là của bên khác, chẳng hạn tay bị đẩy, là một thứ trả về như mọi thứ khác. Khi T2 chưa vạch xong ranh giới, hoặc khi giác quan đang dừng nên không có báo cáo, thì không học là đã làm, cũng không học là không làm.
+- **Việc của chính agent không phải là thứ trả về:** không có kỳ vọng nào về nó, nó không trả lời thay cho region, và T7 không đòi nó quay lại.
+- **Đo được:** một cái đèn sáng nhờ nút bấm, tay trượt một phần ba số lần. Học từ lệnh thì đoán đúng 455 trên 600 lần và không khá lên (300 lần cuối đúng 230). Học từ báo cáo thì đúng 590, và 300 lần cuối đúng cả. Kết quả như nhau với model đứng sẵn và Geera-1. Khi tay không trượt, số lần đúng giảm từ 591 xuống 590, vì việc làm trước khi T2 vạch xong ranh giới không được học.
+- **Thay đổi trong log:** trường `did` của con dấu, thêm trong ngày và chưa phát hành, được bỏ. Trường `changes` nay nêu cả datum của báo cáo.
+- **Checker** ([src/conformance/own-acts.ts](src/conformance/own-acts.ts)): mỗi báo cáo phải là một datum đã vào trong đúng chu kỳ đó, giữ đúng việc con dấu nói, bởi một tay host đã khai, và phải có nhãn cho biết là việc của ai.
+- **Còn lại:** host nhận lệnh, làm mà không báo thì log không phân biệt được với không làm. Và chưa có gì khiến mind cảm nhận rằng tay mình không nghe lệnh.
+- **Test:** thêm 6, tổng cộng 720.
+
 ### fix: T2 nhận ra việc agent tự làm, và log giữ nhãn của từng thay đổi
 **Commit:** `65a320a`
 
