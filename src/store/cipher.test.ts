@@ -17,7 +17,7 @@ test("what is sealed opens to what it was, and not twice to the same bytes", () 
   assert.notEqual(a, b, "a fresh nonce each time");
   assert.equal(c.openLine("event-log-20261111.jsonl", 7, a), text);
   assert.ok(Buffer.from(a, "base64").length > text.length, "a line of the log is sealed as it is: its segment is compressed whole when archived");
-  assert.equal(a.includes("sun"), false);
+  assert.equal(Buffer.from(a, "base64").includes("sun sun sun"), false, "nothing of the text stands in the bytes");
   const value = c.sealValue("cycle-7", text);
   assert.ok(Buffer.from(value.slice(1), "base64").length < text.length / 2, "what [data] holds is deflated before it is sealed: it is never archived");
 
