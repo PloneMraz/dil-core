@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **696 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **699 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -69,6 +69,7 @@ const t5 = createT5({ predict: createMind(model).rule }); // in the layers of th
 - An agent may start with none set up, on the standing model, and be given its first one later. That can be done once.
 - Every model answers `concludes`: what will come of this entity, or null where nothing learned bears on it. Null where a guess says so by itself is a fault, and the log records it.
 - The code must be one file: bundle it first if it is several. **Declare every file the model needs.** The digest covers only these, and nothing stops a model's code from opening another file by itself.
+- **The model itself may be in any language**, inside the host. The module is then a short one that runs it and hands on its answer, and the program is declared among the files. What is sent to it and what it returns go into the log only if the module tells them (`exchanged`), each with a URL at `localhost` as its address: tell them all. Two limits stand today. The module has to answer before it returns, and nothing here helps it to ask a program that stays running; and the digest does not cover the language's own runtime or libraries, so a change of those is seen by no one.
 - The backup keeps the files. `dil-keeper open-backup` writes them out, under `models/<digest>/`, for a recovery into another host.
 - Replacing a model that is in place takes the agent and its guardian both (*Replacing the model*, below), and days of running. Choose the first one with care.
 
@@ -140,7 +141,7 @@ pnpm build            # compile to dist/
 pnpm test             # tsc && node --test "dist/**/*.test.js"
 ```
 
-TypeScript only, strict mode, no runtime dependencies (Node's built-in `node:test`; `@types/node` for types).
+The core is in TypeScript, strict mode, so that one command checks all of it; a model or a bridge may be in any language (*Before you choose a model*, above). No runtime dependencies (Node's built-in `node:test`; `@types/node` for types).
 
 ---
 

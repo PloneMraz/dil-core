@@ -16,7 +16,7 @@ Guidelines for AI coding agents working in this repository.
 - Codebase / package: `dil-core`
 - CLI command: `dil`
 - Config directory: `~/.dil/`
-- Language: **TypeScript only** — no JavaScript files in `src/`, but for a model's file (Coding Rules)
+- Language: the core in `src/` is **TypeScript**; a model or a bridge may be in any (Coding Rules)
 
 ---
 
@@ -157,7 +157,8 @@ A step that needs one of these is **not** a gap to guess — it is a `DECIDE@IMP
 
 ## Coding Rules
 
-- TypeScript only — no JavaScript files in `src/`. The one exception is a model carried for reference in `src/mind/models/`: a model is one JavaScript file held to its digest (`loadModel`), so it is carried as it is. No code imports it, and it is never edited: a better one is another file with another number
+- **The core in `src/` is written in TypeScript, so that one command checks all of it. Models and bridges may be written in any language, as long as they run inside the host, are held to their digest, and every exchange with them is recorded** (Plone, 2026-12-23). This replaces "TypeScript only", which stood from the first commit with no reason written down. What a deployment gives in another language is reached through a JavaScript module (`loadModel`; README, *Before you choose a model*); a way to ask a program that stays running, and a digest that covers its runtime and libraries, are not built, and wait for the bridges
+- A model carried in `src/mind/models/` is held to its digest, so it is carried as it is: no code imports it, and it is never edited. A better one is another file with another number
 - No `any` types without explicit justification
 - No `@ts-nocheck`
 - Keep files under ~300 LOC where possible
