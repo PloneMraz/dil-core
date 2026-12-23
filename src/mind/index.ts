@@ -5,25 +5,25 @@
  * agent dil-core is the standard of.
  */
 export { createMind, type Mind, type MindReport } from "./mind.js";
-export {
-  standingModel,
-  type Model,
-  type Situation,
-  type Arrival,
-  type Context,
-  type Learned,
-  type Likeness,
-  type Question,
-  type Dispute,
-  type Conclusion,
-  type Proposal,
-  type Outcome,
-  type Silent,
+export type {
+  Model,
+  Situation,
+  Arrival,
+  Context,
+  Learned,
+  Likeness,
+  Question,
+  Conclusion,
+  Proposal,
+  Outcome,
+  Silent,
 } from "./model.js";
+// v0.4.1 §6.6: what reasons until another model is set up.
+export { standingModel } from "./models/standing.js";
 // v0.4.1 §6.6: learning is the mind's, and so is the form of what is learned.
 export { ModelAnswerError } from "./reasoning.js";
 export { MIND_TAGS, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
 export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 // v0.4.1 §9: a model held to the digest of its files.
 export { holdFiles, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
-export { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, MIND_RULE_BEFORE, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";
+export { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, STANDING_MODEL_LAW, MIND_RULE_BEFORE, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";

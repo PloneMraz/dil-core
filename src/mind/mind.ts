@@ -11,10 +11,12 @@
  *
  * WHAT IT DOES, whatever its model:
  *
- *   - **Expects** — by what the agent has learned and the store holds
- *     (learning.ts), from what was met before; never from the answer, which is
- *     looked at only once the expectation is made (INV-8). Where nothing learned
- *     says what will come, it says so: the arrival was not foreseen.
+ *   - **Expects** — by what its model concludes from what the agent has learned and
+ *     the store holds, and what was met before (learning.ts, reasoning.ts); never from
+ *     the answer, which is looked at only once the expectation is made (INV-8). It
+ *     expects nothing of its own beside that. Where nothing learned says what will
+ *     come, it says so: the arrival was not foreseen. Where a guess did say and the
+ *     model gave nothing to expect by, the log says that it kept back.
  *   - **Looks** — each guess that spoke of what came is told whether it held.
  *   - **Thinks** on an expectation that failed, as many times a cycle as its
  *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL). It looks for what would
@@ -22,8 +24,6 @@
  *     on what was not foreseen in the same way, within an allowance of its own.
  *     What gets no thought is named in the cycle's record and waits its turn: a
  *     thought goes to what has waited longest (waiting.ts).
- *   - **Reasons** — with its model, where no guess says by itself what will come,
- *     or several say different things. A conclusion is expected by and not learned.
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
  *     was found (loop/layers/silence.ts), and the model may propose what to do on
  *     it. The mind does not learn from a silence yet.
@@ -43,7 +43,8 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 
 /** How the mind's rule names its seat in the log. */
 const MIND_SEAT_WORD = "T5's rule";
-import { standingModel, type Arrival, type Context, type Model, type Outcome, type Proposal, type Situation } from "./model.js";
+import type { Arrival, Context, Model, Outcome, Proposal, Situation } from "./model.js";
+import { standingModel } from "./models/standing.js";
 import { createLearning, saidOf, type Views } from "./learning.js";
 import { same } from "./guess.js";
 import { createWaiting, MATTERS, type Matter } from "./waiting.js";
@@ -62,6 +63,8 @@ export interface MindReport {
   /** What its model concluded: expected by, and refused because it did not rest on what was learned. */
   readonly concluded: number;
   readonly refused: number;
+  /** Arrivals of which something learned had said what would come, and its model gave nothing to expect by. */
+  readonly keptBack: number;
   readonly commands: readonly { readonly cycle: number; readonly proposal: Proposal }[];
 }
 
@@ -101,13 +104,14 @@ function returning(entityId: string, value: unknown, last: unknown): unknown {
   return last !== null && typeof last === "object" && "value" in last ? { ...last, value } : value;
 }
 
-/** The mind, thinking with the model given; with none, the place stays empty (model.ts). */
+/** The mind, thinking with the model given; until one is, with the standing one (models/standing.ts). */
 export function createMind(model: Model = standingModel): Mind {
   const name = model.name ?? "a model that gives itself no name";
   const files = heldOf(model);
   let expectations = 0;
   let held = 0;
   let unforeseen = 0;
+  let keptBack = 0;
   let thoughts = 0;
   const commands: { cycle: number; proposal: Proposal }[] = [];
   // The cycle the mind last thought in, with how often: on what failed, and on what was not foreseen.
@@ -168,16 +172,18 @@ export function createMind(model: Model = standingModel): Mind {
     // 1. Expect, from what was met before (INV-8). Where one was cast earlier for
     // this return, that is the expectation, and none is formed beside it (§6.4);
     // what the guesses say is still set beside what comes, for their tally.
+    // Otherwise it is what the model concludes from what was learned (§6.6).
     const cast = stood === undefined ? undefined : stood === "any" ? "any" : stood === "none" ? "silence" : "value";
     const says = views !== null ? learning.expect(entityId, views, cast === undefined) : null;
-    const guessed = says === null ? null : (says.concluded ?? says.learned);
+    const guessed = says?.concluded ?? null;
     const last = window.length > 0 ? valueOf(window[window.length - 1]!) : undefined;
     const foreseen = cast !== undefined || views === null || guessed !== null;
     const predicted =
       stood !== undefined && typeof stood !== "string" ? stood : guessed !== null ? withValue(observed, returning(entityId, guessed.value, last)) : standing;
-    const out: InfoUnit | Expecting | Unforeseen = views === null ? predicted : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true };
+    const out: InfoUnit | Expecting | Unforeseen = views === null ? predicted : guessed !== null ? { predicted, heldBy: guessed.heldBy } : { unforeseen: true, ...(says!.keptBack.length > 0 ? { keptBack: says!.keptBack } : {}) };
     if (foreseen) expectations += 1;
     else unforeseen += 1;
+    if (says !== null && says.keptBack.length > 0) keptBack += 1;
 
     // 2. Look.
     const value = valueOf(observed);
@@ -195,8 +201,8 @@ export function createMind(model: Model = standingModel): Mind {
     }
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(field, ALERTNESS)));
     if (views !== null) {
-      const known = cast !== undefined || says!.learned !== null;
-      const right = cast !== undefined ? hit : says!.learned !== null && same(says!.learned.value, saidOf(value));
+      const known = cast !== undefined || says!.said.length > 0;
+      const right = cast !== undefined ? hit : says!.said.some((x) => same(x, saidOf(value)));
       const matter: Matter | null = right ? null : known ? "failed" : "unforeseen";
       const waited = matter !== null && waiting.has(matter, entityId);
       let left = matter !== null;
@@ -252,7 +258,7 @@ export function createMind(model: Model = standingModel): Mind {
 
   return {
     // Declared by what it is: the mind, and the model it thinks with (Plone, 2026-11-19).
-    // And what that model is held to (v0.4.1 §9): the standing one is this codebase's, and holds an empty place.
+    // And what that model is held to (v0.4.1 §9): the standing one is this codebase's, and the place is still to be filled.
     rule: Object.assign(
       namedRule(
         `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
@@ -260,7 +266,7 @@ export function createMind(model: Model = standingModel): Mind {
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
     ),
-    report: () => ({ expectations, held, unforeseen, thoughts, ...learning.report(), commands: [...commands] }),
+    report: () => ({ expectations, held, unforeseen, keptBack, thoughts, ...learning.report(), commands: [...commands] }),
   };
 }
 

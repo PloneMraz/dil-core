@@ -175,6 +175,7 @@ export interface SerializedExpectation {
   readonly heldBy?: readonly string[];
   readonly cast?: number;
   readonly unforeseen?: true;
+  readonly keptBack?: readonly string[];
 }
 
 /** Serialized form of a lean `resistance-reading` activity line (§8; absence's per-source resistance). */
@@ -498,6 +499,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
         ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
         ...(rec.unforeseen === true ? { unforeseen: true as const } : {}),
+        ...(rec.keptBack !== undefined ? { keptBack: rec.keptBack } : {}),
       };
     case "resistance-reading":
       return {
@@ -1026,6 +1028,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.heldBy !== undefined ? { heldBy: rec.heldBy } : {}),
       ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
       ...(rec.unforeseen === true ? { unforeseen: true as const } : {}),
+      ...(rec.keptBack !== undefined ? { keptBack: rec.keptBack } : {}),
     };
   }
   if (rec.form === "resistance-reading") {

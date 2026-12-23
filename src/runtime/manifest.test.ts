@@ -32,7 +32,7 @@ import { createT4 } from "../loop/layers/t4.js";
 import { createT5, namedRule } from "../loop/layers/t5.js";
 import { recollecting } from "../loop/recollection.js";
 import { createMind } from "../mind/mind.js";
-import { standingModel } from "../mind/model.js";
+import { standingModel } from "../mind/models/standing.js";
 import { createT6 } from "../loop/layers/t6.js";
 import { createT7 } from "../loop/layers/t7.js";
 import { createT8 } from "../loop/layers/t8.js";

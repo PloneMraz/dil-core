@@ -14,13 +14,14 @@ import { measureAbsorption } from "../runtime/absorption.js";
 import { deserializeEventRecord, serializeEventRecord } from "../store/event-sink.js";
 import { fixtureAgent } from "./fixture-agent.js";
 import { fixtureModel } from "./fixture-model.js";
+import { standingModel } from "./models/standing.js";
 import type { Guess } from "./guess.js";
 
 const turns = (n: number, ...values: unknown[]): unknown[] => Array.from({ length: n }, (_, i) => values[i % values.length]);
 const day = (kind: Guess["when"][number]["is"], value: unknown, then: unknown): Guess =>
   ({ when: [{ of: "sky", back: 1, is: kind, to: { value } } as Guess["when"][number]], then: { of: "sky", value: then } });
 
-test("with no model at all it learns: what alternates is foreseen, and collides no more", () => {
+test("with no model set up it learns, and expects by the standing one: what alternates is foreseen, and collides no more", () => {
   const learner = fixtureAgent(undefined);
   for (const v of turns(20, "light", "dark")) learner.step(["sky", v]);
   const marks = learner.marks();
@@ -40,7 +41,7 @@ test("it learns the same whatever model stands beside it: a change of model chan
   const alone = learned(undefined);
   assert.ok(alone.length > 0);
   assert.deepEqual(learned(fixtureModel()), alone);
-  assert.deepEqual(learned({ name: "only proposes", propose: () => null }), alone);
+  assert.deepEqual(learned({ ...standingModel, name: "proposes as well", propose: () => null }), alone);
 });
 
 test("the names carry nothing: with every one changed for a sign, it does the same at every step", () => {
@@ -84,7 +85,7 @@ test("a guess set aside and found again is taken up again, not written a second 
   let again = 0;
   // The world turns to and fro, each time for longer than what is kept at hand.
   for (let turn = 0; turn < 4; turn++) {
-    for (const v of turn % 2 === 0 ? turns(80, "light", "dark") : turns(80, "light", "light", "dark")) {
+    for (const v of turn % 2 === 0 ? turns(80, "light", "light", "dark") : turns(80, "light", "dark", "dark")) {
       a.step(["sky", v]);
       for (const g of a.guesses()) if (g.aside) aside.add(g.id); else if (aside.delete(g.id)) again += 1;
     }
@@ -97,7 +98,7 @@ test("a guess set aside and found again is taken up again, not written a second 
 test("another model in its place expects by all that was learned, and a failure scars the guess it was", () => {
   const a = fixtureAgent(fixtureModel());
   for (const v of turns(10, "light", "dark")) a.step(["sky", v]);
-  a.use({ name: "another", propose: () => null });
+  a.use({ ...standingModel, name: "another" });
   const before = a.marks().length;
   for (const v of turns(6, "light", "dark")) assert.equal(a.step(["sky", v]).scars, 0, "and the agent's own revisions coming back are no collision");
   assert.equal(a.marks().slice(before), "······", "from its first cycle: the latest returns are read back from the record");

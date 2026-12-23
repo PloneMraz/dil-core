@@ -9,7 +9,7 @@
  *
  * THE CODE IS ONE FILE, a JavaScript module whose default export makes the model:
  *
- *     export default (files) => ({ name: "…", follows: (question) => … })
+ *     export default (files) => ({ name: "…", concludes: (question) => … })
  *
  * It is given the other files' bytes by name (`files.weights`), copies of its
  * own. It cannot import a file beside itself: a model in several files is bundled
@@ -93,7 +93,9 @@ async function make(source: ModelSource): Promise<{ readonly it: unknown; readon
 }
 
 /** The ways a model is asked. */
-const ASKED = ["follows", "ledTo", "weighs", "propose", "proposeOnSilence", "exchanged"] as const;
+const ASKED = ["concludes", "propose", "proposeOnSilence", "exchanged"] as const;
+/** What a model was asked while the mind reasoned beside it (until 2026-12-23): one that has these and not `concludes` is written for another mind. */
+const ASKED_BEFORE = ["follows", "ledTo", "weighs"] as const;
 /** What a model was asked before learning was wholly the mind's (§6.6): one that has them is written for another mind. */
 const THE_MINDS = ["repeats", "differs", "alike", "expect", "observe", "think", "silent", "thinkOnSilence"] as const;
 
@@ -107,8 +109,9 @@ export async function loadModel(source: ModelSource): Promise<Model> {
   const from = it as Record<string, unknown> | null;
   const own = THE_MINDS.find((way) => typeof from?.[way] === "function");
   if (own !== undefined) throw new ModelFileError(`what ${source.code} makes has "${own}": to expect and to learn are the mind's, and a model only reasons from what is learned`);
-  if (from === null || typeof from !== "object" || !ASKED.some((way) => way !== "exchanged" && typeof from[way] === "function")) {
-    throw new ModelFileError(`what ${source.code} makes is no model: it answers nothing a model is asked`);
+  if (from === null || typeof from !== "object" || typeof from.concludes !== "function") {
+    const before = ASKED_BEFORE.filter((way) => typeof from?.[way] === "function");
+    throw new ModelFileError(`what ${source.code} makes is no model: it has no "concludes", the one thing every model is asked${before.length > 0 ? ` (${before.map((w) => `"${w}"`).join(", ")} ${before.length > 1 ? "are" : "is"} asked no more)` : ""}`);
   }
   const model: Record<string, unknown> = typeof from.name === "string" ? { name: from.name } : {};
   for (const way of ASKED) {

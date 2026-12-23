@@ -27,7 +27,7 @@ function clock(ts: number): string {
 /** What a start names in thought's place (v0.4.1 §9); nothing on a log written before. */
 function thinking(models: readonly ModelDeclared[] | undefined): string {
   if (models === undefined) return "";
-  if (models.length === 0) return " · no model in thought's place";
+  if (models.length === 0) return " · no model set up in thought's place";
   return models.map((m) => ` · thinks with ${m.name}, ${m.digest !== undefined ? `sha256 ${m.digest.slice(0, 12)}…` : "held to nothing"}`).join("");
 }
 
@@ -183,7 +183,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       case "crystallization":
         return `  #${i}  [crystallization] ${r.datumId} self|env (c${r.cycleMark}) ${clock(r.t)}`;
       case "expectation":
-        return `  #${i}  [expectation] ${r.entity} conf=${r.confidence.toFixed(2)} rec=${r.recurrence} err=${r.delta}${r.unforeseen === true ? " unforeseen" : ""} (c${r.cycleMark}) ${clock(r.t)}`;
+        return `  #${i}  [expectation] ${r.entity} conf=${r.confidence.toFixed(2)} rec=${r.recurrence} err=${r.delta}${r.unforeseen === true ? " unforeseen" : ""}${r.keptBack !== undefined ? ` (its model kept back what ${r.keptBack.join(",")} said)` : ""} (c${r.cycleMark}) ${clock(r.t)}`;
       case "resistance-reading":
         return `  #${i}  [resistance-reading] ${r.source}/${r.entity} ${r.mismatchKind} rec=${r.recurrence} err=${r.delta}${r.signed} (c${r.cycleMark}) ${clock(r.t)}`;
     }

@@ -427,6 +427,12 @@ export interface ExpectationActivity {
   readonly cast?: number;
   /** Nothing the agent had learned said what would come (v0.4.1 §6.6): nothing was expected, and `delta` 0 says no more than that nothing failed. */
   readonly unforeseen?: true;
+  /**
+   * Only beside `unforeseen`: the guesses, by id, that had said what would come, where
+   * the agent's model was asked and gave nothing to expect by (v0.4.1 §6.6). It is a
+   * fault of the model's, and a record of it.
+   */
+  readonly keptBack?: readonly string[];
 }
 
 /**
@@ -1500,12 +1506,14 @@ export function recordExpectation(
   heldBy: readonly string[] = [],
   cast?: number,
   unforeseen = false,
+  keptBack: readonly string[] = [],
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
     ...(heldBy.length > 0 ? { heldBy: [...heldBy] } : {}),
     ...(cast !== undefined ? { cast } : {}),
     ...(unforeseen ? { unforeseen: true as const } : {}),
+    ...(keptBack.length > 0 ? { keptBack: [...keptBack] } : {}),
   };
 }
 

@@ -12,10 +12,12 @@ import type { StoreView } from "../loop/layers/t5.js";
 import type { ReadRecordActivity } from "../store/resist-event.js";
 import { fixtureAgent } from "./fixture-agent.js";
 import type { Model } from "./model.js";
+import { standingModel } from "./models/standing.js";
 
 test("neither memory nor the record shows the model what has just arrived", () => {
   const seen: { readonly found: unknown[]; readonly recorded: number }[] = [];
   const looks: Model = {
+    ...standingModel,
     propose: (s) => {
       const found = s.memory!.find({ domain: "region", about: s.entityId }, "before").map((f) => (f.datum.payload as { value: unknown }).value);
       const recorded = s.history!.recent("before").filter((r) => JSON.stringify(r.record).includes(`secret-${s.cycle}`)).length;
@@ -34,6 +36,7 @@ test("find matches as a query does, keeps to its limit, and is open within its c
   let kept: StoreView | undefined;
   const counts: number[][] = [];
   const { step } = fixtureAgent({
+    ...standingModel,
     propose: (s) => {
       kept = s.memory;
       const n = (cue: Record<string, string>, limit?: number) => s.memory!.find(cue, "count", limit).length;
@@ -51,6 +54,7 @@ test("find matches as a query does, keeps to its limit, and is open within its c
 test("a model told of a silence may read memory on it", () => {
   const found: number[] = [];
   const { step } = fixtureAgent({
+    ...standingModel,
     proposeOnSilence: (s) => {
       found.push(s.memory!.find({ domain: "region", about: s.entityId }, "on a silence").length);
       return null;

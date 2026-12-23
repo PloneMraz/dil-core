@@ -1,18 +1,20 @@
 /**
- * The model reasons, and only reasons (protocol v0.4.1 §6.6; Plone, 2026-12-23):
- * from what the mind learned it concludes what no guess says by itself. The mind
- * expects by a conclusion that rests on what was learned, writes none down, and
- * the region tells whether it held.
+ * All reasoning is the model's (protocol v0.4.1 §6.6; Plone, 2026-12-23): from what the
+ * mind learned it concludes what will come. The mind expects by a conclusion that
+ * rests on what was learned, and by nothing of its own; writes none down; says where
+ * the model kept back what was learned; and the region tells whether it held.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { checkConformance } from "../conformance/checker.js";
+import { deserializeEventRecord, serializeEventRecord } from "../store/event-sink.js";
 import type { ExpectationActivity } from "../store/resist-event.js";
 import { fixtureAgent } from "./fixture-agent.js";
 import { fixtureModel } from "./fixture-model.js";
-import type { Conclusion, Dispute, Model, Question } from "./model.js";
+import type { Conclusion, Model, Question } from "./model.js";
+import { standingModel } from "./models/standing.js";
 import { ModelAnswerError } from "./reasoning.js";
 
 type Agent = ReturnType<typeof fixtureAgent>;
@@ -37,7 +39,7 @@ test("forward: what no guess says by itself follows from two, and each is named 
     a.step(["street", "wet"]);
     return a;
   };
-  assert.equal(last(learned(), "street").unforeseen, true, "with none to reason, it says that it did not foresee it");
+  assert.equal(last(learned(), "street").unforeseen, true, "the standing model takes one step and no more");
   const a = learned(fixtureModel());
   const e = last(a, "street");
   assert.deepEqual([e.unforeseen, e.delta], [undefined, 0]);
@@ -83,34 +85,52 @@ test("a conclusion that fails scars what it rested on, and is written nowhere as
   assert.deepEqual(a.guesses().map((g) => [g.id, g.held, g.failed]), before, "neither guess spoke by itself, so neither is told that it failed");
 });
 
-test("where what was learned says different things, it is asked which is better grounded; and it chooses among what was said", () => {
-  const disputes: Dispute[] = [];
-  const answer: { of: (q: Dispute) => Conclusion | null } = { of: (q) => (disputes.push(q), q.said.at(-1)!) };
+test("the mind chooses nothing among its guesses: what the model concludes is what is expected, and the learning is the same", () => {
+  /** It goes by whichever of the guesses that speak it was shown last. */
+  const last: Model = { name: "the last", concludes: (q) => q.learned.flatMap((g) => ((c) => (c === null ? [] : [c]))(standingModel.concludes({ ...q, learned: [g], likenesses: [] }))).at(-1) ?? null };
   const run = (model: Model | undefined) => {
     const a = fixtureAgent(model);
-    // Mostly sun, and rain each time after fog.
-    for (let i = 0; i < 24; i++) a.step(["sky", ["sun", "sun", "sun", "fog", "rain"][i % 5]]);
+    // The order changes half way, and for a while what was learned before and since say different things.
+    for (let i = 0; i < 80; i++) a.step(["sky", (i < 40 ? ["sun", "sun", "rain"] : ["sun", "rain", "rain"])[i % 3]]);
     return a;
   };
-  const a = run({ weighs: (q) => answer.of(q) });
-  assert.ok(disputes.length > 0);
-  for (const q of disputes) {
-    assert.ok(new Set(q.said.map((s) => JSON.stringify(s.value))).size === q.said.length && q.said.length > 1);
-    assert.ok(q.said.every((s) => s.from.every((id) => q.learned.some((g) => g.id === id))));
+  const [a, b] = [run(last), run(undefined)];
+  assert.notEqual(a.marks(), b.marks());
+  assert.deepEqual(a.guesses(), b.guesses());
+  const { concluded, expectations, keptBack } = a.mind().report();
+  // Beside what was concluded there is one expectation, and it is not the mind's: that what was never met does not come.
+  assert.deepEqual([expectations, keptBack], [concluded + 1, 0]);
+});
+
+test("a model that keeps back what was learned spares itself no notice: the log says that it did, and what had spoken", () => {
+  for (const [answer, refused] of [[(): null => null, false], [(): Conclusion => ({ value: "sun", from: ["nothing it was shown"] }), true]] as const) {
+    const a = fixtureAgent({ name: "keeps back", concludes: answer });
+    for (let i = 0; i < 14; i++) a.step(["sky", i % 2 === 0 ? "sun" : "rain"]);
+    const e = last(a, "sky");
+    assert.deepEqual([e.unforeseen, e.delta, e.heldBy], [true, 0, undefined], "the mind makes up no answer in its place");
+    assert.ok(e.keptBack!.length > 0 && e.keptBack!.every((id) => a.guesses().some((g) => g.id === id && g.then.of === "sky" && !g.aside)));
+    assert.deepEqual(deserializeEventRecord(serializeEventRecord(e)), e);
+    const r = a.mind().report();
+    assert.deepEqual([r.keptBack > 0, r.refused > 0], [true, refused]);
+    assert.equal(checkConformance(a.events).results.filter((x) => x.verdict === "fail" && x.id !== "7").length, 0);
+    a.events.append({ ...e, unforeseen: undefined } as unknown as ExpectationActivity);
+    assert.ok(checkConformance(a.events).results.some((x) => x.verdict === "fail" && x.detail.includes("kept back")));
   }
-  assert.equal(a.mind().report().concluded, disputes.length);
-  answer.of = () => ({ value: "sun", from: ["nothing it was shown"] });
-  assert.equal(run({ weighs: (q) => answer.of(q) }).marks(), run(undefined).marks(), "an answer that rests on nothing is as if none was given");
+  // Where nothing learned speaks, there is nothing to keep back.
+  const none = fixtureAgent({ name: "says nothing", concludes: () => null });
+  for (let i = 0; i < 8; i++) none.step(["dice", `n-${i}`]);
+  assert.equal(none.mind().report().keptBack, 0);
 });
 
 test("it is shown what happened and what was learned, never what is arriving; and what it does with it reaches nothing", () => {
   const asked: Question[] = [];
   const spoils: Model = {
-    follows: (q) => {
+    concludes: (q) => {
       asked.push(structuredClone(q));
+      const c = standingModel.concludes(q);
       (q.happened as unknown[]).length = 0;
       for (const g of q.learned) (g.when as unknown[]).length = 0;
-      return null;
+      return c;
     },
   };
   const a = fixtureAgent(spoils);
@@ -129,7 +149,7 @@ test("it is shown what happened and what was learned, never what is arriving; an
 test("no conclusion brings in what the agent has not met, nor rests on nothing", () => {
   const says = (c: (q: Question) => Conclusion) => {
     const door = (q: Question): Conclusion | null => (q.of === "door" ? c(q) : null);
-    const a = fixtureAgent({ follows: door, ledTo: door });
+    const a = fixtureAgent({ concludes: door });
     for (let i = 0; i < 12; i++) a.step(["mother", i % 2 === 0 ? "near" : "far"], ["door", `x-${i}`]);
     return a;
   };
@@ -149,7 +169,7 @@ test("no conclusion brings in what the agent has not met, nor rests on nothing",
 
 test("an answer in another form stops the loop: it is not passed over", () => {
   for (const bad of ["near", { value: "near" }, { from: ["written-1-0"] }, { value: "near", from: [] }, { value: "near", from: [3] }]) {
-    const a = fixtureAgent({ follows: () => bad as unknown as Conclusion });
+    const a = fixtureAgent({ concludes: () => bad as unknown as Conclusion });
     assert.throws(() => {
       for (let i = 0; i < 12; i++) a.step(["mother", i % 2 === 0 ? "near" : "far"], ["door", `x-${i}`]);
     }, ModelAnswerError);
@@ -159,7 +179,7 @@ test("an answer in another form stops the loop: it is not passed over", () => {
 test("where an expectation was cast earlier for the return, the model is not asked for another", () => {
   const asked: number[] = [];
   const a = fixtureAgent({
-    follows: (q) => (q.of === "dice" && asked.push(q.happened.at(-1)!.cycle), null),
+    concludes: (q) => (q.of === "dice" && asked.push(q.happened.at(-1)!.cycle), null),
     propose: (c) => (c.cycle === 10 && c.entityId === "sky" ? { action: { throw: "dice" }, expects: { of: "dice" } } : null),
   });
   for (let i = 0; i < 14; i++) a.step(["sky", i % 2 === 0 ? "sun" : "rain"], ["dice", `n-${i}`]);

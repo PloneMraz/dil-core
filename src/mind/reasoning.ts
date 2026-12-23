@@ -1,7 +1,7 @@
 /**
  * How the mind asks its model to reason, and what it makes of the answer
- * (protocol v0.4.1 §6.6, "The model reasons"; Plone, 2026-12-23). When it is asked is
- * told in learning.ts and declared in decisions.ts (`REASONING_LAW`).
+ * (protocol v0.4.1 §6.6, "All reasoning is the model's"; Plone, 2026-12-23). When it is
+ * asked is told in learning.ts and declared in decisions.ts (`REASONING_LAW`).
  *
  * NOTHING IS TAKEN ON A MODEL'S WORD. A conclusion names what it rests on, among
  * what the model was shown; it is of the entity asked about, or of its like; and it
@@ -11,7 +11,7 @@
  */
 
 import { namedIn, same } from "./guess.js";
-import type { Conclusion, Dispute, Model, Question } from "./model.js";
+import type { Conclusion, Model, Question } from "./model.js";
 
 export class ModelAnswerError extends Error {
   constructor(detail: string) {
@@ -22,13 +22,8 @@ export class ModelAnswerError extends Error {
 }
 
 export interface Reasoning {
-  /** Whether the model can be asked what follows, or what must have been; and which is better grounded. */
-  readonly follows: boolean;
-  readonly weighs: boolean;
-  /** What follows; where nothing does, what must have been. */
+  /** What the model concludes; null: nothing, or nothing the mind can expect by. */
   conclude(question: Question): Conclusion | null;
-  /** Which of what was said is better grounded. */
-  weigh(dispute: Dispute): Conclusion | null;
   report(): { readonly concluded: number; readonly refused: number };
 }
 
@@ -50,16 +45,16 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
   let refused = 0;
 
   /** The model works on a copy: what it does with what it is shown reaches nothing the mind holds. */
-  function ask<Q extends Question>(way: (q: Q) => Conclusion | null, question: Q, among?: readonly Conclusion[]): Conclusion | null {
+  function conclude(question: Question): Conclusion | null {
     if (question.learned.length === 0) return null;
-    const answer = way(structuredClone(question));
+    const answer = model.concludes(structuredClone(question));
     tell();
     if (answer === null || answer === undefined) return null;
     if (typeof answer !== "object" || !("value" in answer) || !Array.isArray(answer.from) || answer.from.length === 0 || !answer.from.every((x) => typeof x === "string")) {
       throw new ModelAnswerError("it says a value, and from which of what was learned");
     }
     const c: Conclusion = { value: structuredClone(answer.value), from: [...new Set(answer.from)] };
-    if (!rests(c, question) || (among !== undefined && !among.some((x) => same(x.value, c.value)))) {
+    if (!rests(c, question)) {
       refused += 1;
       return null;
     }
@@ -67,11 +62,5 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
     return c;
   }
 
-  return {
-    follows: model.follows !== undefined || model.ledTo !== undefined,
-    weighs: model.weighs !== undefined,
-    conclude: (q) => (model.follows !== undefined ? ask((x) => model.follows!(x), q) : null) ?? (model.ledTo !== undefined ? ask((x) => model.ledTo!(x), q) : null),
-    weigh: (d) => (model.weighs !== undefined ? ask((x) => model.weighs!(x), d, d.said) : null),
-    report: () => ({ concluded, refused }),
-  };
+  return { conclude, report: () => ({ concluded, refused }) };
 }

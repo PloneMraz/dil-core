@@ -2,14 +2,14 @@
  * What a model is to the mind: the part of the mind that computes, and the place
  * it takes.
  *
- * THE PLACE IS EMPTY, AND WHAT FILLS IT IS NOT DECIDED (Plone, 2026-12-22).
- * dil-core ships no model that thinks and favours no kind (protocol v0.4.1 §3):
- * it says what one is asked and what it may answer (`Model`), and whoever
- * deploys an agent chooses it: one that runs inside the host, and whose training
- * data has been examined and verified (§9, §11). Until then `standingModel` holds
- * the place: the mind learns, and nothing reasons from what it learned.
+ * WHO FILLS THE PLACE. dil-core favours no kind of model (protocol v0.4.1 §3): it
+ * says what one is asked and what it may answer (`Model`), and whoever deploys an
+ * agent chooses it: one that runs inside the host, and whose training data has been
+ * examined and verified (§9, §11). Until one is set up the standing model reasons
+ * (models/standing.ts; Plone, 2026-12-23): a short rule, carried with the
+ * implementation, so that an agent is never without what reasons for it.
  *
- * On a store it is given as files (`loadModel`, load.ts): the log names it by their
+ * On a store one is given as files (`loadModel`, load.ts): the log names it by their
  * digest, and the loop starts with no other (§9, "Replacing the model").
  *
  * Three parts, not two (CONTEXT.md §5a): the host acts on the region and carries
@@ -20,16 +20,21 @@
  * §4), not the self. Another model changes how well the mind thinks, not what
  * it is.
  *
- * A MODEL REASONS, AND ONLY REASONS (protocol §6.6; Plone, 2026-12-23). Learning is
- * the mind's: it finds what repeats, guesses, is told by the region, counts
- * (learning.ts, finding.ts), the same way whatever model stands here. The model is
- * handed what was learned and what happened, and asked for what neither says by
- * itself: what follows, through more steps than one (`follows`); what must have
- * been, for what happened to have happened (`ledTo`); and which of several things
- * said is better grounded (`weighs`). Its answer is a conclusion, resting on
- * guesses it names. The mind expects by it, and never writes it down as learned.
- * The model is not told how its conclusions fare, and is given no reward. It is to
- * keep nothing: asked the same again, it answers the same.
+ * A MODEL REASONS, AND ONLY REASONS, AND ALL REASONING IS ITS OWN (protocol §6.6;
+ * Plone, 2026-12-23). Learning is the mind's: it finds what repeats, guesses, is told
+ * by the region, counts (learning.ts, finding.ts), the same way whatever model stands
+ * here. The model is handed what was learned and what happened, and asked one thing:
+ * what this entity will return (`concludes`). How it gets there is its own affair:
+ * from what one guess says by itself; from weighing several that say different
+ * things; from one thing put in the place of another it is like; through more steps
+ * than one; or back from what happened to what must have been. The mind expects
+ * nothing of its own beside it.
+ *
+ * Its answer is a conclusion, resting on guesses it names. The mind expects by it,
+ * and never writes it down as learned. Where a guess says by itself what will come,
+ * the model is not to keep it back: the log would say that it did. It is not told how
+ * its conclusions fare, and is given no reward. It is to keep nothing: asked the same
+ * again, it answers the same.
  *
  * Commands are still the model's to propose (`propose`): who chooses an action is
  * not settled (Plone, 2026-12-22). There it is handed more, the store to read
@@ -100,7 +105,7 @@ export interface Context extends Arrival {
   readonly on: "mismatch" | "arrival";
 }
 
-/** A guess the mind expects by, and how often it held: what the agent has met of it, and no mark for a model. */
+/** A guess that lately held more often than it failed, and how often it held: what the agent has met of it, and no mark for a model. */
 export interface Learned extends Guess, Tally {
   /** The datum it is. */
   readonly id: string;
@@ -119,15 +124,10 @@ export interface Question {
   readonly of: string;
   /** What happened, oldest first. */
   readonly happened: readonly Happening[];
-  /** What the agent has learned, as far as it is expected by. */
+  /** What the agent has learned, but for what lately failed as often as it held. */
   readonly learned: readonly Learned[];
   readonly likenesses: readonly Likeness[];
 }
-/** The same, where what was learned says different things: each, and the data that say it. */
-export interface Dispute extends Question {
-  readonly said: readonly Conclusion[];
-}
-
 /** What a model concludes the entity asked about will return, and from which guesses and likenesses, by their ids. */
 export interface Conclusion {
   readonly value: unknown;
@@ -171,12 +171,12 @@ export interface Proposal {
 export interface Model {
   /** What the model is, in words, for the log: the mind's rule is declared by it (Plone, 2026-11-19). */
   readonly name?: string;
-  /** Forward: what follows of this entity from what was learned, through as many steps as it takes, where no guess says it by itself; null: nothing does. */
-  follows?(question: Question): Conclusion | null;
-  /** Backward: what this entity must be, by what was learned, for what happened to have happened; asked where nothing follows. */
-  ledTo?(question: Question): Conclusion | null;
-  /** Which of what was learned is better grounded here, where it says different things; null: the mind goes by what held most often lately. */
-  weighs?(question: Dispute): Conclusion | null;
+  /**
+   * What this entity will return, reasoned from what was learned; null: nothing
+   * learned bears on it. Where a guess it was shown says so by itself, null keeps
+   * back what the agent knows, and the log says that it did.
+   */
+  concludes(question: Question): Conclusion | null;
   /** What to do next, on an arrival; null: nothing to command. */
   propose?(context: Context): Proposal | null;
   /** What to do on a silence, since nothing may arrive to propose on. */
@@ -189,11 +189,3 @@ export interface Model {
    */
   exchanged?(): readonly Exchange[];
 }
-
-/**
- * What holds the place while it is empty: nothing is concluded and nothing is
- * commanded. The mind learns all the same, and expects by each guess as it stands.
- */
-export const standingModel: Model = {
-  name: "the standing model: it concludes nothing",
-};

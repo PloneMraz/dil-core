@@ -12,6 +12,7 @@ import { createGlobMod } from "../loop/glob-mod.js";
 import { createT1, createT2, createT3, createT4, createT5, createT6, createT7, createT8 } from "../loop/layers/index.js";
 import { createMind } from "../mind/mind.js";
 import type { Model } from "../mind/model.js";
+import { standingModel } from "../mind/models/standing.js";
 import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import { deserializeEventRecord, serializeEventRecord } from "../store/event-sink.js";
@@ -31,14 +32,14 @@ const host: HostDeclaration = {
 const sig = (entity: string, value: unknown) => ({ source_id: "ch", raw_payload: { entity, value }, t: 1 });
 
 /** With no model, no mind: T5's own law stands. */
-function agent(model: Model | null, source: HostSource) {
+function agent(model: Partial<Model> | null, source: HostSource) {
   const events = createEventLog();
   const daemon = createDaemon({
     host,
     source,
     layers: {
       t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-      t5: createT5(model === null ? {} : { predict: createMind(model).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
+      t5: createT5(model === null ? {} : { predict: createMind({ ...standingModel, ...model }).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
     },
     glob: createGlobMod({}, 0),
     data: createDataStore(),

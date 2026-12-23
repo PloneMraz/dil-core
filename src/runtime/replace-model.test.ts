@@ -53,12 +53,13 @@ const file = (name: string, content: string, at = dir()): string => {
 /** The one in place: it does what it is told, naming what it was told by. */
 const OBEYS = (name: string): string => `export default () => ({
   name: ${JSON.stringify(name)},
+  concludes: (q) => { const g = q.learned.find((x) => x.then.of === q.of && x.when.length === 0 && "value" in x.then); return g ? { value: g.then.value, from: [g.id] } : null; },
   propose: (c) => { const v = c.value?.value; return v?.do ? { action: { builtFrom: [c.unit], ...v.do } } : null; },
 });`;
 /** The one tried: it commands and reads at every arrival, and spoils what it is shown, and fails when it is told "fail". */
 const EAGER = `export default () => ({
   name: "eager",
-  follows: (q) => (q.learned.length = 0, null),
+  concludes: (q) => (q.learned.length = 0, null),
   propose: (c) => { c.memory?.find({ domain: "region" }, "looking"); c.history?.recent("looking", 1); c.windowUnits.length = 0; if (c.value?.value === "fail") throw new Error("it broke"); return { action: "act on the region" }; },
 });`;
 

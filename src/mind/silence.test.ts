@@ -15,14 +15,15 @@ import { createDataStore } from "../store/data-store.js";
 import { createEventLog, type EventLog } from "../store/event-log.js";
 import { createMind } from "./mind.js";
 import type { Context, Model, Outcome, Silent } from "./model.js";
+import { standingModel } from "./models/standing.js";
 
 const lever = (value: unknown) => ({ entity: "lever", value });
 
 /** A region of one lever, which answers when pulled, and a panel that always returns. */
-function world(model: Model, more: Partial<Pick<CycleDeps, "parts" | "resume">> = {}) {
+function world(model: Partial<Model>, more: Partial<Pick<CycleDeps, "parts" | "resume">> = {}) {
   const layers: Layers = {
     t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-    t5: createT5({ predict: createMind(model).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
+    t5: createT5({ predict: createMind({ ...standingModel, ...model }).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
   };
   const events = createEventLog();
   let t = 0;
@@ -50,7 +51,7 @@ const heard = (events: EventLog) =>
   events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "read-record" && r.purpose === "silence" ? [{ cycle: r.cycleMark, records: r.records }] : []));
 
 /** Pulls the lever at one cycle, saying what it expects of it. */
-const pulling = (at: number, expects: Outcome | undefined, seen: Partial<Model> = {}, look: (c: Context) => void = () => undefined): Model => ({
+const pulling = (at: number, expects: Outcome | undefined, seen: Partial<Model> = {}, look: (c: Context) => void = () => undefined): Partial<Model> => ({
   propose: (c) => (look(c), c.cycle === at && c.entityId === "panel" ? { action: { pull: "lever" }, ...(expects !== undefined ? { expects } : {}) } : null),
   ...seen,
 });
@@ -97,7 +98,7 @@ test("it may act on a silence though nothing arrives, and a region that stays si
 
 test("what an act was to bring back is thought on each time it does not come", () => {
   const thoughts: Silent[] = [];
-  const model: Model = {
+  const model: Partial<Model> = {
     propose: (c) => (c.entityId === "panel" ? { action: { pull: "lever" }, expects: { of: "lever", value: lever("red") } } : null),
     proposeOnSilence: (c) => (thoughts.push(c), null),
   };
@@ -179,7 +180,7 @@ test("a silence not told yet is kept: across a restart, and while the mind is st
   for (const r of before.events.all()) filled.append(r);
   const layers: Layers = {
     t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(),
-    t5: createT5({ predict: createMind({ proposeOnSilence: (s) => (told.push(s), null) }).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
+    t5: createT5({ predict: createMind({ ...standingModel, proposeOnSilence: (s) => (told.push(s), null) }).rule }), t6: createT6(), t7: createT7(), t8: createT8(),
   };
   const cycle = createCycle({
     layers, glob: createGlobMod({}, 3), data: createDataStore(), events: filled, initialEmission: { action: "boot" }, now: () => 99,

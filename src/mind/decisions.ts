@@ -45,9 +45,9 @@ export const GUESS_FORM =
  * everything an agent has learned.
  */
 
-/** DECIDE@IMPL tag J — how the mind chooses what to expect by. */
+/** DECIDE@IMPL tag J — when the mind takes a guess, tells it, hands it to its model, and looks for another. */
 export const LEARNING_LAW =
-  "a guess is taken where, of the latest times it would have spoken in what the mind keeps at hand, it held more often than it failed; each return it spoke of is told as held or failed; of the guesses that apply and held more often than they failed lately, the one that held at the highest rate, (held + 1) / (spoken + 2), is expected by; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; the tally chooses what is expected by, and never an action" as const;
+  "a guess is taken where, of the latest times it would have spoken in what the mind keeps at hand, it held more often than it failed; each return it spoke of is told as held or failed, and a likeness, where no guess of the thing's own that is handed on speaks, of each guess it carries over; one that held more often than it failed lately is handed to the model to reason from; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; another is looked for where none that is handed on said by itself what came; the tally chooses what is handed on, and never an action" as const;
 /**
  * Rationale: §6.6, INV-8. The region's returns do the telling; the tally is fit
  * against them, no score against a standard, and no end: an agent that acted to
@@ -82,11 +82,26 @@ export const MIND_RULE_BEFORE = { held: 4, failed: 1 } as const;
 
 /** DECIDE@IMPL — when the model is asked to reason, and what is done with its answer. */
 export const REASONING_LAW =
-  "the model is asked where no guess expected by, and no likeness, says what will come (what follows; and where nothing does, what must have been), and where those that say it differ (which is better grounded); not where an expectation cast earlier stands; it is shown what happened and what is expected by, with how often each held, and never the return; a conclusion is expected by where it names guesses it was shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given; it is held by the data it names, and is not written" as const;
+  "the model is asked what will come at every return of a thing met before, but where an expectation cast earlier stands, and where nothing learned is handed on; it is shown what happened and what was learned, with how often each held, and never the return; what it concludes is expected by where it names guesses it was shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given, and nothing is expected; where it gave none to expect by, and a guess of the thing it was shown said by itself what would come, the log says that it kept back, and names what spoke; it is held by the data it names, and is not written" as const;
 /**
- * Rationale: §6.6 (Plone, 2026-12-23): the model reasons and only reasons. What it
- * concludes is worth what it rests on, and only the region's return says whether it
- * held (INV-8), so it never enters the store as a thing learned.
+ * Rationale: §6.6 (Plone, 2026-12-23): all reasoning is the model's. Until then the
+ * mind expected by its guesses itself, and asked the model only where none spoke or
+ * several disagreed: a division carried over from dil-arc3, where the model was a
+ * language model and dear to ask. Two places reasoned, and a better model bettered
+ * only one. What a model concludes is worth what it rests on, and only the region's
+ * return says whether it held (INV-8), so it never enters the store as a thing
+ * learned. A model that kept back what the agent knows would spare itself every
+ * mismatch, so the mind, which tries each guess anyway, says where it did.
+ */
+
+/** DECIDE@IMPL tag I — what reasons until a model is set up (mind/models/standing.ts). */
+export const STANDING_MODEL_LAW =
+  "of the guesses that say by themselves what will come, the one that lately held at the highest rate, (held + 1) / (spoken + 2), and of those as good the one that held more often; where none does, what they say with a thing or a value put in the place of its like, by the rate of the likeness; one step, and no conclusion from several together" as const;
+/**
+ * Rationale (Plone, 2026-12-23): an agent with nothing in the model's place would
+ * learn and expect nothing by it. This is the least that reasons, and it is what
+ * the mind did itself until then. It is no first model of §9: that place stays
+ * open for the guardian to fill.
  */
 
 /** DECIDE@IMPL tag J — how many of its latest returns a guess is judged by. */

@@ -22,7 +22,8 @@ import { createMind } from "./mind.js";
 import { MIND_TAGS } from "./learning.js";
 import { fixtureModel } from "./fixture-model.js";
 import type { Exchange } from "../loop/layers/t5.js";
-import { standingModel, type Model } from "./model.js";
+import type { Model } from "./model.js";
+import { standingModel } from "./models/standing.js";
 
 /** What the region returns for the weather, as the default transducer passes it on. */
 const w = (value: unknown) => ({ entity: "weather", value });
@@ -98,6 +99,7 @@ test("what it learned is written built from what it met, and carries the mind's 
 
 test("what it proposes is commanded as T5's test", () => {
   const model: Model = {
+    ...standingModel,
     propose: (c) => ((c.value as { value: unknown }).value === "rain" ? { action: { kind: "open-umbrella" }, why: "rain" } : null),
   };
   const mind = createMind(model);
@@ -110,7 +112,7 @@ test("what it proposes is commanded as T5's test", () => {
 test("the field reaches the mind, and alertness lets it think more often in a cycle", () => {
   const thoughtsIn = (seed: Record<string, number>) => {
     let field: ModField | undefined;
-    const mind = createMind({ propose: (c) => ((field = c.field), null) });
+    const mind = createMind({ ...standingModel, propose: (c) => ((field = c.field), null) });
     loop(mind.rule, seed).step("a", "b", "c");
     assert.ok(field !== undefined, "the field reached the model");
     return mind.report().thoughts;
@@ -124,7 +126,7 @@ test("the field reaches the mind, and alertness lets it think more often in a cy
 
 test("the model is replaceable: another model, the same mind and the same seams, and the same learning", () => {
   const a = createMind(fixtureModel());
-  const b = createMind({ propose: () => null });
+  const b = createMind({ ...standingModel, propose: () => null });
   const la = loop(a.rule);
   const lb = loop(b.rule);
   for (const v of ["sun", "rain", "sun", "rain", "sun", "rain"]) {
@@ -135,16 +137,17 @@ test("the model is replaceable: another model, the same mind and the same seams,
   assert.equal(a.report().taken, b.report().taken);
 });
 
-test("the place of the model is empty until one is chosen: the mind stands, and the log says with what", () => {
-  const empty = createMind();
-  const { step } = loop(empty.rule);
-  step("sun");
-  step("rain");
-  step("rain");
-  const r = empty.report();
-  assert.deepEqual([r.concluded, r.commands.length], [0, 0], "it learns, and nothing reasons or commands");
-  assert.ok(r.thoughts > 0);
-  assert.equal((empty.rule as { law?: string }).law, (createMind(standingModel).rule as { law?: string }).law);
+test("until a model is set up the standing one reasons, and the log says that none was set up", () => {
+  const mind = createMind();
+  const { step } = loop(mind.rule);
+  for (const v of ["sun", "rain", "rain", "rain", "rain", "rain"]) step(v);
+  const r = mind.report();
+  assert.ok(r.thoughts > 0 && r.concluded > 0 && r.held > 0, "it learns, and what it expects by is concluded");
+  assert.equal(r.commands.length, 0, "and it commands nothing");
+  const { law, thinksWith } = mind.rule as { law?: string; thinksWith?: unknown };
+  assert.equal(law, (createMind(standingModel).rule as { law?: string }).law);
+  assert.match(law!, /the standing model/);
+  assert.equal(thinksWith, null, "the place of the first model is still to be filled (§9)");
 });
 
 test("what a model sends another and what comes back are in the log exactly, whatever form they have, a failure too", () => {
@@ -153,6 +156,7 @@ test("what a model sends another and what comes back are in the log exactly, wha
   const made = [link, failed];
   let out: Exchange[] = [];
   const { step, events } = loop(createMind({
+    ...standingModel,
     propose: () => (made.length > 0 && out.push(made.shift()!), null),
     exchanged: () => { const o = out; out = []; return o; },
   }).rule);

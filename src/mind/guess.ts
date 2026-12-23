@@ -172,6 +172,24 @@ export function inPlace(guess: Guess, things: Alike["things"], a: unknown, by: u
   };
 }
 
+/**
+ * What guesses say of an entity by one likeness: its own, with a value put in
+ * another's place, or those of another entity, with it put in that one's place.
+ */
+export function saidByLikeness<G extends Guess>(of: string, happened: readonly Happening[], guesses: readonly G[], { things, alike }: Alike): readonly { readonly value: unknown; readonly by: G }[] {
+  return guesses.flatMap((g) =>
+    alike.flatMap((a) =>
+      alike.flatMap((by) => {
+        if (same(a, by) || (things === "values" ? g.then.of !== of : g.then.of !== a || by !== of)) return [];
+        const plain: Guess = { when: g.when, then: g.then };
+        const moved = inPlace(plain, things, a, by);
+        const said = same(moved, plain) ? null : apply(moved, happened);
+        return said === null ? [] : [{ value: said.value, by: g }];
+      }),
+    ),
+  );
+}
+
 /** Everything a guess names that must have been met: the entities, and the values. */
 export function namedIn(guess: Guess): { readonly entities: readonly string[]; readonly values: readonly unknown[] } {
   const entities = [guess.then.of, ...("as" in guess.then ? [guess.then.as.of] : [])];

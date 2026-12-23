@@ -1,16 +1,25 @@
 /**
- * For tests: a small model, a few fixed rules, that answers the three things a mind
- * asks (model.ts). It is no model that thinks, and no deployment uses it: the
- * place of one stays empty. It names no thing and no value of its own.
+ * For tests: a small model, a few fixed rules, that reasons in the ways the standing
+ * one does not (model.ts): through more steps than one, back to what must have been,
+ * and by all a guess was ever told, not lately only. No deployment uses it. It names no
+ * thing and no value of its own.
  */
 
 import { apply, same, type Happening } from "./guess.js";
 import type { Conclusion, Learned, Model, Question } from "./model.js";
+import { standingModel } from "./models/standing.js";
 
 /** How many steps on it goes, at most. */
 const STEPS = 8;
 const plain = ({ when, then }: Learned) => ({ when, then });
 const rate = (g: Learned): number => (g.held + 1) / (g.held + g.failed + 2);
+
+/** What a guess of the thing says by itself: of several, the one that held most often of all the times it was told. */
+function says({ of, happened, learned }: Question): Conclusion | null {
+  const all = learned.filter((g) => g.then.of === of).flatMap((g) => ((said) => (said === null ? [] : [{ g, value: said.value }]))(apply(plain(g), happened)));
+  const best = all.sort((a, b) => rate(b.g) - rate(a.g))[0];
+  return best === undefined ? null : { value: best.value, from: all.filter((x) => same(x.value, best.value)).map((x) => x.g.id) };
+}
 
 /** What was learned, applied to what it says itself: each other thing goes on as it is guessed to, until one speaks of what is asked. */
 function follows({ of, happened, learned }: Question): Conclusion | null {
@@ -42,10 +51,6 @@ function ledTo({ of, happened, learned }: Question): Conclusion | null {
 
 export const fixtureModel = (more: Partial<Model> = {}): Model => ({
   name: "a few fixed rules, for tests",
-  follows,
-  ledTo,
-  // Over all it was ever told, and not lately only.
-  weighs: ({ said, learned }) =>
-    said.map((c) => ({ c, by: Math.max(0, ...learned.filter((g) => c.from.includes(g.id)).map(rate)) })).sort((a, b) => b.by - a.by)[0]?.c ?? null,
+  concludes: (q) => says(q) ?? standingModel.concludes(q) ?? follows(q) ?? ledTo(q),
   ...more,
 });
