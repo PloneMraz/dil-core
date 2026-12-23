@@ -6,6 +6,21 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: thân trả lời mọi lệnh, và tay không nghe lệnh là một mismatch
+**Commit:** `8a857e6`
+
+Bản ghi bên dưới nêu hai chỗ còn hở: log không phân biệt được host quên báo với tay không làm, và mind không cảm nhận được rằng tay mình không nghe lệnh. Plone giao đóng cả hai ngày 2026-12-23.
+
+- **Host phải trả lời mọi lệnh** (protocol §4): bằng việc đã làm, hoặc bằng `{ by, do: null }` khi không làm gì. Tay chậm hơn vòng lặp thì khai trả lời trong bao lâu (`within`, tính theo chu kỳ hoặc mili giây); không khai thì là một chu kỳ.
+- **Sửa luật §6.4:** trước đây luật chỉ cho giữ một kỳ vọng tối thiểu cho mỗi hành động, là sẽ có gì đó trả về, và cấm dựng thêm. Nay lệnh cho một tay đã khai còn kèm một kỳ vọng nữa: tay làm đúng việc đó. Kỳ vọng này không chứa gì ngoài chính lệnh mind đã phát.
+- **Ba cách tay không nghe lệnh, log ghi khác nhau:** làm việc khác hoặc báo không làm gì là value-mismatch, có giá trị kèm theo; không trả lời là absence. Nguồn của cả ba là thân (`body:<tay>`). Làm đúng thì kỳ vọng được đáp trong im lặng.
+- **Chưa biết thì học là chưa biết:** khi lệnh còn chờ trả lời hoặc không bao giờ được trả lời, khi T2 chưa vạch xong ranh giới, hoặc khi giác quan đang dừng, mind giữ chỗ của chu kỳ đó là `{ known: false }`, không học là đã làm, cũng không học là không làm.
+- **Thân không phải nguồn kháng cự bên ngoài:** scar do tay gây ra không được tính khi xét nguồn kháng cự có đa dạng không (tiêu chí 5 và 7, tín hiệu mất đa dạng), và T6 không coi tay của agent là một Other.
+- **Đo được:** vẫn phép thử cái đèn, 600 lần trả về, tay trượt một phần ba số lần. Host báo "không làm gì" thì mind đoán đúng 591; host im lặng ở những lần trượt thì đúng 590; tay không trượt thì đúng 591. 300 lần cuối đúng cả trong mọi trường hợp, như nhau với model đứng sẵn và Geera-1.
+- **Checker** ([src/conformance/own-acts.ts](src/conformance/own-acts.ts)): mỗi lệnh cho một tay đã khai phải có kỳ vọng của nó và, khi đã hết hạn chờ, phải có câu trả lời hoặc bản ghi absence. Checker cũng nêu bao nhiêu lệnh không được trả lời.
+- **Còn lại:** báo cáo có đúng sự thật không thì chỉ host biết. Lệnh cho một tay host không khai thì không bị chặn và không có kỳ vọng này.
+- **Test:** thêm 2, tổng cộng 722.
+
 ### feat: thân báo lại việc tay đã làm, và mind học từ đó chứ không từ lệnh đã phát
 **Commit:** `8c1aaf4`
 
