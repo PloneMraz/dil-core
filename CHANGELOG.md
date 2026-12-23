@@ -6,6 +6,31 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: toàn bộ store/ là bộ nhớ, và tìm được bằng nhiều tag cùng theo thời gian
+**Commit:** `9d5e7a8`
+
+Plone nói lại ngày 2026-12-23 điều v0.3.8 đã ghi sai: toàn bộ `store/` là bộ nhớ của agent, không phải riêng `[data]`. Đây là bước 1 của thiết kế trí nhớ theo tag; bước 2 (mind dùng trí nhớ ấy để học) chưa có ở đây.
+
+- **`[event]` là lịch sử**, ghi mọi sự kiện dính tới agent. Mọi đối tượng chỉ được đọc; vòng lặp chỉ ghi thêm.
+- **`[data]` là tri thức**, nội dung có thể thay đổi. Hai datum gần giống nhau được cùng nằm trong kho, vì một nhận định có thể đúng ở nơi này, lúc này mà sai ở nơi khác, lúc khác. Không được gộp chúng hay ghi đè cái này lên cái kia chỉ vì giống nhau.
+- **Tag là để tìm lại**, không phải định nghĩa cứng. Số tag không có trần. Host gắn tag cho điều đến từ giác quan, mind gắn cho điều của mind. Tag trong `[data]` được thêm và sửa, mỗi lần đổi đều có dòng trong log.
+- **Tìm bằng nhiều tag cùng lúc và theo chu kỳ** (`StoreView.find`): tìm từ log trước, rồi đối chiếu với `[data]`. Việc này dùng một chỉ mục dựng hoàn toàn từ log (`src/store/tag-index.ts`). Chỉ mục mất, hỏng hoặc thuộc log khác thì được dựng lại. Không tag nào nằm trong đó ở dạng đọc được.
+- **Host gắn sẵn hai tag cho mỗi điều trả về:** `about` (của thứ gì) và `says` (nói gì, nếu không dài quá 64 ký tự).
+- **Log ghi cả điều đã tìm**, dù có tìm thấy hay không.
+- **Luật:** protocol §3, §9; DIL-en-v11.
+
+**Đo trên kho có mã hóa** (20.250 datum, log 278.941 dòng, lấy nhiều nhất 64 datum):
+
+| Tìm theo | Xem hết `[data]` | Qua chỉ mục |
+| --- | --- | --- |
+| Một tag phổ biến | 2.399 ms | 1,7 ms (chậm nhất 6,5) |
+| Hai tag | 2.384 ms | 2,1 ms |
+| Hai tag, hiếm và cũ | 2.385 ms | 0,7 ms |
+| Ba chu kỳ, không nêu tag | 2.331 ms | 0,7 ms |
+
+- Kết quả qua chỉ mục giống hệt khi xem hết `[data]`, kể cả khi tag bị thêm, sửa, gỡ hoặc kho được phục hồi về trước. Chỉ mục dựng lại giống chỉ mục đang dùng.
+- Cái giá: chỉ mục chiếm 7,3 MB ở cỡ kho trên. 767 test, 767 đạt.
+
 ### feat: mind học việc một thứ có đến từ chính những lần nó đến
 **Commit:** `d648c4e`
 
