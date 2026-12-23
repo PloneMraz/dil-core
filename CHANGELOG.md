@@ -6,6 +6,16 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### docs: Geera là model dựng cho agent chạy bằng dil-core, Geera-1 là bản thử nghiệm số 1
+**Commit:** `794e672`
+
+Các mục trước viết về Geera như một model chỉ để tham khảo. Plone đính chính ngày 2026-12-23.
+
+- **Đối với dil-core:** Geera là model Plone phát triển và sẽ dùng cho các agent hoạt động bằng dil-core, để dil-core chạy được mà không phụ thuộc một model thuê hay một model có sẵn dữ liệu bên ngoài. Geera-1 là bản thử nghiệm số 1, và sẽ còn nâng cấp.
+- **Đối với người đọc:** Geera-1 là để tham khảo và chạy thử.
+- **Không đổi:** code không tự đặt model nào. Người giám hộ đặt model đầu tiên (§9).
+- **Lời nhắc trong tài liệu của Geera-1:** theo §9 hiện nay, có bản tốt hơn không phải là lý do để thay model. Agent đã khởi động bằng Geera-1 sẽ ở lại với nó, nên chỉ nên dùng nó để thử.
+
 ### docs: lõi viết bằng TypeScript, model và cầu nối viết bằng ngôn ngữ nào cũng được
 **Commit:** `ebd45f9`
 
