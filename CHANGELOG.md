@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### docs: Mode-B là những gì nằm ngoài agent và có thể lệch với kỳ vọng
+**Commit:** `6ed1507`
+
+DIL chưa nhất quán về Mode-B: §2.1 chia theo nguồn, trong hay ngoài agent; §2 và luật chỉ nói đến một other-entity, tức một bên có chủ thể; còn §3 đặt ranh giới hai mode ở chỗ có hay không một Other biết phản ứng. Plone định nghĩa lại ngày 2026-12-23.
+
+- **Định nghĩa** (DIL-en-v11 §2, §8.4; protocol §3, §8.4): một nguồn thuộc Mode-B khi nó nằm ngoài agent và có thể trả về điều lệch với kỳ vọng của agent. Nó không cần có chủ thể, không cần cố ý, cũng không cần phản ứng với agent. Hòn đá hay cái đèn đều là nguồn như vậy.
+- **Hai bậc kháng cự không phải hai mode** (DIL-en-v11 §3): kháng cự không có chủ thể gặp được ở cả hai mode; Other biết phản ứng chỉ gặp ở Mode-B.
+- **T6–T8 không đổi yêu cầu, chỉ được nói rõ hơn** (DIL-en-v11 §7, §8.1; protocol §6.3, §8.1): chúng cần một Other biết phản ứng. Trước đây văn bản nói gọn là cần Mode-B, và với định nghĩa mới thì nói vậy không còn đủ.
+- **Nguồn thuộc Mode-B chưa chắc đã hãm được sự suy thoái:** điều đó do §8.3 xếp hạng. Nguồn không bao giờ đổi thì rồi sẽ bị học thuộc.
+- **Code:** chỉ sửa chú thích. Chú thích của [src/loop/recollection.ts](src/loop/recollection.ts) từng gọi việc nhớ lại scar trong log là một kênh Mode-B; đó là Mode-A, vì đến từ bên trong agent.
+- **Còn lại:** T6 trong code ([src/loop/layers/t6.ts](src/loop/layers/t6.ts)) không biết nguồn nào biết phản ứng, nên vẫn tính kháng cự của vật vô tri vào `independence_evidence`, trái với DIL-en-v11 §2.1. Chỗ này có từ trước.
+
 ### fix: kháng cự từ thân của agent thuộc về Mode-A
 **Commit:** `b43856a`
 
