@@ -17,10 +17,11 @@
  *     says what will come, it says so: the arrival was not foreseen.
  *   - **Looks** — each guess that spoke of what came is told whether it held.
  *   - **Thinks** on an expectation that failed, as many times a cycle as its
- *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL); one it was told of
- *     and did not think on is named in the cycle's record. It looks for what would
+ *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL). It looks for what would
  *     have foreseen it (finding.ts), and takes what fits what happened. It thinks
  *     on what was not foreseen in the same way, within an allowance of its own.
+ *     What gets no thought is named in the cycle's record and waits its turn: a
+ *     thought goes to what has waited longest (waiting.ts).
  *   - **Reasons** — with its model, where no guess says by itself what will come,
  *     or several say different things. A conclusion is expected by and not learned.
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
@@ -45,6 +46,7 @@ const MIND_SEAT_WORD = "T5's rule";
 import { standingModel, type Arrival, type Context, type Model, type Outcome, type Proposal, type Situation } from "./model.js";
 import { createLearning, saidOf, type Views } from "./learning.js";
 import { same } from "./guess.js";
+import { createWaiting, MATTERS, type Matter } from "./waiting.js";
 import { silenceHearing } from "./silences.js";
 import { heldOf } from "./load.js";
 
@@ -110,15 +112,15 @@ export function createMind(model: Model = standingModel): Mind {
   const commands: { cycle: number; proposal: Proposal }[] = [];
   // The cycle the mind last thought in, with how often: on what failed, and on what was not foreseen.
   let thoughtCycle = -1;
-  let onFailed = 0;
-  let onUnforeseen = 0;
+  let spent: Record<Matter, number> = { failed: 0, unforeseen: 0 };
+  const waiting = createWaiting();
   // Whatever the model sent another model while it was asked, the mind tells the
   // driver, which records it exactly as sent and as returned (v0.4.1 §9).
   let said: Parameters<PredictRule>[10];
   const tell = (): void => {
     for (const e of model.exchanged?.() ?? []) said?.(e);
   };
-  const learning = createLearning(model, tell);
+  const learning = createLearning(model, tell, waiting);
 
   // What the model proposes, commanded: with its expectation in the same act
   // where the model says one, and otherwise with the least, which the driver holds.
@@ -144,7 +146,7 @@ export function createMind(model: Model = standingModel): Mind {
     },
   });
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver, takeUp) => {
     said = sayExchange;
     const cycle = field?.t ?? 0;
     const standing = window.length > 0 ? window[window.length - 1]! : observed;
@@ -181,28 +183,47 @@ export function createMind(model: Model = standingModel): Mind {
     const value = valueOf(observed);
     const hit = foreseen && (cast === "any" || (cast !== "silence" && same(valueOf(predicted), value)));
     if (hit) held += 1;
-    if (views !== null) learning.met(entityId, saidOf(value), observed, views);
+    const id = views !== null ? learning.met(entityId, saidOf(value), observed, views) : undefined;
 
     // 3. Think, on an expectation that failed and on what was not foreseen: each
-    // as often a cycle as alertness allows. Whether it was foreseen is told by what
-    // was learned and not by what the model concluded from it, so that the mind
-    // learns the same whatever it reasons with (§6.6).
+    // as often a cycle as alertness allows, what has waited longest first. Whether
+    // it was foreseen is told by what was learned and not by what the model
+    // concluded from it, so that the mind learns the same whatever it reasons with (§6.6).
     if (cycle !== thoughtCycle) {
       thoughtCycle = cycle;
-      onFailed = 0;
-      onUnforeseen = 0;
+      spent = { failed: 0, unforeseen: 0 };
     }
     const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(field, ALERTNESS)));
     if (views !== null) {
       const known = cast !== undefined || says!.learned !== null;
       const right = cast !== undefined ? hit : says!.learned !== null && same(says!.learned.value, saidOf(value));
-      const mayThink = !right && (known ? onFailed : onUnforeseen) < allowed;
-      if (mayThink) {
-        if (known) onFailed += 1;
-        else onUnforeseen += 1;
+      const matter: Matter | null = right ? null : known ? "failed" : "unforeseen";
+      const waited = matter !== null && waiting.has(matter, entityId);
+      let left = matter !== null;
+      if (matter !== null && id !== undefined) waiting.add(matter, { of: entityId, id });
+      const turn = (m: Matter, of: string, datum: string | undefined): void => {
+        const its = m === matter && of === entityId;
+        spent[m] += 1;
         thoughts += 1;
-        learning.think(views);
-      } else if (foreseen && !hit) passOver?.({ entity_id: entityId, unit: observed, why: right ? "learned-already" : "allowance" });
+        waiting.done(m, of);
+        if (datum !== undefined) {
+          learning.think(views, datum);
+          // Named where it had been left before: what is thought on as it comes never waited.
+          if (!its || waited) takeUp?.({ entity_id: of, datum, ...(m === "unforeseen" ? { unforeseen: true } : {}) });
+        }
+        if (its) left = false;
+      };
+      for (const m of MATTERS) {
+        while (spent[m] < allowed) {
+          const next = waiting.next(m, learning.atHand, learning.cameBefore);
+          if (next === undefined) break;
+          turn(m, next.of, next.id);
+        }
+      }
+      // What came but once has nothing in it to find: it takes a thought no one waits for.
+      if (left && spent[matter!] < allowed) turn(matter!, entityId, id);
+      if (left) passOver?.({ entity_id: entityId, unit: observed, why: "allowance", ...(matter === "unforeseen" ? { unforeseen: true } : {}) });
+      else if (right && foreseen && !hit) passOver?.({ entity_id: entityId, unit: observed, why: "learned-already" });
     }
 
     // 4. Command: what the model proposes, pushed as T5's test (§6.4).

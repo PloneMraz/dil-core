@@ -93,6 +93,7 @@ function asked(
     expect: (c: Cast) =>
       void casts.push(plain({ ...c, predicted: contentOf(c.predicted), heldBy: ids(c.heldBy), builtFrom: ids(c.builtFrom) })),
     passOver: () => undefined,
+    takeUp: () => undefined,
     ...(view !== undefined
       ? {
           read: {
@@ -145,6 +146,7 @@ interface Means {
   readonly said: NonNullable<RuleArgs[10]>;
   readonly expect: NonNullable<RuleArgs[11]>;
   readonly passOver: NonNullable<RuleArgs[13]>;
+  readonly takeUp: NonNullable<RuleArgs[14]>;
 }
 
 const contentOf = (p: Predicted): unknown => (typeof p === "string" ? p : p.content);
@@ -162,7 +164,7 @@ export function tryArrival(
   return asked({ of: entityId }, views, (m) =>
     rule(
       entityId, window.map(m.copy), m.copy(observed), m.contribute, m.ask, m.write, m.test, structuredClone(field), m.read, m.record, m.said, m.expect,
-      typeof stood === "object" ? m.copy(stood) : stood, m.passOver,
+      typeof stood === "object" ? m.copy(stood) : stood, m.passOver, m.takeUp,
     ),
   );
 }

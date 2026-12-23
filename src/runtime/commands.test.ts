@@ -91,11 +91,15 @@ test("a mismatch the mind had no thought left for is named in the cycle's record
   const both = (v: string): HostCycleInput => ({ signals: [sig("panel", v), sig("lever", v)], changes: [] });
   const { daemon, events } = agent({ propose: () => null }, scriptedSource([both("x"), both("x"), both("x"), both("x"), both("x"), both("x"), both("y")]));
   while (daemon.step());
-  const [first, p, ...rest] = passed(events);
+  const [first, p, ...rest] = passed(events).filter((x) => x.unforeseen === undefined);
   assert.deepEqual(rest, []);
   assert.deepEqual(first, { cycle: 0, entity: "lever", of: "signal-0-1", why: "allowance" }, "both never met: mismatches, and one thought");
   assert.deepEqual(p, { cycle: 6, entity: "lever", of: "signal-6-1", why: "allowance" }, "both were expected again, and one thought");
   assert.ok(events.all().some((r) => r.kind === "scar" && r.datumId === "signal-6-1"), "the datum it names is the one scarred");
+  // What was left because nothing had foreseen it is named as that, and so is its turn when it comes.
+  assert.deepEqual(passed(events).filter((x) => x.unforeseen), [1, 2].map((cycle) => ({ cycle, entity: "lever", of: `signal-${cycle}-1`, why: "allowance", unforeseen: true })));
+  const turns = events.all().flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? (r.activity.takenUp ?? []).map((x) => ({ cycle: r.activity.cycle, ...x })) : []));
+  assert.deepEqual(turns, [2, 3].map((cycle) => ({ cycle, entity: "lever", of: `signal-${cycle - 1}-1`, unforeseen: true })));
   const seal = events.all().find((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.passedOver !== undefined && r.activity.cycle === 6)!;
   assert.deepEqual(deserializeEventRecord(serializeEventRecord(seal)), seal, "and the durable log keeps it");
 });
@@ -116,7 +120,7 @@ test("a silence told and not thought on is named by its record: spent thoughts, 
   while (daemon.step());
   assert.deepEqual(thoughts, ["a", "b"], "one a cycle, the one passed over next");
   // What was met for the first time is passed over too, being more than one thought's worth.
-  const got = passed(events).filter((p) => p.cycle > 0);
+  const got = passed(events).filter((p) => p.cycle > 0 && p.unforeseen === undefined);
   assert.deepEqual(got.map((p) => [p.cycle, p.entity, p.why]), [[3, "b", "allowance"], [4, "a", "thought-on-before"]]);
   for (const p of got) {
     const scar = events.all()[Number(p.of!.slice("event:".length))]!;

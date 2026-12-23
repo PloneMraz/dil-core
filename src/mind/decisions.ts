@@ -14,6 +14,17 @@ export const MIND_THOUGHTS_PER_CYCLE = 1;
  * cycle before (mind/silences.ts), so that no kind takes another's.
  */
 
+/** DECIDE@IMPL — which of what waits is thought on (mind/waiting.ts). */
+export const THOUGHT_ORDER_LAW =
+  "a thought goes to the thing that has waited longest, of those that failed what was learned and of those not foreseen, each kind apart; a thing left without one waits with its latest return, in the place it has; one that has returned but once in what the mind keeps at hand has nothing to be found in it, and gets a thought only where no other waits; what is no longer at hand waits no more" as const;
+/**
+ * Rationale (Plone, 2026-12-23): what the host lists first took every thought. A
+ * thing that turns at random is never foreseen, so with three such before it one
+ * that went round in three days was not learned in 80 returns; in turn, each of so
+ * many gets one in so many. It chooses by how long, and not by what seems worth
+ * it: nothing the mind holds says that before it has looked.
+ */
+
 /** DECIDE@IMPL — where the mind sits. */
 export const MIND_SEAT =
   "T5's rule (PredictRule): every arrival reaches it; it expects, looks, thinks, writes, and commands as T5's test" as const;

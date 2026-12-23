@@ -42,6 +42,6 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
     guesses: () => kept<GuessDatum>("guess"),
     likenesses: () => kept<AlikeDatum>("alike"),
     mind: () => mind,
-    use: (next: Model) => void (mind = createMind(next)),
+    use: (next: Model | undefined) => void (mind = createMind(next)),
   };
 }

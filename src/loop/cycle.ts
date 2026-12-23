@@ -1484,12 +1484,13 @@ export function createCycle(deps: CycleDeps): Cycle {
         }
       }
 
-      // The collisions the mind was told of and did not think on, each by the
-      // datum that collided or the record of the silence.
+      // What the mind was told of and did not think on, each by the datum that
+      // came or the record of the silence; and what it had left before and thought on now.
       const passedOver = (pass.t5.passedOver ?? []).map((p) => {
         const of = p.scar !== undefined ? `event:${p.scar}` : p.unit !== undefined ? unitDatum.get(p.unit) : undefined;
-        return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why };
+        return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why, ...(p.unforeseen === true ? { unforeseen: true as const } : {}) };
       });
+      const takenUp = (pass.t5.takenUp ?? []).map((x) => ({ entity: x.entity_id, of: x.datum, ...(x.unforeseen === true ? { unforeseen: true as const } : {}) }));
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
       // Trace, not experience: it never becomes a scar. It keeps the audit
@@ -1505,6 +1506,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             observed: pass.t5.results.map((r) => r.entity_id),
             scars,
             ...(passedOver.length > 0 ? { passedOver } : {}),
+            ...(takenUp.length > 0 ? { takenUp } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [

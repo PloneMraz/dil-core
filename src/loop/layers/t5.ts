@@ -193,6 +193,8 @@ export interface T5Output {
   readonly met?: readonly number[];
   /** The collisions the rule was told of and did not think on, as it said (`PassOver`). */
   readonly passedOver?: readonly PassOver[];
+  /** What it had left before, and thought on now. */
+  readonly takenUp?: readonly TakenUp[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
   /** What a model on trial answered, given what the rule was given (v0.4.1 §9). Nothing of it goes anywhere but the log. */
@@ -341,9 +343,11 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  * was to know whether it failed. For a thing never met it is `"none"`, cast by
  * no one: where the store holds nothing, that nothing arrives is what stands (§5).
  *
- * And it receives `passOver`, to say which collision it was told of and did not
- * think on. A rule that thinks a bounded number of times a cycle leaves some,
- * and the scar alone does not tell which: the cycle's record then says it.
+ * And it receives `passOver`, to say which collision, or which return it had not
+ * foreseen, it was told of and did not think on. A rule that thinks a bounded number
+ * of times a cycle leaves some, and the scar alone does not tell which: the cycle's
+ * record then says it. And `takeUp`, to say that one left before was thought on now:
+ * from the two, a mind that starts again knows what still waits.
  *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
@@ -364,6 +368,7 @@ export type PredictRule = ((
   expect?: ExpectFn,
   stood?: Predicted,
   passOver?: PassOverFn,
+  takeUp?: TakeUpFn,
 ) => InfoUnit | Expecting | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
@@ -390,7 +395,7 @@ export interface Exchange {
 /** The rule's telling of an exchange with its model. */
 export type ExchangeFn = (exchange: Exchange) => void;
 
-/** A collision the mind was told of and did not think on: a return (`unit`), or a silence (`scar`, the place of its record). */
+/** What the mind was told of and did not think on: a return (`unit`), or a silence (`scar`, the place of its record). */
 export interface PassOver {
   readonly entity_id: string;
   readonly unit?: InfoUnit;
@@ -400,10 +405,22 @@ export interface PassOver {
    * it began; or what failed was a conclusion, and what was learned had foreseen what came.
    */
   readonly why: "allowance" | "thought-on-before" | "learned-already";
+  /** Nothing learned had foreseen it: no collision, and left all the same. */
+  readonly unforeseen?: true;
+}
+
+/** The rule's saying so. */
+export type PassOverFn = (passed: PassOver) => void;
+
+/** A return left without a thought before, and thought on now: the thing, and the datum. */
+export interface TakenUp {
+  readonly entity_id: string;
+  readonly datum: string;
+  readonly unforeseen?: true;
 }
 
 /** The rule's saying so: the last parameter of `PredictRule`. */
-export type PassOverFn = (passed: PassOver) => void;
+export type TakeUpFn = (taken: TakenUp) => void;
 
 /** An action pushed to the region to test an expectation (§6.4). It emits nothing else. */
 export type TestFn = (action: unknown) => void;
@@ -597,6 +614,10 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
       const passOver: PassOverFn = (p) => {
         passedOver.push(p);
       };
+      const takenUp: TakenUp[] = [];
+      const takeUp: TakeUpFn = (x) => {
+        takenUp.push(x);
+      };
       if (predict.onSilence !== undefined && input.silences !== undefined && input.silences.length > 0) {
         for (const s of input.silences) heard.push(s.scar);
         predict.onSilence(input.silences, {
@@ -636,7 +657,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp);
         // And the one on trial, of the same arrival, after it: it is told nothing of what this one said.
         if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}));
         const confidence = Math.min(1, count / recurrence);
@@ -726,6 +747,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(met.length > 0 ? { met } : {}),
         ...(heard.length > 0 ? { heard } : {}),
         ...(passedOver.length > 0 ? { passedOver } : {}),
+        ...(takenUp.length > 0 ? { takenUp } : {}),
         ...(tried.length > 0 ? { tried } : {}),
       };
     },

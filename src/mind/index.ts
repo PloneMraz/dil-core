@@ -26,4 +26,4 @@ export { MIND_TAGS, type AlikeDatum, type GuessDatum, type Tally } from "./learn
 export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 // v0.4.1 §9: a model held to the digest of its files.
 export { holdFiles, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
-export { MIND_THOUGHTS_PER_CYCLE, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";
+export { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, FINDING_LAW, REASONING_LAW, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";

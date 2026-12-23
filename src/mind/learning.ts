@@ -33,6 +33,7 @@ import { MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY
 import { find, findAlike } from "./finding.js";
 import { alikeDefect, apply, guessDefect, inPlace, same, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
 import type { Conclusion, Learned, Likeness, Model, Question } from "./model.js";
+import type { Waiting, Waits } from "./waiting.js";
 import { createReasoning } from "./reasoning.js";
 
 /** The open tags every datum the mind writes carries. */
@@ -70,10 +71,14 @@ export interface Learning {
    * another guess is told by the first alone, so that no model changes what is learned.
    */
   expect(entityId: string, views: Views, reason: boolean): { readonly learned: Foreseen | null; readonly concluded: Foreseen | null };
-  /** What came. Every guess that spoke of it is told. A return the host kept out of the store teaches nothing. */
-  met(entityId: string, value: unknown, unit: InfoUnit, views: Views): void;
-  /** Look for what would have foreseen what came last, and take what fits. */
-  think(views: Views): void;
+  /** What came, and the datum it is. Every guess that spoke of it is told. A return the host kept out of the store teaches nothing, and is none. */
+  met(entityId: string, value: unknown, unit: InfoUnit, views: Views): string | undefined;
+  /** Look for what would have foreseen this return, and take what fits. */
+  think(views: Views, id: string): void;
+  /** Whether a return is among the latest, which the mind keeps at hand. */
+  atHand(waits: Waits): boolean;
+  /** And whether its thing had returned before it there: of what came once there is nothing to find yet. */
+  cameBefore(waits: Waits): boolean;
   /** A cycle in which only the agent's own writes came back: the mind ran. */
   ran(cycle: number): void;
   report(): { readonly taken: number; readonly concluded: number; readonly refused: number };
@@ -114,7 +119,7 @@ interface Spoke {
   readonly ids: readonly string[];
 }
 
-export function createLearning(model: Model, tell: () => void): Learning {
+export function createLearning(model: Model, tell: () => void, waiting: Waiting): Learning {
   // The working copy: which data are guesses and likenesses, and the latest returns with their data.
   let index = new Map<string, Held>();
   let recent: (Happening & { readonly id: string })[] = [];
@@ -127,8 +132,6 @@ export function createLearning(model: Model, tell: () => void): Learning {
   let spoke: readonly Spoke[] = [];
   let taken = 0;
   const reasoning = createReasoning(model, tell);
-  // Whether what came last is among the latest returns: what the host keeps out of the store is not.
-  let fresh = false;
 
   const read = <T>(id: string, v: Views): T | undefined => (revised.has(id) ? revised.get(id) : v.memory.read(id, LEARNED)?.payload) as T | undefined;
   const guessAt = (id: string, v: Views): GuessDatum | undefined => {
@@ -169,6 +172,7 @@ export function createLearning(model: Model, tell: () => void): Learning {
           const entity = (payload as { entity?: unknown } | null)?.entity;
           recent.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle: record.activity.cycle, id: datumId });
         }
+        waiting.replay(record.activity);
       }
       recent = recent.slice(-MIND_SHOWN);
     }
@@ -273,15 +277,18 @@ export function createLearning(model: Model, tell: () => void): Learning {
     },
     met(entityId, value, unit, v) {
       const id = v.memory.idOf(unit);
-      fresh = id !== undefined;
-      if (id === undefined) return;
+      if (id === undefined) return undefined;
       for (const s of spoke) told(s.tells, read<Tally>(s.tells, v)!, same(s.value, value), id, v);
       recent = [...recent, { of: entityId, value, cycle: v.cycle, id }].slice(-MIND_SHOWN);
+      return id;
     },
-    think(v) {
-      if (!fresh) return;
+    atHand: ({ id }) => recent.some((h) => h.id === id),
+    cameBefore: ({ of, id }) => recent.slice(0, Math.max(0, recent.findIndex((h) => h.id === id))).some((h) => h.of === of),
+    think(v, id) {
+      // As things stood when it came; what is found is then tried on all that came since, too.
+      const then = recent.slice(0, recent.findIndex((h) => h.id === id) + 1);
       let room = MIND_TAKEN_PER_THOUGHT;
-      for (const g of find(recent).slice(0, MIND_TAKEN_PER_THOUGHT)) {
+      for (const g of find(then).slice(0, MIND_TAKEN_PER_THOUGHT)) {
         if (take("guess", g.then.of, g, tryOn(g, recent), (id) => ((h) => h && formOf(h))(guessAt(id, v)), v)) taken += 1;
       }
       const guesses = ids("guess", false).flatMap((id) => ((g) => (g === undefined ? [] : [formOf(g)]))(guessAt(id, v)));
