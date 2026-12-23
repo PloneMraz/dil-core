@@ -117,8 +117,11 @@ export interface ActivityEvent {
    * reported to change, or the seal was written before this was kept. `datum`: the
    * change is an act the body reported it did, and this is the datum the report is
    * (§4, loop/acts.ts). What the mind did is read here, and nowhere else (§6.6).
+   * `cast`: the place of the expectation that report answers, born with a command.
    */
-  readonly changes?: readonly { readonly id: string; readonly value: unknown; readonly agency: AgencyTag; readonly datum?: string }[];
+  readonly changes?: readonly { readonly id: string; readonly value: unknown; readonly agency: AgencyTag; readonly datum?: string; readonly cast?: number }[];
+  /** The effectors by which a command waited for the body's answer, and had none by the end of this cycle (§6.4). Absent: none did. */
+  readonly unsaid?: readonly string[];
   /**
    * When the cycle closed, as its seal was written. With `t`, how long the cycle
    * took; with every other record's own time, where inside it the time went.
@@ -688,6 +691,7 @@ export interface ConverterDeclared {
 export interface EffectorDeclared {
   readonly id: string;
   readonly does?: readonly unknown[];
+  readonly within?: { readonly cycles?: number; readonly ms?: number };
 }
 
 /**

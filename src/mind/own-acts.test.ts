@@ -8,6 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { checkConformance } from "../conformance/checker.js";
+import { resisting } from "../conformance/first-meetings.js";
 import { readOwnActs } from "../conformance/own-acts.js";
 import type { HostDeclaration } from "../host/declaration.js";
 import type { HostCycleInput } from "../loop/cycle.js";
@@ -48,6 +49,7 @@ const reportsOf = (events: EventLog) =>
   events.all().filter((r): r is CycleSealActivity => r.kind === "activity" && r.activityKind === "cycle-seal").map((r) => (r.activity.changes ?? []).filter((c) => c.datum !== undefined).map((c) => [c.value, c.agency]));
 /** T2 draws its line at the third cycle: until then no act is known to be the agent's. */
 const DRAWN = 2;
+const NOT_KNOWN = { known: false };
 
 /** A lamp that is lit so many cycles after the button was pressed, and dark otherwise. */
 function lamp(after: number, declared: boolean, cycles = 80) {
@@ -79,9 +81,9 @@ test("what the mind has at hand of what was done it makes again from the seals",
   const cycle = (i: number) => ((h.next = PRESSED(i)), a.step(["lamp", "dark"]));
   for (let i = 0; i < 8; i++) cycle(i);
   const lived = own(h.shown);
-  // The press of cycle 0 is reported before T2 has drawn its line: it is neither done nor left undone.
+  // The press of cycle 0 is reported before T2 has drawn its line: whether it was done is not known.
   assert.ok(PRESSED(0));
-  assert.deepEqual(lived, [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [...(i === 0 ? [] : [["own act:button", PRESSED(i) ? "press" : null]]), ["own act:wheel", null]].map(([of, value]) => [i, of, value])));
+  assert.deepEqual(lived, [0, 1, 2, 3, 4, 5, 6].flatMap((i) => [["own act:button", i === 0 ? NOT_KNOWN : PRESSED(i) ? "press" : null], ["own act:wheel", null]].map(([of, value]) => [i, of, value])));
   assert.deepEqual(reportsOf(a.events), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (i > 0 && PRESSED(i - 1) ? [[press, i < DRAWN ? "UNDECIDED" : "SELF_WRITTEN"]] : [])));
   // Another mind over the same store, with nothing at hand: it reads the same.
   const whole = h.shown;
@@ -116,23 +118,63 @@ test("the body's report is a datum like any that comes, tagged and run through e
   assert.equal(a.events.all().some((r) => JSON.stringify(r).includes("body:button") && (r.kind === "scar" || (r.kind === "activity" && (r.activityKind === "expectation" || r.activityKind === "resistance-reading")))), false);
 });
 
-test("a command the hand does not carry out was not done: the mind learns from what was, and not from what it commanded", () => {
+/** A hand that slips at every third press, over a lamp that a press made lights; what it says of a slip is `slipped`. */
+function slipping(slipped: (command: unknown) => readonly unknown[]) {
   const { h, model } = hand();
-  // The hand slips at every third press, and the lamp is lit by a press that was made.
   let nth = 0;
-  let pressed = false;
-  const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON], hand: (commands) => ((pressed = commands.length > 0 && ++nth % 3 !== 0), pressed ? commands : []) });
-  let slips = 0;
+  const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON], hand: (commands) => (commands.length === 0 || ++nth % 3 !== 0 ? commands : slipped(commands[0])) });
   for (let i = 0; i < 120; i++) {
     h.next = PRESSED(i);
     // The hand moves between two cycles, before the lamp is seen: so is it here.
-    const commanded = i > 0 && PRESSED(i - 1);
-    const lit = commanded && (nth + 1) % 3 !== 0;
-    if (commanded && !lit) slips += 1;
-    a.step(["lamp", lit ? "lit" : "dark"]);
+    a.step(["lamp", i > 0 && PRESSED(i - 1) && (nth + 1) % 3 !== 0 ? "lit" : "dark"]);
   }
-  assert.ok(slips > 5);
+  const casts = a.events.all().filter((r) => r.kind === "activity" && r.activityKind === "cast" && r.of.startsWith("act:")).length;
+  const scars = a.events.all().filter((r) => r.kind === "scar" && r.event.source_id === "body:button");
+  return { a, h, casts, kinds: scars.map((r) => (r.kind === "scar" ? r.event.mismatch_kind : "")), read: readOwnActs(a.events.all()) };
+}
+const NOT_DONE = { by: "button", do: null };
+
+test("a hand that says it did nothing resists the command, and the mind learns from what was done", () => {
+  const { a, h, casts, kinds, read } = slipping(() => [NOT_DONE]);
+  assert.ok(kinds.length > 5 && kinds.every((k) => k === "value-mismatch"));
+  // The last command is made in the last cycle, and has no answer yet.
+  assert.equal(kinds.length, Math.floor((casts - 1) / 3));
+  assert.deepEqual([read.defect, read.commands, read.unanswered], [undefined, casts, 0]);
   assert.match(a.marks("lamp").slice(60), /^·+$/);
+  assert.ok(own(h.shown).every(([, , value]) => value === "press" || value === null));
+  const scar = a.events.all().find((r) => r.kind === "scar" && r.event.source_id === "body:button")!;
+  assert.ok(scar.kind === "scar");
+  const said = (x: unknown) => (x as { value: unknown }).value;
+  assert.deepEqual([said(scar.event.expected), said(scar.event.received)], [{ entity: "body:button", value: "press" }, { entity: "body:button", value: null }]);
+});
+
+test("a body that says nothing of a command is met as a silence, and whether it was done is not known", () => {
+  const { a, h, casts, kinds, read } = slipping(() => []);
+  assert.ok(kinds.length > 5 && kinds.every((k) => k === "absence"));
+  assert.deepEqual([read.defect, read.commands, read.unanswered], [undefined, casts, kinds.length]);
+  assert.equal(resisting(a.events.all(), a.events.all().filter((r) => r.kind === "scar")).some((x) => x.event.source_id === "body:button"), false, "and is no source beside the region's");
+  assert.ok(own(h.shown).some(([, , value]) => JSON.stringify(value) === JSON.stringify(NOT_KNOWN)));
+  const claim = checkConformance(a.events).results.flatMap((r) => r.claims).find((c) => c.claim.includes("the body reported"))!;
+  assert.deepEqual([claim.verdict, claim.claim.includes(`${kinds.length} of ${casts} the body never answered`)], ["pass", true]);
+  const whole = h.shown;
+  a.use({ ...standingModel, concludes: (q) => ((h.shown = q.happened), null) });
+  a.step(["lamp", "dark"]);
+  assert.deepEqual(own(h.shown).filter(([c]) => (c as number) > 60 && (c as number) < 118), own(whole).filter(([c]) => (c as number) > 60 && (c as number) < 118), "and the same when it is made again from the store");
+});
+
+test("a hand slower than the loop answers within its time, each command its own", () => {
+  const { h, model } = hand();
+  const waiting: { readonly act: unknown; readonly at: number }[] = [];
+  let now = 0;
+  const a = fixtureAgent(model, undefined, false, {
+    effectors: [{ ...BUTTON, within: { cycles: 3 } }],
+    hand: (commands) => (waiting.push(...commands.map((act) => ({ act, at: now + 2 }))), waiting.splice(0, waiting.filter((x) => x.at <= now).length).map((x) => x.act)),
+  });
+  for (; now < 14; now++) ((h.next = now === 4 || now === 5), a.step(["lamp", "dark"]));
+  // Commanded at 4 and 5, handed over at 5 and 6, reported with 7 and 8.
+  assert.deepEqual(own(h.shown).filter(([c]) => (c as number) >= 3 && (c as number) < 9).map(([, , v]) => v), [null, NOT_KNOWN, NOT_KNOWN, "press", "press", null]);
+  assert.deepEqual(readOwnActs(a.events.all()), { asked: true, commands: 2, unanswered: 0 });
+  assert.equal(a.events.all().some((r) => r.kind === "scar" && r.event.source_id === "body:button"), false);
 });
 
 test("a hand that did other than it was told is the region's doing: a return, that resists, and no act of the mind's", () => {
@@ -144,7 +186,7 @@ test("a hand that did other than it was told is the region's doing: a return, th
   assert.ok(own(h.shown).every(([, , value]) => value === null), "by its own act it did nothing");
   const whole = h.shown;
   const met = a.events.all().filter((r) => r.kind === "scar" && r.event.source_id === "body:button");
-  assert.equal(met.length, 1, "met for the first time, and not owed again");
+  assert.equal(met.length, 1, "resisted once, and not owed again");
   a.use(model);
   a.step(["lamp", "dark"]);
   assert.deepEqual(h.shown.filter((x) => x.cycle < 8), whole.filter((x) => x.cycle < 8), "and the same when it is made again from the store");
@@ -162,7 +204,7 @@ test("what was withheld was not done; what goes to the keeper is no act on the r
     h.next = i >= 2 && i < 5;
     a.step(...(sensing ? [["lamp", "dark"] as const] : []));
   }
-  const known = [[2, "press"], [3, null], [4, "press"], [5, null], [7, null], [8, null]];
+  const known = [[2, "press"], [3, null], [4, "press"], [5, null], [6, NOT_KNOWN], [7, null], [8, null]];
   assert.deepEqual(own(h.shown).filter(([cycle]) => (cycle as number) >= 2).map(([cycle, , value]) => [cycle, value]), known);
   a.use(model);
   a.step(["lamp", "dark"]);
@@ -180,9 +222,9 @@ test("the body's report answers no expectation of the region's: an act that brin
 });
 
 test("an act that cannot be written down, or that is nothing, is refused before the cycle begins", () => {
-  for (const act of [null, undefined, { by: "button", do: null }, () => 1]) {
+  for (const act of [null, undefined, () => 1, { by: "button", do: undefined }]) {
     const a = fixtureAgent(standingModel, undefined, false, { effectors: [BUTTON], hand: () => [act] });
-    assert.throws(() => a.step(["lamp", "dark"]), /what cannot be written down, or null/);
+    assert.throws(() => a.step(["lamp", "dark"]), /what cannot be written down, or nothing with no effector named/);
     assert.equal(a.events.size(), 0);
   }
 });
@@ -249,20 +291,23 @@ test("an effector that is not wholly declared, or that says what its act brings,
   refused([{ does: ["press"] }], /an effector has no name/);
   refused([BUTTON, BUTTON], /two effectors bear one name/);
   refused([{ ...BUTTON, brings: "light" }], /says "brings" of itself/);
+  refused([{ ...BUTTON, within: 3 }], /does not say how soon/);
+  refused([{ ...BUTTON, within: { cycles: 0 } }], /does not say how soon/);
   refused([{ id: "button", does: [] }], /does not list what can be done with it/);
   refused([{ id: "button", does: ["press", null] }], /null, which stands for doing nothing/);
   refused([{ id: "button", does: [{ at: 1 }, { at: 1 }] }], /lists one act twice/);
   assert.equal(checkPrecondition(host([BUTTON, { id: "mouth" }])).outcome, "qualify");
+  assert.equal(checkPrecondition(host([{ ...BUTTON, within: { ms: 500 } }])).outcome, "qualify");
 });
 
 test("a report the log does not bear out is caught", () => {
   const { h, model } = hand();
   const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON] });
   for (let i = 0; i < 5; i++) ((h.next = i === 3), a.step(["lamp", "dark"]));
-  // A loop with no daemon writes no manifest: what the host declares is put before its log.
+  // A loop with no daemon writes no manifest: what the host declares is put in place of its first record.
   const declared = (effectors: HostDeclaration["effectors"]) => ({ kind: "gap", effectors }) as unknown as LogRecord;
-  const records = [declared([BUTTON]), ...a.events.all()];
-  assert.deepEqual(readOwnActs(records), { asked: true });
+  const records = [declared([BUTTON]), ...a.events.all().slice(1)];
+  assert.deepEqual(readOwnActs(records), { asked: true, commands: 1, unanswered: 0 });
   assert.match(readOwnActs([declared([]), ...records.slice(1)]).defect!, /by button, which the host had not declared/);
   const at = records.findIndex((r) => r.kind === "activity" && r.activityKind === "cycle-seal" && r.activity.changes?.some((c) => c.datum !== undefined));
   const seal = records[at] as CycleSealActivity;
@@ -272,4 +317,6 @@ test("a report the log does not bear out is caught", () => {
   assert.match(saying((c) => ({ ...c, value: { by: "button", do: "pull" } }))!, /is said to be of another act than it is/);
   assert.match(saying((c) => ({ ...c, datum: "act-9-9" }))!, /did not enter in that cycle as a report/);
   assert.match(saying(() => null)!, /whose act it was is not said/);
+  assert.match(saying(({ cast: _, ...c }) => c)!, /neither the body's answer nor its silence/);
+  assert.match(saying((c) => ({ ...c, cast: 0 }))!, /no command by that effector still waiting/);
 });

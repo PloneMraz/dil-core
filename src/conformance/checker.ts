@@ -1037,7 +1037,7 @@ export function checkConformance(
     // v0.4.1 §4, §6.6: what the mind learns from as done, the body reported.
     const ownActs = readOwnActs(records);
     const ownActClaims: ClaimCheck[] = ownActs.asked
-      ? [claim("every act the body reported entered as a datum, by an effector the host had declared, and was told whose act it was (§4, §6.6, v0.4.1)", "trace", ownActs.defect !== undefined ? "fail" : "pass")]
+      ? [claim(`every act the body reported entered as a datum, by an effector the host had declared, and was told whose act it was; and every command by one is answered in the log, or its silence is (§4, §6.4, §6.6, v0.4.1)${ownActs.unanswered > 0 ? `: ${ownActs.unanswered} of ${ownActs.commands} the body never answered` : ""}`, "trace", ownActs.defect !== undefined ? "fail" : "pass")]
       : [];
     // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
     const agency = readAgency(records);
@@ -1340,7 +1340,7 @@ export function checkConformance(
               : namedModels.defect !== undefined
                 ? `${namedModels.defect} (§9, v0.4.1)`
               : ownActs.defect !== undefined
-                ? `${ownActs.defect} (§4, §6.6, v0.4.1)`
+                ? `${ownActs.defect} (§4, §6.4, §6.6, v0.4.1)`
               : agency.defect !== undefined
                 ? `${agency.defect} (INV-6, §6.4, v0.4.1)`
               : unheld

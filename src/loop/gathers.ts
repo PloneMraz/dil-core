@@ -17,7 +17,7 @@
 import type { MeaningChannel } from "./meaning-channel.js";
 import type { LayerIndex, ActivityEnvironment } from "./types.js";
 import type { HostCycleInput } from "./cycle.js";
-import type { ReportedAct } from "./acts.js";
+import { BODY_CHANNEL, type ReportedAct } from "./acts.js";
 import type { Emission, T2Input, T2Output } from "./layers/t2.js";
 import type { T3Input, T3Output } from "./layers/t3.js";
 import type { T4Input, T4Output } from "./layers/t4.js";
@@ -77,11 +77,17 @@ export function actsReported(t2: T2Output): readonly ReportedAct[] {
   return t2.tagged.flatMap(({ change, agency }) => (change.datum !== undefined ? [{ datum: change.datum, act: change.value, agency }] : []));
 }
 
+/** What T6 may find another in: not the agent's own hand, which resists it as the region does and is no Other. */
+export function ofOthers(results: T5Output["results"]): T5Output["results"] {
+  const ofBody = (r: T5Output["results"][number]): boolean => (r.predErr.observed?.content as { readonly channel?: unknown } | null | undefined)?.channel === BODY_CHANNEL;
+  return results.some(ofBody) ? results.filter((r) => !ofBody(r)) : results;
+}
+
 export function gatherT6(ch: MeaningChannel): T6Input {
   const t2 = mustRead<T2Output>(ch, 6, 2);
   const t5 = mustRead<T5Output>(ch, 6, 5);
   return {
-    results: t5.results,
+    results: ofOthers(t5.results),
     envPushed: new Set(
       t2.tagged.filter((t) => t.agency === "ENV_PUSHED").map((t) => t.change.id),
     ),

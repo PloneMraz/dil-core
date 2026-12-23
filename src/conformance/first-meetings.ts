@@ -4,14 +4,17 @@
  * other. But it is one the mere coming of a thing makes, once, and it shows
  * nothing of whether that thing will ever contradict the agent. So it is left out
  * where resistance is judged by how many sources it has (criteria 5 and 7): else
- * two things that came, and never resisted, would pass for two that resist.
+ * two things that came, and never resisted, would pass for two that resist. So is the
+ * agent's own body (loop/acts.ts): a hand that does not obey resists, and shows nothing
+ * of whether any but one source outside still does.
  */
 
+import { isBody } from "../loop/acts.js";
 import type { EventRecord, LogRecord } from "../store/resist-event.js";
 
 const key = (cycle: number, entity: string): string => `${cycle}:${entity}`;
 
-/** The scars that show a source resisting: all but those of a first meeting. */
+/** The scars that show a source resisting: all but those of a first meeting, and those of its own body. */
 export function resisting(records: readonly LogRecord[], scars: readonly EventRecord[]): readonly EventRecord[] {
   const first = new Set<string>();
   for (const r of records) {
@@ -20,5 +23,5 @@ export function resisting(records: readonly LogRecord[], scars: readonly EventRe
       first.add(key(r.cycleMark, r.entity));
     }
   }
-  return scars.filter((s) => s.event.mismatch_kind !== "value-mismatch" || !first.has(key(s.anchor.cycle, s.event.source_id)));
+  return scars.filter((s) => !isBody(s.event.source_id) && (s.event.mismatch_kind !== "value-mismatch" || !first.has(key(s.anchor.cycle, s.event.source_id))));
 }

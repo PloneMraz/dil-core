@@ -25,8 +25,9 @@ export interface HostSource {
    * `commands` are the actions the mind itself commanded, T5's tests (§6.4), in
    * the order it commanded them, and most cycles there are none: a host with
    * hands carries these out, and MUST report with the next cycle's input what it
-   * did by them (`HostCycleInput.acts`), each as it was done: what is not reported
-   * was not done, as far as the agent can know, and the mind learns so (§4, §6.6).
+   * did by them (`HostCycleInput.acts`), each as it was done, and of a command by which
+   * nothing was done, that nothing was: `{ by, do: null }`. One it does not answer is a
+   * silence, and the agent meets it as one (§4, §6.4, §6.6).
    *
    * Not called where nothing reaches the region: the mind or the effector is
    * stopped. What the agent addressed to its own keeper is not among them.

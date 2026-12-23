@@ -30,14 +30,14 @@
  * again from the store at a start and wherever a cycle ran without the mind.
  */
 
-import { effectorOf, isNoReturn, type ReportedAct } from "../loop/acts.js";
+import { effectorOf, isNoReturn, type BodyWord } from "../loop/acts.js";
 import type { InfoUnit } from "../loop/types.js";
 import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
 import type { OpenTags } from "../store/tags.js";
 import { MIND_FITS_LATELY, MIND_SHOWN, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY } from "./decisions.js";
 import { find, findAlike } from "./finding.js";
-import { actAs, actedNot, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
+import { actAs, actedNot, actNotKnown, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryOn, type Alike, type Guess, type Happening, type Trial } from "./guess.js";
 import type { Learned, Likeness, Model, Question } from "./model.js";
 import type { CycleSealActivity, EffectorDeclared } from "../store/resist-event.js";
 import type { Waiting, Waits } from "./waiting.js";
@@ -80,8 +80,8 @@ export interface Views {
   readonly write: WriteFn;
   /** What the host declared the agent can act by (§4): of each, that nothing was done is learned from too. */
   readonly effectors: readonly EffectorDeclared[];
-  /** What the body reported it did since the cycle before, and whose act each was (§4); undefined where no report was taken in. */
-  readonly acts: readonly ReportedAct[] | undefined;
+  /** What the body reported it did since the cycle before, whose act each was, and which commands it has not answered (§4); undefined where no report was taken in. */
+  readonly body: BodyWord | undefined;
 }
 
 export interface Learning {
@@ -167,20 +167,24 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
    * What the mind did in a cycle, after all that returned in it, since it is of what
    * comes next; and by which effector it did nothing. The body says so, with the cycle
    * after, and T2 says whose act each was: one that is not the agent's own is a return,
-   * and what is not decided yet is neither done nor left undone. An act names the datum
+   * and what is not decided yet, or not answered, is said to be not known. An act names the datum
    * its report is; that nothing was done, the seal of the cycle it was not done after.
    */
-  function did(cycle: number, seal: number | undefined, acts: readonly ReportedAct[] | undefined, effectors: readonly EffectorDeclared[]): void {
-    if (acts === undefined) return;
-    const known = acts.filter(isNoReturn);
+  function did(cycle: number, seal: number | undefined, body: BodyWord | undefined, effectors: readonly EffectorDeclared[]): void {
+    const known = (body?.acts ?? []).filter(isNoReturn);
     for (const a of known) if (a.agency === "SELF_WRITTEN") recent.push({ ...actAs(a.act), cycle, id: a.datum });
     if (seal === undefined) return;
-    for (const e of effectors) if (!known.some((a) => effectorOf(a.act) === e.id)) recent.push({ ...actedNot(e.id), cycle, id: `event:${seal}` });
+    for (const { id } of effectors) {
+      const of = known.filter((a) => effectorOf(a.act) === id);
+      if (of.some((a) => a.agency === "SELF_WRITTEN")) continue;
+      const told = body !== undefined && of.length === 0 && !body.unsaid.includes(id);
+      recent.push({ ...(told ? actedNot(id) : actNotKnown(id)), cycle, id: `event:${seal}` });
+    }
   }
   /** What the body reported in a cycle, from its seal; undefined where the senses were stopped and nothing was taken in. */
-  function reported({ changes = [], stopped = [] }: Seal): readonly ReportedAct[] | undefined {
+  function reported({ changes = [], stopped = [], unsaid = [] }: Seal): BodyWord | undefined {
     const acts = changes.flatMap(({ value, agency, datum }) => (datum !== undefined ? [{ datum, act: value, agency }] : []));
-    return acts.length === 0 && stopped.includes("sensing") ? undefined : acts;
+    return acts.length === 0 && stopped.includes("sensing") ? undefined : { acts, unsaid };
   }
 
   /** The latest returns, and of each effector its latest acts, so many of each: what is done takes no return's place. */
@@ -222,7 +226,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
       for (const [i, { seq, seal }] of seals.entries()) {
         const { cycle, admitted = [] } = seal;
         if (cycle > last) {
-          const mine = new Set((reported(seal) ?? []).filter(isNoReturn).map((a) => a.datum));
+          const mine = new Set((reported(seal)?.acts ?? []).filter(isNoReturn).map((a) => a.datum));
           for (const { datumId } of admitted) {
             if (mine.has(datumId) || recent.some((h) => h.id === datumId)) continue;
             const payload = v.memory.read(datumId, LATELY)?.payload;
@@ -237,10 +241,10 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
         if (cycle > known && cycle < v.cycle - 1 && next?.cycle === cycle + 1) did(cycle, seq, reported(next), v.effectors);
       }
       const before = seals.at(-1);
-      did(v.cycle - 1, before?.seal.cycle === v.cycle - 1 ? before.seq : undefined, v.acts, v.effectors);
+      did(v.cycle - 1, before?.seal.cycle === v.cycle - 1 ? before.seq : undefined, v.body, v.effectors);
       recent = latest();
     } else if (undone > 0) {
-      did(v.cycle - 1, undefined, v.acts, []);
+      did(v.cycle - 1, undefined, v.body, []);
       recent = latest();
     }
     known = v.cycle - 1;

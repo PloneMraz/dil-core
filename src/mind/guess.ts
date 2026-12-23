@@ -30,6 +30,11 @@ export function actAs(act: unknown): Omit<Happening, "cycle"> {
 }
 /** That nothing was done by an effector, as something that happened. */
 export const actedNot = (by: string): Omit<Happening, "cycle"> => ({ of: `${OWN_ACT}:${by}`, value: null });
+/**
+ * That it is not known whether anything was done by it. It keeps its place among what
+ * happened: left out, "the last act but one" would be another act than it is.
+ */
+export const actNotKnown = (by: string): Omit<Happening, "cycle"> => ({ of: `${OWN_ACT}:${by}`, value: { known: false } });
 
 /** A return, by what it was of and how far back: 1 is the last of that entity before the one expected. */
 export interface Back {

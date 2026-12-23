@@ -27,7 +27,7 @@ export * from "./layers/index.js";
 export { appraise, type AppraisalInput } from "./appraisal.js";
 
 // What the body did, as it reports it (v0.4.1 §4).
-export { BODY_CHANNEL, actsDefect, type ReportedAct } from "./acts.js";
+export { BODY_CHANNEL, actsDefect, type BodyWord, type ReportedAct } from "./acts.js";
 
 // What an organ recorded and what was made of it (v0.4.1 §4).
 export { INTAKE_TAG, takenDefect } from "./taken-in.js";

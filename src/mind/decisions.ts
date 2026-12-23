@@ -57,7 +57,7 @@ export const LEARNING_LAW =
 
 /** DECIDE@IMPL tag J — how what the agent did is among what the mind learns from (mind/learning.ts). */
 export const OWN_ACT_LAW =
-  "each act the body reports, and T2 tells to be the agent's own, is among what happened, after all that returned in the cycle before the report and before what returns with it, as something of the effector it names ({ by, do }) with what was done as its value, and an act that names none as a whole; an effector the host declared, of which no act is reported that is the agent's own or not yet decided, is there with null, save where the senses were stopped and no report was taken in; a report T2 tells to be another's is a return; what returns under such a name is not learned from; no return is expected of it, and no guess says it will come" as const;
+  "each act the body reports, and T2 tells to be the agent's own, is among what happened, after all that returned in the cycle before the report and before what returns with it, as something of the effector it names ({ by, do }) with what was done as its value, and an act that names none as a whole; an effector the host declared, of which no act is reported, is there with null; and with { known: false } while a command by it waits for the body's answer, or a report of it is not yet decided, or the senses were stopped and no report was taken in; a report T2 tells to be another's is a return; what returns under such a name is not learned from; no return is expected of it, and no guess says it will come" as const;
 /**
  * Rationale (Plone, 2026-12-23; §6.6): what comes may hang on what the agent did. In a
  * world where a lamp is lit by its press, the mind that left its acts out foresaw 79

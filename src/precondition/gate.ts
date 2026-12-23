@@ -281,8 +281,15 @@ function effectorDefect(effectors: NonNullable<HostDeclaration["effectors"]>): s
   if (effectors.some((e) => typeof e?.id !== "string" || e.id.length === 0)) return "an effector has no name";
   if (new Set(effectors.map((e) => e.id)).size !== effectors.length) return "two effectors bear one name";
   for (const e of effectors) {
-    const more = Object.keys(e).find((k) => k !== "id" && k !== "does");
+    const more = Object.keys(e).find((k) => k !== "id" && k !== "does" && k !== "within");
     if (more !== undefined) return `the effector ${e.id} says "${more}" of itself: a host declares an effector and what can be done with it, and nothing of what that brings (§4)`;
+    if (e.within !== undefined) {
+      const waits = Object.entries(e.within ?? {});
+      const [[unit, n] = []] = waits;
+      if (waits.length !== 1 || (unit !== "cycles" && unit !== "ms") || typeof n !== "number" || !(n > 0) || !Number.isFinite(n) || (unit === "cycles" && !Number.isInteger(n))) {
+        return `the effector ${e.id} does not say how soon a command by it is answered: a number of cycles, or of ms, above nothing`;
+      }
+    }
     if (e.does === undefined) continue;
     if (!Array.isArray(e.does) || e.does.length === 0) return `the effector ${e.id} does not list what can be done with it: where that cannot be listed, it is left out`;
     const written = e.does.map((x: unknown) => JSON.stringify(x) as string | undefined);

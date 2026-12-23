@@ -43,7 +43,7 @@
 import type { ContributeFn, HoldsUnits, LayerSpec, Snapshottable } from "../layer.js";
 import type { Expectation, InfoUnit, ModField, PredErr, Predicted, StandingExpectation, Wait } from "../types.js";
 import type { BoundInfo } from "./t4.js";
-import { isNoReturn, type ReportedAct } from "../acts.js";
+import { answered, isNoReturn, type BodyWord, type ReportedAct } from "../acts.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { Silence, SilenceRule } from "./silence.js";
 import { tryArrival, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
@@ -365,10 +365,11 @@ export function thinkerOf(rule: PredictRule | undefined): Thinker | null {
  *
  * And it receives `effectors`, what the host declared the agent can act by and what
  * each can do (v0.4.1 §4). **Why a rule needs it.** To know that it did nothing, it
- * must know what it could have done. And `acts`, what the body reported it did since
- * the cycle before, and whose act T2 told each to be; undefined where no report was
- * taken in. A report of the agent's own act is no return: no rule is asked what it
- * expects of one. One that T2 told to be the region's, the hand moved by another, is.
+ * must know what it could have done. And `body`, what the body reported it did since
+ * the cycle before, whose act T2 told each to be, and which commands it has not
+ * answered; undefined where no report was taken in. A report of the agent's own act is
+ * no return: it meets what stood for it in silence, and no rule is asked of it. One
+ * that is not, the hand that did otherwise or was moved by another, is.
  *
  * A rule that hears silences (`onSilence`) is told, before the cycle's arrivals,
  * what the cycle before found silent: a silence arrives as nothing, so no call
@@ -391,7 +392,7 @@ export type PredictRule = ((
   passOver?: PassOverFn,
   takeUp?: TakeUpFn,
   effectors?: readonly EffectorDeclared[],
-  acts?: readonly ReportedAct[],
+  body?: BodyWord,
 ) => InfoUnit | Expecting | Unforeseen) & {
   /** What the rule is, in words, for the log (`namedRule`, `lawOf`; Plone, 2026-11-19). */
   readonly law?: string;
@@ -599,6 +600,8 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
     process(input, field, emit, contribute): T5Output {
       // What the agent did itself, as its body reports it, is no return: nothing is
       // expected of it, and nothing resisted in it (INV-6).
+      const answers = answered(input.acts ?? [], input.standing ?? []);
+      const body: BodyWord | undefined = input.acts !== undefined ? { acts: input.acts, unsaid: answers.unsaid } : undefined;
       const noReturn = new Set((input.acts ?? []).filter(isNoReturn).map((a) => a.datum));
       const bound = noReturn.size === 0 ? input.bound : input.bound.filter((b) => !noReturn.has(input.idOf?.(b.unit) ?? ""));
       if (input.mindStopped) {
@@ -645,7 +648,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         emit(emitted);
         casts.push({ ...cast, emitted });
       };
-      const met: number[] = [];
+      const met: number[] = [...answers.by].filter(([datum]) => noReturn.has(datum)).map(([, s]) => s.id);
       const metNow = new Set<string>();
       // What the cycle before found silent, told before anything that arrived.
       const heard: number[] = [];
@@ -680,7 +683,9 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // An expectation that stood waiting for this entity: the return is
         // compared with it, and not with what the rule makes of the entity now.
         const named = namedIn(observed);
-        const stood = input.standing?.find((s) => "entity" in s.of && (s.of.entity === id || s.of.entity === named) && !met.includes(s.id));
+        // A report of the body's is compared with the command it answers.
+        const command = answers.by.get(input.idOf?.(observed) ?? "");
+        const stood = command ?? input.standing?.find((s) => "entity" in s.of && (s.of.entity === id || s.of.entity === named) && !met.includes(s.id));
         // Met never before, and nothing of it in the store: that nothing arrives
         // is what stood (§5), whatever the rule. What the store itself sends back it
         // holds, and what its own keeper says is no return of the region's.
@@ -696,9 +701,9 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         // The rule may report upward into the field; the contribution is bound
         // to T5, since it is T5's declared rule that made it. It may also ask
         // the store; the query is traced to T5 for the same reason.
-        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp, input.effectors, input.acts);
+        const out = predict(id, window, observed, contribute, ask, write, test, field, input.view, input.record, said, expect, awaited, passOver, takeUp, input.effectors, body);
         // And the one on trial, of the same arrival, after it: it is told nothing of what this one said.
-        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}, input.effectors, input.acts));
+        if (beside !== null) tried.push(tryArrival(beside, id, window, observed, field, awaited, input.trial ?? {}, input.effectors, body));
         const confidence = Math.min(1, count / recurrence);
         if (stood !== undefined && awaited !== undefined && "entity" in stood.of) {
           met.push(stood.id);
@@ -709,7 +714,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
           windows.set(id, nextWindow);
           counts.set(id, count + 1);
           return {
-            entity_id: stood.of.entity,
+            entity_id: stood === command ? id : stood.of.entity,
             expectation: { predicted, confidence, recurrence: count, built_from: window.slice(), held_by: stood.heldBy.slice(), held_by_declared: true },
             predErr: { observed, predicted, delta: matched ? 0 : 1, signed: "+" },
             cast: stood.id,

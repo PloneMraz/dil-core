@@ -1377,7 +1377,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       // And what changes the form of what its organs take in, before the mind reads it (v0.4.1 §4).
       const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model } }));
       // And what the mind can act by, and what each can do: never what that brings (v0.4.1 §4).
-      const effectors = (deps.host.effectors ?? []).map((e) => ({ id: e.id, ...(e.does !== undefined ? { does: structuredClone(e.does) } : {}) }));
+      const effectors = (deps.host.effectors ?? []).map((e) => ({ id: e.id, ...(e.does !== undefined ? { does: structuredClone(e.does) } : {}), ...(e.within !== undefined ? { within: { ...e.within } } : {}) }));
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.

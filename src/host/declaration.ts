@@ -111,8 +111,9 @@ export interface ReactionFaculty {
  * the agent finds that out by doing it (INV-5).
  *
  * The mind commands one by the action `{ by: <its id>, do: <one of these> }`.
- * What was done by it the host reports with the next cycle, in the same form
- * (`HostCycleInput.acts`): the mind learns from that, and not from the command.
+ * What was done by it the host reports in the same form (`HostCycleInput.acts`), and
+ * that nothing was as `{ by, do: null }`: the mind learns from that, and not from the
+ * command.
  */
 export interface EffectorFaculty {
   /** The name the mind and the log know it by. */
@@ -123,6 +124,12 @@ export interface EffectorFaculty {
    * the mind holds that it did nothing by it (mind/guess.ts).
    */
   readonly does?: readonly unknown[];
+  /**
+   * How soon the host answers a command by it (`HostCycleInput.acts`), in cycles or in
+   * time the loop ran, for a hand slower than the loop. Absent: with the next cycle's
+   * input. An answer that has not come by then is a silence (§6.4).
+   */
+  readonly within?: { readonly cycles?: number; readonly ms?: number };
 }
 
 /**

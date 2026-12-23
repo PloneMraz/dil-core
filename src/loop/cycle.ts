@@ -57,11 +57,13 @@ import type { TaggedDatum } from "../store/tags.js";
 
 import { holdsUnits, runLayer, type LayerContribution, type LayerEmission, type LayerSpec } from "./layer.js";
 import { appraise } from "./appraisal.js";
-import { actsDefect, admitReport, reportOf, reportSignal } from "./acts.js";
+import { actsDefect, admitReport, answered, commandedUnit, effectorOf, isBody, ofAct, reportOf, reportSignal } from "./acts.js";
+import { testedAct } from "./layers/t5.js";
 import { formatOf, takenApart, takenDefect } from "./taken-in.js";
 import { createMeaningChannel } from "./meaning-channel.js";
 import {
   actsReported,
+  ofOthers,
   gatherT2,
   gatherT3,
   gatherT4,
@@ -266,8 +268,9 @@ export interface HostCycleInput {
   /**
    * What the body did by the effectors the host declared, since the last cycle
    * (v0.4.1 §4; loop/acts.ts): each act as it was done, in the form a command has,
-   * `{ by, do }`. The host MUST report every one: a command whose act is not reported
-   * was not done, as far as the agent can know. Each is a datum that runs every layer,
+   * `{ by, do }`. The host MUST report every one, and answer every command: where nothing
+   * was done, by `{ by, do: null }`. A command it leaves unanswered is a silence, and
+   * what was done of it is not known. Each is a datum that runs every layer,
    * and T2 tells whose act it was; what T2 tells to be its own is what the mind learns
    * from as done (§6.6).
    */
@@ -615,7 +618,7 @@ export function createCycle(deps: CycleDeps): Cycle {
     const t5 = runLayer(layers.t5, { bound: t4.output.bound, idOf, ...(unheard ? {} : { acts: actsReported(t2.output) }), holds, ...(trial !== null ? { trial } : {}), ...(view ? { view } : {}), ...(record ? { record } : {}), ...(mindStopped ? { mindStopped } : {}), standing: standingNow, silences: silencesNow, ...(deps.effectors !== undefined ? { effectors: deps.effectors } : {}) }, field, datum);
     datum = t5.datum;
     logExit(5);
-    const t6 = runLayer(layers.t6, { results: t5.output.results, envPushed }, field, datum);
+    const t6 = runLayer(layers.t6, { results: ofOthers(t5.output.results), envPushed }, field, datum);
     datum = t6.datum;
     logExit(6);
     const t7 = runLayer(
@@ -1380,8 +1383,9 @@ export function createCycle(deps: CycleDeps): Cycle {
               collidedId,
             ),
           );
-          // A thing that came for the first time has not shown that it can contradict.
-          if (first !== true) collisionSources.add(source_id);
+          // A thing that came for the first time has not shown that it can contradict;
+          // and the agent's own hand is no source beside the region's.
+          if (first !== true && !isBody(source_id)) collisionSources.add(source_id);
           scars += 1;
           // The expecting side met the mismatch too (v0.3.5 §9): each datum the
           // expectation is moves to `scar` with its own record, carrying the same
@@ -1424,6 +1428,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       // Records one emission line naming the issuing layer (T8); register ↔.
       if (directive) emit(directive.issuing_layer, directive.committed_action, effectorStopped);
 
+      const word = answered(actsReported(pass), standing);
       // ── The expectations that stand (§6.4) ──
       // What returned was compared (T5) and what waited its whole wait is done
       // with (T7): neither stands any longer. Then what the mind cast this
@@ -1431,7 +1436,8 @@ export function createCycle(deps: CycleDeps): Cycle {
       // that went out with no expectation named carries the least one, that
       // something returns by the way it went. With the mind stopped none is cast.
       {
-        const gone = new Set<number>([...(pass.t5.met ?? []), ...(pass.t7.lapsed ?? [])]);
+        // What the body answered is answered, the mind running or not.
+        const gone = new Set<number>([...(pass.t5.met ?? []), ...(pass.t7.lapsed ?? []), ...[...word.by.values()].map((s) => s.id)]);
         standing = standing.filter((s) => !gone.has(s.id));
         const sameOf = (a: StandingExpectation["of"], b: StandingExpectation["of"]): boolean =>
           "entity" in a ? "entity" in b && a.entity === b.entity : "way" in b && a.way === b.way;
@@ -1490,6 +1496,15 @@ export function createCycle(deps: CycleDeps): Cycle {
               keeper: own,
             });
           }
+          // To command a hand is to expect that it does just that (loop/acts.ts): of every
+          // command by an effector the host declared, whatever else was expected of it.
+          for (const e of pass.emissions) {
+            const act = e.issuingLayer === 5 && !heldBack(e.action) && ownActionOf(e.action) === undefined ? testedAct(e.action) : undefined;
+            const effector = deps.effectors?.find((x) => x.id === effectorOf(act));
+            const at = emittedAt.get(e.action);
+            if (effector === undefined || at === undefined || reportOf(act).value === null) continue;
+            stand({ entity: ofAct(at) }, commandedUnit(act, now()), effector.within ?? { cycles: EXPECTATION_WAIT_CYCLES }, { emission: at, source: reportOf(act).entity });
+          }
           // The least expectation of what went out with none named.
           let outward: number | undefined;
           let toKeeper: number | undefined;
@@ -1544,7 +1559,8 @@ export function createCycle(deps: CycleDeps): Cycle {
             scars,
             ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(takenUp.length > 0 ? { takenUp } : {}),
-            ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency, ...(change.datum !== undefined ? { datum: change.datum } : {}) })) } : {}),
+            ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency, ...(change.datum !== undefined ? { datum: change.datum } : {}), ...(change.datum !== undefined && word.by.has(change.datum) ? { cast: word.by.get(change.datum)!.id } : {}) })) } : {}),
+            ...(word.unsaid.length > 0 ? { unsaid: word.unsaid } : {}),
             ...(sensingStopped || mindStopped || effectorStopped
               ? {
                   stopped: [
