@@ -4,6 +4,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-12-23
+
+### feat!: việc học thuộc hẳn về mind, model chỉ suy luận
+**Commit:** `6dbe96a`
+
+Trước đây mind hỏi model ba câu: điều gì lặp lại, lần đúng khác lần sai chỗ nào, cái gì thay được cho cái gì. Cả ba đều là việc học, nên đổi model là đổi luôn thứ agent học được. Plone chốt ngày 2026-12-23: model chỉ dùng để suy luận.
+
+- **Mind tự tìm quy luật** ([src/mind/finding.ts](src/mind/finding.ts), `FINDING_LAW`): bắt đầu từ phỏng đoán đơn giản nhất, chỉ thêm điều kiện khi va chạm. Một phỏng đoán phải đúng ít nhất hai lần, và ít nhất bằng số bước nó nhìn lại.
+- **Không cần model vẫn học:** `createMind()` giờ tự học. Trước đây nó chỉ chờ thứ vừa trả về lặp lại.
+- **Model được hỏi ba câu suy luận** ([src/mind/reasoning.ts](src/mind/reasoning.ts), `REASONING_LAW`): điều gì theo sau (`follows`), điều gì hẳn đã xảy ra (`ledTo`), và khi các phỏng đoán nói khác nhau thì cái nào có cơ sở hơn (`weighs`).
+- **Kết luận không phải điều đã học:** nó phải nêu dựa trên phỏng đoán nào, không được đưa vào thứ agent chưa gặp, và không được ghi vào kho như điều đã học. Mind có tìm phỏng đoán mới hay không là do điều đã học quyết định, không do kết luận.
+- **Số lần đúng và sai:** model được xem số của từng phỏng đoán, nhưng không được cho biết kết luận của chính nó đúng sai thế nào như một thước đo.
+- **Ghi lại:** `passedOver` có thêm lý do `learned-already`: kết luận sai, còn điều đã học thì đoán đúng.
+- **Số phỏng đoán lấy mỗi lần nghĩ** (`MIND_TAKEN_PER_THOUGHT`) giảm từ 8 xuống 1. Đã thử 1, 2, 3 và 8: mức 1 nhặt ít trùng hợp ngẫu nhiên nhất mà học không kém đáng kể.
+- **Luật:** protocol §6.6 và tag J; spec v11.
+- **Thay đổi phá vỡ:** `Model` bỏ `repeats`, `differs`, `alike`. `loadModel` từ chối model còn các hàm đó.
+- **Giới hạn đã biết:** mỗi chu kỳ chỉ có một lượt nghĩ cho những gì không lường trước, nên một thứ ngẫu nhiên đến trước có thể làm thứ có quy luật đến sau học rất chậm. Người đề xuất hành động (`propose`) vẫn là model, chưa chốt.
+- **Kiểm chứng:** 687 test qua.
+
 ## [Unreleased] — 2026-12-22
 
 ### feat!: khóa cấp theo ủy quyền không tồn tại lâu hơn ủy quyền đó
