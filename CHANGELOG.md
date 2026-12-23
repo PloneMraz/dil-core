@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat!: toàn bộ suy luận thuộc về model, có một model tối thiểu đi kèm
+**Commit:** `51ba94f`
+
+Trước đây mind tự chọn giữa các phỏng đoán của nó, và chỉ hỏi model khi không phỏng đoán nào lên tiếng hoặc chúng nói khác nhau. Cách chia này đến từ dil-arc3, nơi model là model ngôn ngữ và chỉ được hỏi khi không gì khác thấy trước được một bước. Như vậy có hai nơi suy luận, và model tốt hơn chỉ cải thiện được một nơi. Plone quyết ngày 2026-12-23: đưa toàn bộ suy luận về model.
+
+- **Một câu hỏi duy nhất** (`Model.concludes`, [src/mind/reasoning.ts](src/mind/reasoning.ts)): điều gì sẽ đến. Model tự lo cách đi tới câu trả lời. Mind không tự kỳ vọng gì từ điều đã học bên cạnh câu trả lời đó.
+- **Việc học vẫn của mind** ([src/mind/learning.ts](src/mind/learning.ts)): mind vẫn đem từng phỏng đoán đối chiếu với điều trả về. Nó tìm phỏng đoán mới khi không phỏng đoán đáng tin nào nói đúng, nên model không ảnh hưởng tới điều học được.
+- **Model không được giữ lại điều đã học:** nếu một phỏng đoán đã nói điều sẽ đến mà model không cho kết luận dùng được, lần trả về đó được ghi là không lường trước, kèm tên các phỏng đoán đã lên tiếng (`keptBack`). Mind không trả lời thay. Bộ kiểm tuân thủ đọc được trường này.
+- **Model đứng tạm** ([src/mind/models/standing.ts](src/mind/models/standing.ts), `STANDING_MODEL_LAW`): khi chưa ai đặt model, một luật ngắn suy luận thay, theo phỏng đoán gần đây đúng nhiều nhất, chỉ đi một bước. Đây chính là luật mind vẫn dùng trước giờ. Nó là một phần của bản cài đặt, không phải model đầu tiên theo §9: nhật ký vẫn ghi là chưa đặt model nào, và người giám hộ vẫn đặt được model đầu tiên một lần.
+- **Luật:** protocol §6.6, §9, tag I và J; spec v11.
+- **Thay đổi phá vỡ:** `Model` bỏ `follows`, `ledTo`, `weighs`, và bắt buộc có `concludes`. `loadModel` từ chối model không có hàm này. Kiểu `Dispute` không còn.
+- **Số đo**, cùng 22 thế giới như mục dưới, model đứng tạm: thế giới có quy luật 3184 đúng, 312 sai (trước thay đổi này: 3193 và 305); thế giới ngẫu nhiên gần như không đổi. Mức giảm nhỏ đến từ cách mới để biết khi nào cần tìm thêm.
+- **Kiểm chứng:** 696 test qua.
+
 ### fix: phỏng đoán chỉ được nhận khi bằng chứng mạnh hơn sự may rủi
 **Commit:** `2b9447c`
 
