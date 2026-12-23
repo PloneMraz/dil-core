@@ -47,7 +47,7 @@ export const GUESS_FORM =
 
 /** DECIDE@IMPL tag J — when the mind takes a guess, tells it, reasons from it, and looks for another. */
 export const LEARNING_LAW =
-  "a guess is taken where, of the latest times it would have spoken in what the mind keeps at hand, it held more often than it failed; each return it spoke of is told as held or failed, and a likeness, where no guess of the thing's own that is reasoned from speaks, of each guess it carries over; one that held more often than it failed lately is reasoned from; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; another is looked for where none that is reasoned from said by itself what came; the tally chooses what is reasoned from, and never an action" as const;
+  "a guess is taken where, of the latest times it would have spoken in what is remembered of the thing (MIND_SHOWN), it held more often than it failed; each return it spoke of is told as held or failed, and a likeness, where no guess of the thing's own that is reasoned from speaks, of each guess it carries over; one that held more often than it failed lately is reasoned from; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; another is looked for where none that is reasoned from said by itself what came; the tally chooses what is reasoned from, and never an action" as const;
 /**
  * Rationale: §6.6, INV-8. The region's returns do the telling; the tally is fit
  * against them, no score against a standard, and no end: an agent that acted to
@@ -71,7 +71,7 @@ export const OWN_ACT_LAW =
 
 /** DECIDE@IMPL tag J — how what did not come is among what the mind learns from (mind/coming.ts). */
 export const COMING_LAW =
-  "each silence of a thing that could have come, whatever was expected of it, is among what happened, as something of coming:<the thing> with false, after all that returned in the cycle that found it and before what was done then; and each return, there with true, before what it said, where the thing has been silent in what is kept, and otherwise only where what is asked or looked for is whether that thing comes; that a thing never silent comes is told to a guess that never failed not at each return but at its first silence, of every return in what is kept, all at once; whether a thing comes is guessed of apart from what it says, by the same rules, and has thoughts of its own; the silence of a way an act went out by is of no thing, and the body's missing word is told among the acts; what returns under such a name is not learned from" as const;
+  "each silence of a thing that could have come, whatever was expected of it, is among what happened, as something of coming:<the thing> with false, after all that returned in the cycle that found it and before what was done then; and each return, there with true, before what it said, where the thing has been silent in what is remembered, and otherwise only where what is asked or looked for is whether that thing comes; that a thing never silent comes is told to a guess that never failed not at each return but at its first silence, of every return remembered, all at once; whether a thing comes is guessed of apart from what it says, by the same rules, and has thoughts of its own; the silence of a way an act went out by is of no thing, and the body's missing word is told among the acts; what returns under such a name is not learned from" as const;
 /**
  * Rationale (Plone, 2026-12-23; §6.4, §6.6): a lamp that is out for good and returned nothing was
  * found silent every cycle, and after 170 of them the mind still concluded that a
@@ -163,14 +163,28 @@ export const MIND_FITS_LATELY = 4;
  * and at once where nothing speaks against it. Tunable, NOT derived.
  */
 
-/** DECIDE@IMPL tag J — how many of the latest returns, of the latest silences, and of each effector's latest acts, the mind keeps at hand, looks for guesses in, and reasons from. */
+/** DECIDE@IMPL tag J — of a thing thought of, how many of the latest times it came are remembered, with what stood around each. */
 export const MIND_SHOWN = 64;
 /**
- * Rationale: long enough for a regularity among a few things to come round some
- * times, short enough that a guess is tried on all of it at each thought. What
- * recurs only beyond it is not learned. Acts are counted apart, so that an agent with
- * many effectors keeps as many returns as one with none. Tunable, NOT derived.
+ * Rationale: long enough for a regularity to come round some times, short enough that
+ * a guess is tried on all of it at each thought. Until 2026-12-23 it was so many returns
+ * of all things together: each thing beside the one thought of took from what was known
+ * of it. Beside a lamp and its button, with 0, 3, 7 and 15 things that never change, the mind
+ * then knew 100, 100, 39 and 49 in a hundred of what the lamp would do, and now all of it
+ * each time; half of that is had by guessing. What recurs only beyond it is not learned. Tunable, NOT derived.
  */
+
+/** DECIDE@IMPL tag J — how much of what happened lately the mind keeps at hand to remember from, whatever it is of: returns, silences and acts. */
+export const MIND_AT_HAND = 2048;
+/**
+ * Rationale: a copy of the store kept in RAM is bounded (store law). With sixteen things
+ * that return each cycle it is some hundred and twenty cycles, twice what is remembered of any
+ * of them; a thing that comes more rarely than one cycle in two is then remembered for
+ * fewer times than MIND_SHOWN. To go further back is the store's to answer, by tags, and
+ * is not built. Tunable, NOT derived.
+ */
+/** How many cycles' seals one read of the record asks for, where the mind makes again what it keeps at hand. */
+export const MIND_SEALS_AT_ONCE = 64;
 
 /** DECIDE@IMPL tag J — how many guesses, and how many likenesses, one act of thinking takes: the best first. */
 export const MIND_TAKEN_PER_THOUGHT = 1;

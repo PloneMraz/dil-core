@@ -241,12 +241,13 @@ test("nothing the region returns is taken for an act of the agent's (INV-6)", ()
   assert.deepEqual(own(h.shown).map(([, , value]) => value), [null, null, null, null, null, null], "nor when it is made again from the store");
 });
 
-test("what was done takes no return's place among the latest", () => {
+test("what was done takes no return's place: of a lamp, its latest returns are remembered, and what was done around each", () => {
   const { h, model } = hand();
   const a = fixtureAgent(model, undefined, false, { effectors: [BUTTON, { id: "wheel" }] });
   for (let i = 0; i < MIND_SHOWN + 10; i++) a.step(["lamp", "dark"]);
   const per = (of: string) => h.shown.filter((x) => x.of === of).length;
-  assert.deepEqual([per("lamp"), per("own act:button"), per("own act:wheel")], [MIND_SHOWN, MIND_SHOWN, MIND_SHOWN]);
+  // What was done after the return before the first of them is among it: it is what that one came of.
+  assert.deepEqual([per("lamp"), per("own act:button"), per("own act:wheel")], [MIND_SHOWN, MIND_SHOWN + 1, MIND_SHOWN + 1]);
 });
 
 const host = (effectors?: HostDeclaration["effectors"]): HostDeclaration => ({

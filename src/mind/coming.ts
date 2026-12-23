@@ -28,7 +28,7 @@
  */
 
 import { isBody, isOfAct } from "../loop/acts.js";
-import { MIND_SHOWN } from "./decisions.js";
+import { MIND_AT_HAND, MIND_SHOWN } from "./decisions.js";
 import { isOwnAct, type Happening } from "./guess.js";
 
 const COMING = "coming:";
@@ -47,16 +47,40 @@ export const placeIn = (kept: readonly Kept[], { of, id }: { readonly of: string
 
 /**
  * What the mind keeps at hand, with what is told by it of the things that have been
- * silent: that they came, each time they did. Where as many silences are kept as may be,
- * those before are gone, and it is told only from there on. Of a thing never silent it is
+ * silent: that they came, each time they did. Of a thing never silent it is
  * told only where that is what is `asked`: always the same, it would say nothing of anything
  * else, and stand in the way of what does.
  */
 export function withComings(kept: readonly Kept[], asked?: string): readonly Kept[] {
-  const silences = kept.filter((h) => isComing(h.of));
-  const silent = new Set(silences.map((h) => h.of));
+  const silent = new Set<string>();
+  for (const { of } of kept) if (isComing(of)) silent.add(of);
   if (asked !== undefined && isComing(asked)) silent.add(asked);
   if (silent.size === 0) return kept;
-  const from = silences.length >= MIND_SHOWN ? kept.indexOf(silences[0]!) : 0;
-  return kept.flatMap((h, i): Kept[] => (i >= from && silent.has(comingOf(h.of)) ? [{ ...h, of: comingOf(h.of), value: true }, h] : [h]));
+  const out: Kept[] = [];
+  for (const h of kept) {
+    const coming = comingOf(h.of);
+    if (silent.has(coming)) out.push({ of: coming, value: true, cycle: h.cycle, id: h.id });
+    out.push(h);
+  }
+  return out;
+}
+
+/** Of what happened, what the mind keeps at hand: the latest of it, unbroken, whatever it is of. */
+export const atHandOf = (happened: readonly Kept[]): readonly Kept[] => (happened.length > MIND_AT_HAND ? happened.slice(-MIND_AT_HAND) : happened);
+
+/**
+ * What is remembered of what is at hand to think of one thing (Plone, 2026-12-23: what
+ * bears on the matter, and not what came last): the latest times it came, `MIND_SHOWN`
+ * of them, and all that stood around each, from when it had come the time before. So
+ * how far back the mind looks hangs on the thing thought of, and on nothing else that
+ * happens to return: with seven things that never change beside a lamp, the mind had
+ * eight cycles at hand and knew no better than chance what its button does.
+ * Of `coming:<a thing>`, the times are those it came and those it was silent.
+ */
+export function rememberedOf(kept: readonly Kept[], of: string): readonly Kept[] {
+  const thing = isComing(of) ? of.slice(COMING.length) : of;
+  let left = MIND_SHOWN;
+  let i = kept.length - 1;
+  for (; i >= 0; i--) if ((kept[i]!.of === of || kept[i]!.of === thing) && left-- === 0) break;
+  return withComings(i < 0 ? kept : kept.slice(i + 1), of);
 }

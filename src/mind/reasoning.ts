@@ -40,6 +40,9 @@ function rests(c: Conclusion, q: Question): boolean {
   return typeof c.value === "number" && Number.isFinite(c.value) && guesses.some((g) => "plus" in g.then);
 }
 
+/** A copy of a value. Most are a word or a number, and to clone those as if they held others took over half the time the mind thinks. */
+const copyOf = (value: unknown): unknown => (value !== null && typeof value === "object" ? structuredClone(value) : value);
+
 /** `tell`: called after each asking, for what the model sent another (§9). */
 export function createReasoning(model: Model, tell: () => void): Reasoning {
   let concluded = 0;
@@ -48,13 +51,19 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
   /** The model works on a copy: what it does with what it is shown reaches nothing else the mind holds. */
   function conclude(question: Question): Conclusion | null {
     if (question.learned.length === 0) return null;
-    const answer = model.concludes(structuredClone(question));
+    const { of, happened, learned, likenesses } = question;
+    const answer = model.concludes({
+      of,
+      happened: happened.map((h) => ({ of: h.of, value: copyOf(h.value), cycle: h.cycle })),
+      learned: structuredClone(learned),
+      likenesses: structuredClone(likenesses),
+    });
     tell();
     if (answer === null || answer === undefined) return null;
     if (typeof answer !== "object" || !("value" in answer) || !Array.isArray(answer.from) || answer.from.length === 0 || !answer.from.every((x) => typeof x === "string")) {
       throw new ModelAnswerError("it says a value, and from which of what was learned");
     }
-    const c: Conclusion = { value: structuredClone(answer.value), from: [...new Set(answer.from)] };
+    const c: Conclusion = { value: copyOf(answer.value), from: [...new Set(answer.from)] };
     if (!rests(c, question)) {
       refused += 1;
       return null;
