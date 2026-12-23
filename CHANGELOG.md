@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### fix: T2 nhận ra việc agent tự làm, và log giữ nhãn của từng thay đổi
+**Commit:** `65a320a`
+
+Plone hỏi hành động của agent có đi qua T2 như hành động tự thân không, và câu hỏi đó làm lộ ra lỗi. Plone duyệt cách sửa ngày 2026-12-23.
+
+- **Lỗi thứ nhất:** T5 phát lệnh trong một lớp bọc nội bộ (`{ kind: "test", action }`), còn host nhận lệnh đã bỏ lớp bọc. T2 so thay đổi với dạng còn bọc, nên khi host báo lại đúng việc đã làm thì T2 gắn nhãn `ENV_PUSHED`, tức là do region gây ra. Nay T2 so được với cả hai dạng.
+- **Lỗi thứ hai, tìm thấy khi sửa lỗi thứ nhất:** cửa sổ so khớp chỉ giữ 8 lần phát gần nhất và đếm cả những lần mind ghi vào store. Trong phép thử với 12 thứ cùng trả về, 16 trên 20 việc agent tự làm bị gắn nhãn sai, kể cả khi host báo ở dạng còn bọc. Nay mọi lần phát của chu kỳ trước đều được so, bao nhiêu cũng vậy, và việc ghi vào store không chiếm chỗ trong cửa sổ. Phép thử đó nay đúng 20 trên 20.
+- **Nhãn vào log:** con dấu của mỗi chu kỳ ghi từng thay đổi kèm nhãn của nó (trường mới `changes`). Trước đây nhãn chỉ tồn tại trong lúc chạy. Trong hai phép đo 200 chu kỳ, phần này chiếm 2% và 3% dung lượng log.
+- **Checker** ([src/conformance/agency.ts](src/conformance/agency.ts)): không thay đổi nào còn `UNDECIDED` sau khi ranh giới đã được vạch; việc agent phát ra ở chu kỳ trước không được nói là của bên khác; nhãn `SELF_WRITTEN` và `HOST_REACTED` phải có lần phát hoặc phản ứng tương ứng trong log. Log cũ chưa có trường này thì không bị hỏi.
+- **Khai báo:** cách so khớp là một lựa chọn được khai trong manifest (`AGENCY_MATCH`).
+- **Luật:** protocol v0.4.1 §6.3 T2, §6.4, §9, §13 tiêu chí 6, và spec v11.
+- **Còn lại:** nhãn là của thay đổi mà host báo về. Việc agent đã làm mà host không báo thì không có nhãn nào.
+- **Test:** thêm 5, tổng cộng 714.
+
 ### feat: host khai báo agent làm được gì, và mind học cả từ việc mình làm lẫn việc không làm
 **Commit:** `2295c95`
 
