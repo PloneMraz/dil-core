@@ -47,6 +47,8 @@ interface Held {
   readonly condition: Condition;
   readonly reach: number;
   readonly at: readonly boolean[];
+  /** Of how many values the one it names was chosen: 1 where there was no choice. */
+  readonly among: number;
 }
 
 const key = (value: unknown): string => JSON.stringify(value) ?? "undefined";
@@ -101,9 +103,10 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
   const things = [of, ...[...places.keys()].filter((x) => x !== of).sort((a, b) => place({ of: b, back: 1 }, now)! - place({ of: a, back: 1 }, now)!)];
 
   /** A condition that holds now, at each of the times: false where it fails or cannot be read. */
-  const held = (condition: Condition, reach: number, test: (left: number, right: number) => boolean): Held => ({
+  const held = (condition: Condition, reach: number, test: (left: number, right: number) => boolean, among = 1): Held => ({
     condition,
     reach,
+    among,
     at: times.map((time) => {
       const left = place(condition, time);
       const right = "value" in condition.to ? -1 : place(condition.to, time);
@@ -145,11 +148,13 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
       const often = new Map<string, number>();
       for (const p of then) often.set(keys[p]!, (often.get(keys[p]!) ?? 0) + 1);
       const most = then.reduce((a, b) => (often.get(keys[b]!)! > often.get(keys[a]!)! ? b : a));
-      out.push(held({ ...term, is: "different", to: { value: happened[most]!.value } }, term.back, (l) => keys[l] !== keys[most]));
+      // Any other value it ever had could have been the one named.
+      const others = new Set(seen.flatMap((p) => (p === undefined || keys[p] === keys[at] ? [] : [keys[p]!])));
+      out.push(held({ ...term, is: "different", to: { value: happened[most]!.value } }, term.back, (l) => keys[l] !== keys[most], others.size));
       const value = number(at);
       if (value === undefined) continue;
-      const others = then.map(number).filter((x): x is number => x !== undefined);
-      const [below, above] = [others.filter((x) => x < value), others.filter((x) => x > value)];
+      const numbers = then.map(number).filter((x): x is number => x !== undefined);
+      const [below, above] = [numbers.filter((x) => x < value), numbers.filter((x) => x > value)];
       if (below.length > 0) ((m) => out.push(held({ ...term, is: "more", to: { value: m } }, term.back, (l) => (number(l) ?? -Infinity) > m)))(Math.max(...below));
       if (above.length > 0) ((m) => out.push(held({ ...term, is: "less", to: { value: m } }, term.back, (l) => (number(l) ?? Infinity) < m)))(Math.min(...above));
     }
@@ -157,9 +162,9 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
   }
 
   const chances = chancesOf(times.map((t) => keys[t]!));
-  /** What a guess that says this is set against, with so many conditions, reaching so far. */
-  function against(then: Then, conditions: number, reach: number): Against {
-    const cost = costOf(reach, conditions + ("as" in then ? 1 : 0), things.length);
+  /** What a guess that says this is set against, with so many conditions, reaching so far, the values they name chosen out of so many in all. */
+  function against(then: Then, conditions: number, reach: number, among = 1): Against {
+    const cost = costOf(reach, conditions + ("as" in then ? 1 : 0), things.length, among);
     if (!("as" in then)) return { chance: conditions === 0 ? chances.any : chances.value(key(then.value)), cost };
     const { plus } = then;
     if (plus === undefined) return { chance: chances.as, cost };
@@ -171,26 +176,28 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     let best: Found | null = null;
     let conditions: readonly Condition[] = [];
     let reached = reach;
+    let among = 1;
     let speaks = right.map((x) => x !== null);
     const spokeAt = (at: readonly boolean[]): boolean[] => right.filter((_, i) => at[i]).map((x) => x === true);
-    const judge = (): Fit | null => takenOf(spokeAt(speaks), against(then, conditions.length, reached));
+    const judge = (): Fit | null => takenOf(spokeAt(speaks), against(then, conditions.length, reached, among));
     const plain = judge();
     if (plain !== null) best = { guess: { when: [], then }, reach: reached, ...plain };
     for (;;) {
       const wrong = times.flatMap((_, i) => (speaks[i] && right[i] === false ? [i] : []));
       if (wrong.length === 0) return best;
-      let next: (Fit & { readonly reach: number; readonly at: readonly boolean[]; readonly condition: Condition }) | null = null;
+      let next: (Fit & { readonly reach: number; readonly at: readonly boolean[]; readonly chosen: Held }) | null = null;
       for (const c of [...alike, ...standing, ...apart(wrong)]) {
         if (!wrong.some((i) => !c.at[i])) continue;
         const at = speaks.map((x, i) => x && c.at[i]!);
         const far = reached + c.reach;
         // Not yet to be taken, perhaps: one more condition may make it so.
-        const fit = { ...fitOf(spokeAt(at), against(then, conditions.length + 1, far)), reach: far };
+        const fit = { ...fitOf(spokeAt(at), against(then, conditions.length + 1, far, among * c.among)), reach: far };
         if (fit.held < 2) continue;
-        if (next === null || better(fit, next)) next = { ...fit, at, condition: c.condition };
+        if (next === null || better(fit, next)) next = { ...fit, at, chosen: c };
       }
       if (next === null) return best;
-      conditions = [...conditions, next.condition];
+      conditions = [...conditions, next.chosen.condition];
+      among *= next.chosen.among;
       reached = next.reach;
       speaks = [...next.at];
       const fit = judge();

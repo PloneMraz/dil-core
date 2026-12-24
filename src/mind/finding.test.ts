@@ -86,6 +86,21 @@ test("a thing without order is mostly not foreseen, rather than guessed at", () 
   assert.ok(unforeseen / 800 > 0.5, `${unforeseen} of 800 not foreseen`);
 });
 
+test("what a condition leaves out is paid for by as many values as it was chosen out of", () => {
+  // A sky that rains two days in five and else says something new each day: nothing tells what it says next.
+  let leavesOut = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const r = chance(seed);
+    const a = fixtureAgent(undefined);
+    for (let i = 0; i < 150; i++) a.step(["sky", r() < 0.4 ? "rain" : `once-${i}`]);
+    leavesOut += a.guesses().filter((g) => g.when.some((c) => c.is === "different")).length;
+  }
+  // Where the choice was free: 54, each "different from" one day or another.
+  assert.ok(leavesOut < 15, `${leavesOut} guesses of eight lives`);
+  // Of eight values three doublings; of one there is no choice.
+  assert.deepEqual([costOf(3, 1, 2, 8), costOf(3, 1, 2, 1)], [7, costOf(3, 1, 2)]);
+});
+
 test("what comes by chance is not learned as if it had an order, and what holds nine times in ten is still expected", () => {
   let [failed, guesses] = [0, 0];
   for (const seed of [1, 2, 3]) {

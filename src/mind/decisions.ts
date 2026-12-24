@@ -87,7 +87,7 @@ export const COMING_LAW =
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
 export const FINDING_LAW =
-  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
+  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand, and for each value a condition says something is different from, as many as tell apart the other values that thing had there; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
 /**
  * Rationale (Plone, 2026-12-23): finding is part of learning, so it does not go
  * by the model: a change of model must not change what the agent is able to
@@ -100,6 +100,10 @@ export const FINDING_LAW =
  * What this rule does not look for is not learned: two conditions of which neither
  * helps alone, for one. Nor is what cannot be told from chance in so few returns
  * (MIND_SHOWN): a rule that holds seven times in ten is often not found.
+ * The value a thing is different from was not paid for until 2026-12-24: of a sky that said
+ * something new on most days, "different from what it said on the 26th" was one condition as cheap as
+ * another though it was chosen out of dozens, and with a longer memory the mind took such
+ * for rules. That it is the same as something is no choice: it is what it says now.
  */
 
 /** DECIDE@IMPL tag J — what a rule is taken to be like before it is tried: as if it had held so often, and failed so often. */

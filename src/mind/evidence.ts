@@ -35,8 +35,8 @@ export function evidence(held: number, failed: number, chance: number): number {
   return rule - held * Math.log2(chance) - failed * Math.log2(1 - chance);
 }
 
-/** What a guess costs: a doubling for each step it reaches back, and for each thing it had to choose, as many as there were things to choose from. */
-export const costOf = (reach: number, chosen: number, things: number): number => reach + chosen * Math.log2(things);
+/** What a guess costs: a doubling for each step it reaches back, and for each thing it had to choose, as many as there were things to choose from; and for the values it names, as many as they were chosen out of. */
+export const costOf = (reach: number, chosen: number, things: number, among = 1): number => reach + chosen * Math.log2(things) + Math.log2(among);
 
 /** How often each kind of guess is right of a thing by chance alone, by what the thing returned. */
 export interface Chances {
