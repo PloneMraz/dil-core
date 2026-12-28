@@ -14,7 +14,7 @@
 
 import type { DataStore } from "./data-store.js";
 import type { EventLog } from "./event-log.js";
-import type { ModelDeclared, ModelStepBy } from "./resist-event.js";
+import type { BridgeDeclared, ModelDeclared, ModelStepBy } from "./resist-event.js";
 import { displayName, eventDisplayName } from "./display-name.js";
 
 /** Render an epoch-ms timestamp as HH:mm:ss UTC (the wall-clock of the event). */
@@ -30,6 +30,10 @@ function thinking(models: readonly ModelDeclared[] | undefined): string {
   if (models.length === 0) return " · no model set up in thought's place";
   return models.map((m) => ` · thinks with ${m.name}, ${m.digest !== undefined ? `sha256 ${m.digest.slice(0, 12)}…` : "held to nothing"}`).join("");
 }
+
+/** The bridges of thought's a start names (v0.4.1 §6.6), where it has any. */
+const bridged = (bridges: readonly BridgeDeclared[] = []): string =>
+  bridges.map((b) => ` · bridge at ${b.channel}, ${b.digest !== undefined ? `sha256 ${b.digest.slice(0, 12)}…` : "held to nothing"}`).join("");
 
 /** Who took a step of a model's replacement (v0.4.1 §9). */
 const stepBy = (by: ModelStepBy): string =>
@@ -123,7 +127,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       return `  #${i}  [part] ${r.part} ${r.running ? "runs" : "stopped"} from cycle ${r.cycle} ${clock(r.t)}`;
     }
     if (r.kind === "gap") {
-      return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}${thinking(r.models)}`;
+      return `  #${i}  [gap] the loop did not run from ${clock(r.lastAt)} to ${clock(r.startedAt)}${thinking(r.models)}${bridged(r.bridges)}`;
     }
     if (r.kind === "model-report") {
       const on = [...r.evidence.records.map((n) => `#${n}`), ...(r.evidence.runs ?? []).map((x) => `run ${JSON.stringify(preview(x.run))} gives ${JSON.stringify(preview(x.gives))}`)].join(", ");
@@ -151,7 +155,7 @@ export function inspectEventLog(log: Pick<EventLog, "all">): string {
       return `  #${i}  [law] judged by protocol ${r.protocol} (schema ${r.schemaVersion}) from here on, by ${r.from} before ${clock(r.t)}`;
     }
     if (r.kind === "manifest") {
-      return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}${thinking(r.models)}`;
+      return `  #${i}  [manifest] protocol=${r.protocol} schema=${r.schemaVersion} · DECIDE@IMPL: ${Object.keys(r.decisions).join(", ")} ${clock(r.t)}${thinking(r.models)}${bridged(r.bridges)}`;
     }
     switch (r.activityKind) {
       case "cycle-seal":

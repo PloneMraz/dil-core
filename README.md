@@ -35,7 +35,7 @@ If a design ever has the loop's mechanism authoring output to the world, command
 
 ## Status
 
-All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except its §6.6 on thought's bridges (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **723 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
+All seven build stages are implemented, and the codebase implements **protocol v0.4.1**, the current one, except the bounds of language in its §6.6 (*Deferred*, below, says what is built, what is not, and what is left to a deployment): **787 tests, 0 failures.** The store's claim is `0.4.1` and its tag schema 7. A store written under `0.4.0` is continued: its claim is advanced, its log says from which record on v0.4.1 holds, and an earlier version of this codebase no longer runs it. A store written under `0.3.5` is not run (a clean non-start), and can still be read and audited.
 
 A short quick-start run scores **4 pass / 3 partial / 0 fail** against the seven §13 conformance criteria; a longer run with diverse resistance sources scores **6 pass / 1 partial / 0 fail**, read by an independent auditor from the durable `[event]` log on disk. Every partial is honest and derived, not attested:
 
@@ -91,6 +91,45 @@ Once a model stands in the log, neither the guardian nor the agent replaces it a
 - Until the start in step 6, either may answer `agree: false`, and what was agreed falls. Until then the old model still starts.
 - A trial lasts for one run of the daemon. After a restart, call `tryModel` again; the time it ran before still counts.
 - Know what you load to be tried: its answers go only into the log, but its code runs in the daemon's process.
+
+## Bridges
+
+What a sense brings in is changed into the form thought works on by a *bridge* (protocol §6.6). **dil-core carries none.** It is the mechanism an agent's data runs by, and no agent: which language yours hears, and whether it sees, is yours to say. What is here is the form every bridge gives, how the mind learns from it, and the place where a bridge stands. With none, everything reaches the mind as the host brought it, which is enough for an instrument that measures one declared thing.
+
+**The form is a scene:** the pieces of what was brought, and where each stood in it.
+
+```json
+{ "pieces": [{ "is": "mẹ", "at": 1 }, { "is": "gọi", "at": 2 }, { "is": "anh", "at": 3 }] }
+```
+
+The mind can tell that a piece is there or is not, that one stands right before another, that one stands anywhere before another, and that what came is the piece that stood right after some other. From these it learns what goes with what.
+
+```ts
+import { atT3, createMind, createT3, createT5, loadBridge } from "dil-core";
+
+// words.mjs is one module, whose default export makes the bridge:
+//   export default () => (raw) => ({ pieces: [{ is: "…", at: 1 }, …] })
+const bridges = { ui: await loadBridge({ code: "./bridges/words.mjs" }) }; // by the channel each stands at
+const t3 = createT3(atT3(bridges));
+const t5 = createT5({ predict: createMind(model, bridges).rule }); // the same ones, or the loop does not start
+```
+
+**What a bridge must do:**
+
+- **Change the form, and understand nothing.** Every piece has to be found in what was brought. It does not say what a word means, nor which pieces go together, and is given no list of names or kinds to sort them by.
+- **Fill nothing in.** Of what it cannot read it gives `{ pieces: [], unread: true }`. One that fails, or gives another form, is taken to have read nothing.
+- **Give the same for the same, each time.** The store keeps what was brought, and the bridge is asked again at a start.
+
+**What is proposed:**
+
+- *A figure* needs no bridge. It is one piece already, and can be more or less than another only as a number.
+- *Words, in a language written with spaces:* part them at the spaces, let each mark of punctuation be a piece of its own, number them in order, and bring what looks the same to one encoding (Unicode NFC). Keep capitals, and join no two words into one: whether they belong together is for the mind to find.
+- *Words, in a language written without spaces* need another rule. One character to a piece is the simplest that understands nothing.
+- *An image or a sound* has no proposal yet. No two views of a thing are ever the same, and the mind can as yet tell only the same from the not the same.
+
+**The model has to know the form.** A guess that speaks of a scene says so by `has` or `lacks` in a condition, or by `after` in what is expected (`GUESS_FORM`). The standing model reads them. Geera-2 was made before them and does not: with a bridge it is silent or wrong where it should go by them. Do not set it up in an agent that has a bridge.
+
+**Choose it before the first start, and do not change it.** What the agent learned, it learned of the pieces this bridge made; another would make others of the same words, and what was learned would fit them no more. Each start names every bridge in the log by the digest of its files (`dil inspect` shows it), so a change can be seen. It is not prevented.
 
 ## Architecture — four concentric rings
 
@@ -342,7 +381,7 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 
 ### Deferred (unbuilt core work — marked, not faked)
 
-**v0.4.1, unbuilt: thought's bridges, language among them (§6.6).** The protocol has a part of the mind, a bridge, change what each sense brings into the form thought works on, at T3, without understanding it; meaning is thought's alone; and language, the bridge for words, also words a command that is to be said, within bounds kept by code. None of this is built. T3 has the place for it, a transducer for each channel, and the default one passes the payload on as it came, so what a thing is of is still named by the host in the payload. That is right for an instrument that measures one declared thing, and not for an image or a sentence. The form a bridge gives is thought's to fix, so it waits for the model thought uses, which is not decided (tag I). Of §6.6, learning is built (below), and the bridges are not. Of §6.6 the conformance checker asks one thing, that an arrival recorded as not foreseen shows no expectation, and that a model said to have kept back what was learned is said so of such an arrival; a report that passes says nothing of the rest. On the way out (§4), a converter that speaks is declared in `host.converters` like one that hears; the emission records the words the mind commanded, and what the mouth made of them leaves no record of its own.
+**v0.4.1, built in part: thought's bridges (§6.6).** Built: the form thought works on, learning from it, the place at T3 where a bridge stands, and each start naming the bridges in the log by their digest (*Bridges*, above). Left to a deployment: the bridges themselves. Unbuilt: language on its way out, which words a command that is to be said, and its bounds, kept by code, since the mind chooses no action yet; keeping a bridge's files in the backup, as a model's are; a mismatch that says which piece of a scene was not as expected, and not only that the scene was not; and comparing pieces that are nearly the same, without which an image teaches little. Of a sentence the mind learns only by its last returns at hand (`MIND_SHOWN`). **Geera-2, carried here, cannot reason from what is learned of scenes:** it does not know the comparisons that speak of them, and is silent or wrong where they decide (*Bridges*, above). Of §6.6 the conformance checker asks one thing, that an arrival recorded as not foreseen shows no expectation, and that a model said to have kept back what was learned is said so of such an arrival; a report that passes says nothing of the rest. On the way out (§4), a converter that speaks is declared in `host.converters` like one that hears; the emission records the words the mind commanded, and what the mouth made of them leaves no record of its own.
 
 **v0.4.1, built: learning in the mind (§6.6, tag J).** The mind finds what repeats, and learns by guesses it keeps in the store, the same whatever model it reasons by; `createMind()` alone learns, and reasons by the standing model. Reasoning through more steps than one was tested with a few fixed rules written for the tests ([`src/mind/fixture-model.ts`](src/mind/fixture-model.ts)); the model that does it is [Geera](src/mind/models/README.md), whose latest trial version is carried here and used where it is set up. What it does not do, or does not see to:
 

@@ -29,6 +29,7 @@
 
 import type { LayerSpec, Snapshottable } from "../layer.js";
 import type { Signal, InfoUnit } from "../types.js";
+import type { BridgeStanding } from "../../store/held-model.js";
 import { T3_REASK_AFTER } from "../decisions.js";
 import { EXPLORATION, NEUTRAL, axis, castVotes, falling, share, shiftedCount } from "../field.js";
 
@@ -36,7 +37,7 @@ import { EXPLORATION, NEUTRAL, axis, castVotes, falling, share, shiftedCount } f
 export type Description = Readonly<Record<string, string>>;
 
 /** Maps a channel's raw signal into a typed value (DECIDE@IMPL, per channel). */
-export type ChannelTransducer = (signal: Signal) => {
+export type ChannelTransducer = ((signal: Signal) => {
   readonly infoType: string;
   readonly value: unknown;
   /**
@@ -46,6 +47,9 @@ export type ChannelTransducer = (signal: Signal) => {
    * about all three). Absent or empty: T3 has nothing to ask with, and does not.
    */
   readonly describe?: Description | readonly Description[];
+}) & {
+  /** The bridge of thought's that stands here, where one does (§6.6; mind/bridges.ts). */
+  readonly bridge?: BridgeStanding;
 };
 
 /** Default transducer: pass the payload through, typed as "raw". */
@@ -109,6 +113,7 @@ export function createT3(
   return {
     index: 3,
     consumes: [1],
+    bridges: Object.values(transducers).flatMap((t) => (t.bridge !== undefined ? [t.bridge] : [])),
     snapshot: () => ({ asked: [...asked.entries()], tick }),
     restore(state: unknown): void {
       // A snapshot from before the field was read keeps only the cues: each

@@ -13,6 +13,7 @@
 
 import { namedIn, same } from "./guess.js";
 import type { Conclusion, Model, Question } from "./model.js";
+import { isScene } from "./scene.js";
 
 export class ModelAnswerError extends Error {
   constructor(detail: string) {
@@ -35,7 +36,7 @@ function rests(c: Conclusion, q: Question): boolean {
   if (guesses.length === 0 || guesses.length + likenesses.length !== new Set(c.from).size) return false;
   const named = guesses.map(namedIn);
   if (!named.some((n) => n.entities.includes(q.of)) && !likenesses.some((a) => a.alike.includes(q.of))) return false;
-  if (q.happened.some((h) => same(h.value, c.value)) || named.some((n) => n.values.some((x) => same(x, c.value)))) return true;
+  if (q.happened.some((h) => same(h.value, c.value) || (isScene(h.value) && h.value.pieces.some((p) => same(p.is, c.value)))) || named.some((n) => n.values.some((x) => same(x, c.value)))) return true;
   // A number may be one never met, where a guess it rests on adds to what was.
   return typeof c.value === "number" && Number.isFinite(c.value) && guesses.some((g) => "plus" in g.then);
 }

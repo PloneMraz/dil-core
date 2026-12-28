@@ -8,18 +8,19 @@ import { createDataStore } from "../store/data-store.js";
 import { createEventLog } from "../store/event-log.js";
 import type { ExpectationActivity } from "../store/resist-event.js";
 import { createMind, type Mind } from "./mind.js";
+import { atT3, type Bridges } from "./bridges.js";
 import type { Model } from "./model.js";
 import type { AlikeDatum, GuessDatum } from "./learning.js";
 
-export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false, { hand = (commands) => commands, ...more }: Pick<CycleDeps, "effectors" | "parts"> & { readonly hand?: (commands: readonly unknown[]) => readonly unknown[] } = {}) {
-  let mind: Mind = createMind(first);
+export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, silencesCount = false, { hand = (commands) => commands, bridges = {}, ...more }: Pick<CycleDeps, "effectors" | "parts"> & { /** A thing named as a channel here comes by that channel. */ readonly bridges?: Bridges; readonly hand?: (commands: readonly unknown[]) => readonly unknown[] } = {}) {
+  let mind: Mind = createMind(first, bridges);
   const data = createDataStore();
   const events = createEventLog();
   let t = 0;
   // The rule of whatever mind is in place, and what it hears.
   const standsIn: PredictRule = Object.defineProperties(((...args) => mind.rule(...args)) as PredictRule, { onSilence: { get: () => mind.rule.onSilence }, ofMissing: { get: () => mind.rule.ofMissing } });
   const cycle = createCycle({
-    layers: { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: standsIn }), t6: createT6(), t7: createT7(), t8: createT8() },
+    layers: { t1: createT1(), t2: createT2(), t3: createT3(atT3(bridges)), t4: createT4(), t5: createT5({ predict: standsIn }), t6: createT6(), t7: createT7(), t8: createT8() },
     data, events, glob: createGlobMod({}, 0), initialEmission: { action: "boot" }, now: () => ++t,
     ...more,
     admit: admit ?? ((s) => ({
@@ -32,7 +33,7 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
   /** One cycle, in which these return in order; the rest are not there to, unless silences count. */
   const step = (...returns: readonly (readonly [string, unknown])[]) => {
     const did = hand(commanded);
-    const result = cycle.run({ ...(did.length > 0 ? { acts: did } : {}), signals: returns.map(([entity, value]) => ({ source_id: "ch", raw_payload: { entity, value }, t: ++t })), changes: [], ...(silencesCount ? {} : { present: new Set(returns.map(([e]) => e)) }) });
+    const result = cycle.run({ ...(did.length > 0 ? { acts: did } : {}), signals: returns.map(([entity, value]) => ({ source_id: Object.hasOwn(bridges, entity) ? entity : "ch", raw_payload: { entity, value }, t: ++t })), changes: [], ...(silencesCount ? {} : { present: new Set(returns.map(([e]) => e)) }) });
     commanded = result.tests;
     return result;
   };
@@ -49,6 +50,6 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
     guesses: () => kept<GuessDatum>("guess"),
     likenesses: () => kept<AlikeDatum>("alike"),
     mind: () => mind,
-    use: (next: Model | undefined) => void (mind = createMind(next)),
+    use: (next: Model | undefined) => void (mind = createMind(next, bridges)),
   };
 }

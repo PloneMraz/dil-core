@@ -23,7 +23,10 @@ export { standingModel } from "./models/standing.js";
 // v0.4.1 §6.6: learning is done by the part of the mind that stays when its model is changed, and the form of what is learned is that part's.
 export { ModelAnswerError } from "./reasoning.js";
 export { MIND_TAGS, type AlikeDatum, type GuessDatum, type Tally } from "./learning.js";
-export { VALUE_COMPARISONS, ORDER_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
+export { VALUE_COMPARISONS, ORDER_COMPARISONS, SCENE_COMPARISONS, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
+// v0.4.1 §6.6: the form thought works on, and where its bridges stand; none is carried here.
+export { isScene, type Mark, type Piece, type Scene } from "./scene.js";
+export { atT3, type Bridge, type Bridges } from "./bridges.js";
 // v0.4.1 §9: a model held to the digest of its files.
-export { holdFiles, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
-export { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, COMING_LAW, FINDING_LAW, REASONING_LAW, STANDING_MODEL_LAW, MIND_RULE_BEFORE, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_AT_HAND, MIND_SEALS_AT_ONCE, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";
+export { holdFiles, loadBridge, loadModel, loadRule, ModelFileError, type ModelSource } from "./load.js";
+export { MIND_THOUGHTS_PER_CYCLE, THOUGHT_ORDER_LAW, MIND_SEAT, GUESS_FORM, LEARNING_LAW, COMING_LAW, FINDING_LAW, REASONING_LAW, STANDING_MODEL_LAW, THOUGHT_FORM_LAW, MIND_RULE_BEFORE, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY, MIND_FITS_LATELY, MIND_SHOWN, MIND_AT_HAND, MIND_SEALS_AT_ONCE, MIND_TAKEN_PER_THOUGHT } from "./decisions.js";

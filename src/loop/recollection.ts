@@ -122,5 +122,5 @@ export function recollecting(fallback: PredictRule = persistence, opts: Recollec
       fallback(entityId, window, observed, contribute, ask, write, test, field, read, record),
   );
   // This codebase's own law, and whatever the fallback thinks with (v0.4.1 §9).
-  return Object.assign(rule, { thinksWith: thinkerOf(fallback) });
+  return Object.assign(rule, { thinksWith: thinkerOf(fallback), ...(fallback.bridges !== undefined ? { bridges: fallback.bridges } : {}) });
 }

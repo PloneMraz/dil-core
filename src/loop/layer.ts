@@ -24,7 +24,7 @@ import { assertMeaningChannelOrder, assertReferred } from "../invariants/guards.
 import { stampLayer } from "../store/data-store.js";
 import type { LayerIndex } from "../invariants/types.js";
 import type { TaggedDatum } from "../store/tags.js";
-import type { Thinker } from "../store/held-model.js";
+import type { BridgeStanding, Thinker } from "../store/held-model.js";
 import type { InfoUnit, ModField } from "./types.js";
 import type { PredictRule } from "./layers/t5.js";
 
@@ -112,6 +112,8 @@ export interface LayerSpec<In, Out> {
    * held to (v0.4.1 §9, "Replacing the model"); null where the place is empty.
    */
   readonly thinksWith?: Thinker | null;
+  /** The bridges of thought's (§6.6): on T3 those that stand there, on the mind's layer those it reads the store again by. The same ones, or the loop does not start. */
+  readonly bridges?: readonly BridgeStanding[];
   /**
    * On the same layer: let another rule stand beside the one in place, to be tried
    * (v0.4.1 §9; layers/trial.ts), or none any more.

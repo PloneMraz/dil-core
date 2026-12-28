@@ -667,6 +667,8 @@ export interface ManifestRecord {
   readonly converters?: readonly ConverterDeclared[];
   /** The effectors the host declares at this start, and what each can do (v0.4.1 §4); absent where it says of none, and on a log written before. */
   readonly effectors?: readonly EffectorDeclared[];
+  /** The bridges of thought's at this start (v0.4.1 §6.6); absent where it has none, and on a log written before. */
+  readonly bridges?: readonly BridgeDeclared[];
   /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
   readonly models?: readonly ModelDeclared[];
   /**
@@ -728,6 +730,18 @@ export interface EffectorDeclared {
 export interface ModelDeclared {
   readonly place: "thought";
   readonly name: string;
+  readonly digest?: string;
+  readonly files?: readonly ModelFileNamed[];
+}
+
+/**
+ * A bridge of thought's (v0.4.1 §6.6): the channel it stands at, and the digest of the files it was
+ * loaded from, as a model's (`ModelDeclared`). What the mind learned of what a channel brought was
+ * learned of what this one made of it: where two starts name different ones, what lies between them
+ * was learned by another. Without a digest nothing fixes it: a fixture with no store.
+ */
+export interface BridgeDeclared {
+  readonly channel: string;
   readonly digest?: string;
   readonly files?: readonly ModelFileNamed[];
 }
@@ -1025,6 +1039,8 @@ export interface GapRecord {
   readonly converters?: readonly ConverterDeclared[];
   /** The effectors the host declares at this start, and what each can do (v0.4.1 §4); absent where it says of none, and on a log written before. */
   readonly effectors?: readonly EffectorDeclared[];
+  /** The bridges of thought's at this start (v0.4.1 §6.6); absent where it has none, and on a log written before. */
+  readonly bridges?: readonly BridgeDeclared[];
   /** The models the mind thinks with at this start (v0.4.1 §9); empty where none stands there, absent on a log written before. */
   readonly models?: readonly ModelDeclared[];
   /**
@@ -1613,6 +1629,7 @@ export function recordManifest(
   converters?: readonly ConverterDeclared[],
   models?: readonly ModelDeclared[],
   effectors?: readonly EffectorDeclared[],
+  bridges?: readonly BridgeDeclared[],
 ): ManifestRecord {
   return {
     kind: "manifest", protocol, schemaVersion, decisions, t,
@@ -1623,6 +1640,7 @@ export function recordManifest(
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
     ...(effectors !== undefined && effectors.length > 0 ? { effectors } : {}),
+    ...(bridges !== undefined && bridges.length > 0 ? { bridges } : {}),
     ...(models !== undefined ? { models } : {}),
   };
 }
@@ -1730,6 +1748,7 @@ export function recordGap(
   converters?: readonly ConverterDeclared[],
   models?: readonly ModelDeclared[],
   effectors?: readonly EffectorDeclared[],
+  bridges?: readonly BridgeDeclared[],
 ): GapRecord {
   return {
     kind: "gap", lastAt, startedAt,
@@ -1739,6 +1758,7 @@ export function recordGap(
     ...(reactions !== undefined && reactions.length > 0 ? { reactions } : {}),
     ...(converters !== undefined && converters.length > 0 ? { converters } : {}),
     ...(effectors !== undefined && effectors.length > 0 ? { effectors } : {}),
+    ...(bridges !== undefined && bridges.length > 0 ? { bridges } : {}),
     ...(models !== undefined ? { models } : {}),
     ...(inEffect !== undefined ? { inEffect: { ...inEffect } } : {}),
   };

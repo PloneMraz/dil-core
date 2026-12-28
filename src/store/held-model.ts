@@ -42,6 +42,13 @@ export interface Thinker {
   readonly held?: HeldModel;
 }
 
+/** A bridge of thought's (§6.6): the channel it stands at, and what it is held to; without `held`, nothing fixes it. `bridge` is told only the same or another. */
+export interface BridgeStanding {
+  readonly channel: string;
+  readonly bridge: unknown;
+  readonly held?: HeldModel;
+}
+
 /** One update of a hash takes less than 2 GiB. */
 const HASHED_AT_ONCE = 1 << 30;
 

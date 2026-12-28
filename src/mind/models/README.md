@@ -5,11 +5,13 @@
 | [`standing.ts`](standing.ts) | The *standing model*: a rule of a few lines, part of the implementation. The mind reasons by it until a guardian sets up a model. |
 | [`geera-2.js`](geera-2.js) | **Geera-2**, the second trial version of Geera, the model the author of dil-core, Huỳnh Mai Phúc (Plone Mraz), develops for agents that run on dil-core. |
 
-**What Geera is for.** dil-core needs a model the mind can reason by, or no agent can run on it with more than the standing rule. Geera is that model: the author builds it to run his own agents by, so that dil-core runs without a rented model and without one that brings data from outside with it. Geera-2 is trial version 2, and better ones will follow. Only the latest is carried here; Geera-1 is in this repository's history.
+**What Geera is for.** dil-core needs a model the mind can reason by, or no agent can run on it with more than the standing rule. Geera is that model: the author builds it to run his own agents by, so that dil-core runs without a rented model and without one that brings data from outside with it. Geera-2 is trial version 2, and the one carried here. Later versions are carried by the author's own agents and are not copied here; Geera-1 is in this repository's history.
 
 **For anyone else it is there to read and to try.** It is not used unless you set it up, and nobody has to: the guardian chooses an agent's first model, and whoever chooses answers for the choice. That choice is made once. To replace a model afterwards takes a report that it is broken, and the agent and its guardian both ([*Before you choose a model*](../../../README.md#before-you-choose-a-model)); that a later version is better is no such report. So an agent started on Geera-2 stays on it: choose it for a trial, and not yet for an agent meant to last.
 
 ## Geera-2
+
+**Not for an agent with a bridge.** Geera-2 was made before the mind learned of the pieces of a scene ([*Bridges*](../../../README.md#bridges)), and does not know the comparisons that speak of them. With a bridge it is silent or wrong where they decide. The standing model reads them.
 
 Trial version 2. A set of rules in one file that can be read. It has no weights and no training data, asks no other model, and keeps nothing between two questions. It looks at no word: two values are the same or not.
 

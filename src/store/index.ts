@@ -63,6 +63,7 @@ export type {
   UnkeptRecording,
   ConverterDeclared,
   ModelDeclared,
+  BridgeDeclared,
   ModelRecord,
   LawRecord,
   ReadRecordActivity,
@@ -207,4 +208,4 @@ export { FIXTURE_KEY } from "./fixture-key.js";
 export { assertLoopStopped, loopState, markRunning, markStopped, LoopRunningError, type LoopState, type RunningMark } from "./loop-marker.js";
 
 // v0.4.1 §9, "Replacing the model": a model held to the digest of its files.
-export { digestOfBytes, filesNamed, modelDigest, type HeldFile, type HeldModel, type ModelFileNamed, type Thinker } from "./held-model.js";
+export { digestOfBytes, filesNamed, modelDigest, type BridgeStanding, type HeldFile, type HeldModel, type ModelFileNamed, type Thinker } from "./held-model.js";

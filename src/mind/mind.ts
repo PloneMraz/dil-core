@@ -49,6 +49,7 @@ import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 const MIND_SEAT_WORD = "T5's rule";
 import type { Arrival, Context, Model, Outcome, Proposal, Situation } from "./model.js";
 import { standingModel } from "./models/standing.js";
+import { bridgesNamed, type Bridges } from "./bridges.js";
 import { createLearning, saidOf, type Views } from "./learning.js";
 import { same } from "./guess.js";
 import { createWaiting, MATTERS, type Matter } from "./waiting.js";
@@ -109,8 +110,8 @@ function returning(entityId: string, value: unknown, last: unknown): unknown {
   return last !== null && typeof last === "object" && "value" in last ? { ...last, value } : value;
 }
 
-/** The mind, thinking with the model given; until one is, with the standing one (models/standing.ts). */
-export function createMind(model: Model = standingModel): Mind {
+/** The mind, thinking with the model given; until one is, with the standing one (models/standing.ts). `bridges`: those that stand at T3 (`atT3`), by which it reads again what the store holds. */
+export function createMind(model: Model = standingModel, bridges: Bridges = {}): Mind {
   const name = model.name ?? "a model that gives itself no name";
   const files = heldOf(model);
   let expectations = 0;
@@ -130,7 +131,7 @@ export function createMind(model: Model = standingModel): Mind {
   const tell = (): void => {
     for (const e of model.exchanged?.() ?? []) said?.(e);
   };
-  const learning = createLearning(model, tell, waiting);
+  const learning = createLearning(model, tell, waiting, bridges);
 
   /**
    * Think: on what came against the mind now, where something did, and on what waited, each matter as often a cycle
@@ -317,7 +318,7 @@ export function createMind(model: Model = standingModel): Mind {
         `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
         Object.assign(rule, { onSilence: hearing, ofMissing }),
       ),
-      { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) } },
+      { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) }, bridges: bridgesNamed(bridges) },
     ),
     report: () => ({ expectations, held, unforeseen, unconcluded, thoughts, ...learning.report(), commands: [...commands] }),
   };

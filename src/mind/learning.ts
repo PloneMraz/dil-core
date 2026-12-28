@@ -50,6 +50,7 @@ import { silentAt, type CycleSealActivity, type EffectorDeclared } from "../stor
 import type { Waiting, Waits } from "./waiting.js";
 import { bySilence, type Silence } from "../loop/layers/silence.js";
 import { createReasoning } from "./reasoning.js";
+import { across, type Bridges } from "./bridges.js";
 
 /** The open tags every datum the mind writes carries. */
 export const MIND_TAGS: OpenTags = { domain: "mind", source: "mind" };
@@ -162,7 +163,7 @@ interface Spoke {
   readonly value: unknown;
 }
 
-export function createLearning(model: Model, tell: () => void, waiting: Waiting): Learning {
+export function createLearning(model: Model, tell: () => void, waiting: Waiting, bridges: Bridges = {}): Learning {
   // The working copy: which data are guesses and likenesses, and what happened lately, with its data.
   let index = new Map<string, Held>();
   let recent: readonly Kept[] = [];
@@ -282,8 +283,10 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting)
         const mine = new Set((reported(seal)?.acts ?? []).filter(isNoReturn).map((a) => a.datum));
         for (const { datumId } of admitted) {
           if (mine.has(datumId)) continue;
-          const payload = v.memory.read(datumId, LATELY)?.payload;
-          if (payload === undefined) continue;
+          const datum = v.memory.read(datumId, LATELY);
+          if (datum?.payload === undefined) continue;
+          // The store holds what was brought; what its bridge makes of it is made again.
+          const payload = across(bridges, datum.open.source, datum.payload);
           const entity = (payload as { entity?: unknown } | null)?.entity;
           if (typeof entity === "string" && isTheMinds(entity)) continue;
           happened.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle, id: datumId });

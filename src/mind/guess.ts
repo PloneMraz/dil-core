@@ -14,6 +14,8 @@
  * an agent has learned: it is declared (`GUESS_FORM`), and not to be changed lightly.
  */
 
+import { isScene, markDefect, markKey, marksOf, pieceAfter, type Mark } from "./scene.js";
+
 /** One thing that returned, or that the agent did (`actAs`), as the mind learns from it: of what, what value, in which cycle. */
 export interface Happening {
   readonly of: string;
@@ -44,14 +46,17 @@ export interface Back {
 
 export const VALUE_COMPARISONS = ["same", "different", "more", "less"] as const;
 export const ORDER_COMPARISONS = ["before", "after"] as const;
+/** Of a return that is a scene (scene.ts): that something can be said of it, or cannot. */
+export const SCENE_COMPARISONS = ["has", "lacks"] as const;
 
 /** One thing that must hold: a return's value beside a value or another's, or its place beside another's. */
 export type Condition =
   | (Back & { readonly is: (typeof VALUE_COMPARISONS)[number]; readonly to: { readonly value: unknown } | Back })
-  | (Back & { readonly is: (typeof ORDER_COMPARISONS)[number]; readonly to: Back });
+  | (Back & { readonly is: (typeof ORDER_COMPARISONS)[number]; readonly to: Back })
+  | (Back & { readonly is: (typeof SCENE_COMPARISONS)[number]; readonly to: Mark });
 
-/** What is then expected of an entity: a value; or what a return had, or that and a number more. */
-export type Then = { readonly of: string; readonly value: unknown } | { readonly of: string; readonly as: Back; readonly plus?: number };
+/** What is then expected of an entity: a value; or what a return had, or that and a number more; or the piece of it that stood right after another. */
+export type Then = { readonly of: string; readonly value: unknown } | { readonly of: string; readonly as: Back; readonly plus?: number; readonly after?: { readonly piece: unknown } };
 
 export interface Guess {
   readonly when: readonly Condition[];
@@ -81,12 +86,16 @@ export function guessDefect(x: unknown): string | null {
     if (!only(c as unknown as Record<string, unknown>, ["of", "back", "is", "to"])) return "a condition says of, back, is and to, and nothing more";
     if (among(ORDER_COMPARISONS, is)) {
       if (!isBack(to)) return `a return is ${String(is)} another return`;
-    } else if (!among(VALUE_COMPARISONS, is)) return `"${String(is)}" is none of the comparisons: ${[...VALUE_COMPARISONS, ...ORDER_COMPARISONS].join(", ")}`;
+    } else if (among(SCENE_COMPARISONS, is)) {
+      const defect = markDefect(to);
+      if (defect !== null) return defect;
+    } else if (!among(VALUE_COMPARISONS, is)) return `"${String(is)}" is none of the comparisons: ${[...VALUE_COMPARISONS, ...ORDER_COMPARISONS, ...SCENE_COMPARISONS].join(", ")}`;
     else if (!isBack(to) && !(isRecord(to) && "value" in to && only(to, ["value"]))) return "a value is compared with a value, or with another return's";
   }
   const then = x.then;
   if (typeof then.of !== "string" || then.of.length === 0) return "what is expected is expected of an entity";
-  if ("value" in then ? !only(then, ["of", "value"]) : !isBack(then.as) || !only(then, ["of", "as", "plus"])) return "what is expected is a value, or what a return had";
+  if ("value" in then ? !only(then, ["of", "value"]) : !isBack(then.as) || !only(then, ["of", "as", "plus", "after"])) return "what is expected is a value, or what a return had";
+  if (then.after !== undefined && (then.plus !== undefined || !isRecord(then.after) || !("piece" in then.after) || !only(then.after, ["piece"]))) return "a piece is named by the one it stood right after";
   if (then.plus !== undefined && !(typeof then.plus === "number" && Number.isFinite(then.plus))) return "what is added is a number";
   return null;
 }
@@ -131,10 +140,14 @@ export function apply(guess: Guess, before: readonly Happening[]): Said | null {
       if ((before.indexOf(left) < before.indexOf(right)) !== (c.is === "before")) return null;
       continue;
     }
+    if (c.is === "has" || c.is === "lacks") {
+      if (!isScene(left.value) || marksOf(left.value).has(markKey(c.to)) !== (c.is === "has")) return null;
+      continue;
+    }
     let to: unknown;
     if ("value" in c.to) to = c.to.value;
     else {
-      const right = at(c.to);
+      const right = at(c.to as Back);
       if (right === null) return null;
       to = right.value;
     }
@@ -149,6 +162,10 @@ export function apply(guess: Guess, before: readonly Happening[]): Said | null {
   if ("value" in guess.then) return { value: guess.then.value, from };
   const as = at(guess.then.as);
   if (as === null) return null;
+  if (guess.then.after !== undefined) {
+    const piece = isScene(as.value) ? pieceAfter(as.value, guess.then.after.piece) : undefined;
+    return piece === undefined ? null : { value: piece.is, from };
+  }
   if (guess.then.plus === undefined) return { value: as.value, from };
   return typeof as.value === "number" ? { value: as.value + guess.then.plus, from } : null;
 }
@@ -182,7 +199,7 @@ export function inPlace(guess: Guess, things: Alike["things"], a: unknown, by: u
   }
   const [x, y] = [a as string, by as string];
   return {
-    when: guess.when.map((c) => ({ ...swapBack(c, x, y), to: "value" in c.to ? c.to : swapBack(c.to, x, y) }) as Condition),
+    when: guess.when.map((c) => ({ ...swapBack(c, x, y), to: "back" in c.to ? swapBack(c.to, x, y) : c.to }) as Condition),
     then: { ...guess.then, of: guess.then.of === x ? y : guess.then.of, ...("as" in guess.then ? { as: swapBack(guess.then.as, x, y) } : {}) } as Then,
   };
 }
@@ -212,7 +229,7 @@ export function namedIn(guess: Guess): { readonly entities: readonly string[]; r
   for (const c of guess.when) {
     entities.push(c.of);
     if ("value" in c.to) values.push(c.to.value);
-    else entities.push(c.to.of);
+    else if ("back" in c.to) entities.push(c.to.of);
   }
   return { entities, values };
 }

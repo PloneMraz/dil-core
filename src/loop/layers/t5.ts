@@ -51,7 +51,7 @@ import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { Cycles } from "../../store/tag-index.js";
 import type { EffectorDeclared } from "../../store/resist-event.js";
-import type { Thinker } from "../../store/held-model.js";
+import type { BridgeStanding, Thinker } from "../../store/held-model.js";
 import { BASELINE_WINDOW, EXPECTATION_UPDATE_LAW, OWN_CHANNEL, SUFFICIENT_RECURRENCE } from "../decisions.js";
 import { ALERTNESS, EXPLORATION, axis, castVotes, falling, shiftedCount } from "../field.js";
 
@@ -246,6 +246,7 @@ export function namedRule(law: string, rule: PredictRule): PredictRule {
     rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {},
     rule.ofMissing !== undefined ? { ofMissing: rule.ofMissing } : {},
     rule.thinksWith !== undefined ? { thinksWith: rule.thinksWith } : {},
+    rule.bridges !== undefined ? { bridges: rule.bridges } : {},
   );
 }
 
@@ -414,6 +415,8 @@ export type PredictRule = ((
   readonly ofMissing?: MissingRule;
   /** The model it thinks with, and what that is held to; null: none, the place is empty (v0.4.1 §9). */
   readonly thinksWith?: Thinker | null;
+  /** The bridges of thought's it reads the store again by (§6.6). */
+  readonly bridges?: readonly BridgeStanding[];
 };
 
 /**
@@ -607,6 +610,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
     consumes: [2, 4],
     inEffect: { BASELINE_WINDOW: windowSize, SUFFICIENT_RECURRENCE: recurrence, EXPECTATION_UPDATE_LAW: opts.law ?? lawOf(opts.predict) },
     thinksWith: thinkerOf(opts.predict),
+    bridges: opts.predict?.bridges ?? [],
     tryBeside(rule) {
       beside = rule;
     },

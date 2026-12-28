@@ -40,6 +40,7 @@ import { deserializeEventRecord } from "../store/event-sink.js";
 import type { ModelInPieces } from "../store/held-model.js";
 import { newModelState, readModelRecord, type ModelState } from "../store/model-line.js";
 import { createModelDesk } from "./model-desk.js";
+import { bridgesDeclared, bridgesDefect } from "./bridges-declared.js";
 import { createOpenings, type HeldOpenings } from "./openings.js";
 import { modelActText, type SignedModelAct } from "./replacing.js";
 import type { PredictRule } from "../loop/layers/t5.js";
@@ -1378,6 +1379,10 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       const converters = (deps.host.converters ?? []).map((c) => ({ id: c.id, takes: c.takes, gives: c.gives, model: { ...c.model } }));
       // And what the mind can act by, and what each can do: never what that brings (v0.4.1 §4).
       const effectors = (deps.host.effectors ?? []).map((e) => ({ id: e.id, ...(e.does !== undefined ? { does: structuredClone(e.does) } : {}), ...(e.within !== undefined ? { within: { ...e.within } } : {}) }));
+      // And by what the mind changes what each channel brings into the form it thinks in (v0.4.1 §6.6).
+      const unlike = bridgesDefect(deps.layers.t3.bridges ?? [], deps.layers.t5.bridges ?? [], deps.host.store.root !== undefined);
+      if (unlike !== null) throw new Error(`the loop does not start: ${unlike}`);
+      const bridges = bridgesDeclared(deps.layers.t3.bridges ?? []);
       // And which of its channels return of themselves (v0.4.0 §6.5): what they
       // bring is still owed while the effector is stopped.
       // The keeper's door is the host's too (§4): its way in that is not a sense, recorded with them.
@@ -1428,7 +1433,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
       if (fresh) {
         const { defect } = desk.start();
         if (defect !== null) throw new Error(`the loop does not start: ${defect}`);
-        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters, models, effectors);
+        const manifest = collectManifest(clock(), outward, channels, deps.host.guardian, identity?.publicKey, reactions, valuesInEffect(), converters, models, effectors, bridges);
         events.append(manifest);
         readInto(0, manifest);
       } else {
@@ -1506,7 +1511,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
         // stopped and starts again. From the last record to now it did not run,
         // and what happened to the store then left no record.
         const last = events.back(events.size(), 1)[0]!;
-        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect(), converters, models, effectors);
+        const gap = recordGap(recordTime(last.record), clock(), outward, channels, deps.host.guardian, reactions, valuesInEffect(), converters, models, effectors, bridges);
         if (guardianKnown) tellGuardianChange(guardianSeen, deps.host.guardian);
         // Another person in the position — taken up where it was empty, or in
         // place of the one before — and not the same person under another key.
@@ -1991,6 +1996,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
     },
     tryModel(rule: PredictRule): void {
       if (!running || !cycle || !events) throw new Error("a model is tried beside the one of a running daemon");
+      // What is tried reads the store by the bridges that stand, or it would be tried on something else.
+      const unlike = bridgesDefect(deps.layers.t3.bridges ?? [], rule.bridges ?? [], deps.host.store.root !== undefined);
+      if (unlike !== null) throw new Error(`the model is not tried: ${unlike}`);
       desk.try(rule);
       shipBackup();
       keepRights();

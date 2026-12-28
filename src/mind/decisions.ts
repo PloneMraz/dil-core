@@ -36,13 +36,23 @@ export const MIND_SEAT =
 
 /** DECIDE@IMPL tag J — the form what is learned is kept in (mind/guess.ts). */
 export const GUESS_FORM =
-  "when [conditions] then [an entity returns a value]: a condition sets a return, named by its entity and how many back, beside a value or another return (same, different, more, less) or its place beside another's (before, after); what is expected is a value, or what a return had, or that and a number more; beside it, a likeness: entities or values that can stand for each other" as const;
+  "when [conditions] then [an entity returns a value]: a condition sets a return, named by its entity and how many back, beside a value or another return (same, different, more, less) or its place beside another's (before, after), or says of a return that is a scene that something is so of it or is not (has, lacks: that a piece is in it, that one stands right before another, that one stands before another); what is expected is a value, or what a return had, or that and a number more, or the piece of a scene that stood right after another; beside it, a likeness: entities or values that can stand for each other" as const;
 /**
  * Rationale (Plone, 2026-12-22): learning is done by the part of the mind that stays, so
  * its form is that part's too, and it is read without a model. The comparisons say
  * how two things met stand to each other and nothing of what either is: no notion is
  * loaded by them (INV-5). What cannot be said by them cannot be learned. A change of the form touches
  * everything an agent has learned.
+ */
+
+/** DECIDE@IMPL tag I — the form thought works on, which every bridge gives (mind/scene.ts, mind/bridges.ts). */
+export const THOUGHT_FORM_LAW =
+  "a return is a value, or a scene: pieces, each with what it is and where it stood in what was brought, a number; a piece is a sign, the same as another or not; nothing says which pieces go together, nor what any of them means; a bridge that gives no such form has made nothing of what it was given, and the scene is said to be unread; what was brought stays in the store as it came, and what a bridge makes of it is made again" as const;
+/**
+ * Rationale (Plone, 2026-12-28): as one value, a sentence is the same as another or not, and
+ * teaches nothing of a sentence not heard before. Which pieces go together takes knowing the
+ * language, so it is learned by thought from where they stand and from what repeats, and no
+ * bridge says it. Which bridges there are is a deployment's: this codebase carries none.
  */
 
 /** DECIDE@IMPL tag J — when the mind takes a guess, tells it, reasons from it, and looks for another. */
@@ -87,7 +97,7 @@ export const COMING_LAW =
 
 /** DECIDE@IMPL tag J — how the mind finds what to guess (mind/finding.ts). */
 export const FINDING_LAW =
-  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed, but none that costs more than all the times it still speaks could say for it; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand, and for each value a condition says something is different from, as many as tell apart the other values that thing had there; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
+  "of what would have foreseen the last return: that it has this value; that it is as one of the latest returns was, or that and a number more; with no condition, and then one more at a time, each the one that best parts the times it held from the times it failed, for as long as any is left where it failed, but none that costs more than all the times it still speaks could say for it; a guess must have held twice, and what happened must speak for it at least as much as it costs: by how many doublings a rule that mostly holds (MIND_RULE_BEFORE) tells the times it held and failed better than being right by chance, as often as what it says comes anyway, against a doubling for each step it reaches back, and for each condition, and each other return it takes its value from, as many as tell apart the things at hand, and for each value a condition says something is different from, as many as tell apart the other values that thing had there, and for each thing it says of a scene, as many as tell apart what can be said of the scenes met there: that it is this very one, and what was so of two of them at least and not of all, what was so at the very same times being one; where there is a scene to say something of, the search is made a second way too, each condition the one that parts the times the guess held from those it failed best, whether or not it is enough by itself, and the better of the two is kept; the best is the one with the most left over, and of those as good the one that holds at the highest rate, (held + 1) / (spoken + 2), and then the one that reaches least; two entities, or two values, are alike where enough guesses are the same with the one put in the other's place" as const;
 /**
  * Rationale (Plone, 2026-12-23): finding is part of learning, so it does not go
  * by the model: a change of model must not change what the agent is able to
@@ -98,7 +108,8 @@ export const FINDING_LAW =
  * tosses of a coin, each right half the time from then on. A thing without order
  * then scarred at every other return and taught nothing by it, which §6.6 rules out.
  * What this rule does not look for is not learned: two conditions of which neither
- * helps alone, for one. Nor is what cannot be told from chance in so few returns
+ * helps alone, for one, but where there is a scene (2026-12-28): of a sentence of twenty words there is so much
+ * to say that a word met three times by luck went before the one that mattered, which needed another beside it. Nor is what cannot be told from chance in so few returns
  * (MIND_SHOWN): a rule that holds seven times in ten is often not found.
  * The value a thing is different from was not paid for until 2026-12-24: of a sky that said
  * something new on most days, "different from what it said on the 26th" was one condition as cheap as

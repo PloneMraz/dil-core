@@ -24,6 +24,7 @@
 import * as fs from "node:fs";
 import type { PredictRule } from "../loop/layers/t5.js";
 import { holdModel, type HeldFile, type HeldModel } from "../store/held-model.js";
+import type { Bridge } from "./bridges.js";
 import type { Model } from "./model.js";
 
 /** Where a model's files lie. */
@@ -128,6 +129,22 @@ export async function loadRule(source: ModelSource): Promise<PredictRule> {
   const { it, held } = await make(source);
   if (typeof it !== "function") throw new ModelFileError(`what ${source.code} makes is no rule`);
   return heldRule(it as PredictRule, held);
+}
+
+const bridgeHeld = new WeakMap<object, HeldModel>();
+/** What a bridge is held to; undefined where it was not loaded from files. */
+export const bridgeHeldOf = (bridge: object): HeldModel | undefined => bridgeHeld.get(bridge);
+
+/**
+ * Load a bridge of thought's (§6.6) from its files, held the same way: a module whose default export makes the
+ * function that changes what a channel brought into a scene.
+ */
+export async function loadBridge(source: ModelSource): Promise<Bridge> {
+  const { it, held } = await make(source);
+  if (typeof it !== "function") throw new ModelFileError(`what ${source.code} makes is no bridge: it is no function`);
+  const bridge: Bridge = Object.freeze((raw: unknown) => (it as Bridge)(raw));
+  bridgeHeld.set(bridge, held);
+  return bridge;
 }
 
 /** A rule that says what it is held to. */
