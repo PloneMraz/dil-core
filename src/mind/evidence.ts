@@ -35,6 +35,16 @@ export function evidence(held: number, failed: number, chance: number): number {
   return rule - held * Math.log2(chance) - failed * Math.log2(1 - chance);
 }
 
+/**
+ * The most that could speak for a guess that is right at so many times and wrong at so many, whichever of them a condition leaves in.
+ * The failures count too: where nearly everything comes by chance, a guess that fails now and then is told better as a rule than as chance.
+ */
+export function mostFor(right: number, wrong: number, chance: number): number {
+  let most = -Infinity;
+  for (let held = 2; held <= right; held++) for (let failed = 0; failed <= wrong; failed++) most = Math.max(most, evidence(held, failed, chance));
+  return most;
+}
+
 /** What a guess costs: a doubling for each step it reaches back, and for each thing it had to choose, as many as there were things to choose from; and for the values it names, as many as they were chosen out of. */
 export const costOf = (reach: number, chosen: number, things: number, among = 1): number => reach + chosen * Math.log2(things) + Math.log2(among);
 

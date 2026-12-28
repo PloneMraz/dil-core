@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { fixtureAgent } from "./fixture-agent.js";
-import { costOf, evidence } from "./evidence.js";
+import { costOf, evidence, mostFor } from "./evidence.js";
 import { find, findAlike } from "./finding.js";
 import type { Guess, Happening } from "./guess.js";
 
@@ -61,6 +61,17 @@ test("the further back, the more has to speak for it", () => {
   const has = (k: number, held: number): boolean => find(every(k, k * held + 1)).some((g) => JSON.stringify(g) === JSON.stringify(back(k)));
   assert.deepEqual([2, 3].map((held) => has(3, held)), [false, true]);
   assert.deepEqual([3, 4].map((held) => has(8, held)), [false, true]);
+});
+
+test("the most that could speak for a guess is known before a condition is tried", () => {
+  // Whichever of the times a condition leaves in, no more speaks for the guess.
+  for (const [right, wrong] of [[2, 0], [5, 3], [13, 1], [20, 44], [60, 4]] as const) {
+    const chance = right / (right + wrong + 1);
+    const each = Array.from({ length: right - 1 }, (_, h) => Array.from({ length: wrong + 1 }, (_, f) => evidence(h + 2, f, chance))).flat();
+    assert.equal(mostFor(right, wrong, chance), Math.max(...each));
+  }
+  // Not always where it never fails: of what nearly always comes, one failure in three speaks for a rule.
+  assert.ok(evidence(2, 1, 13 / 14) > 0 && mostFor(13, 0, 13 / 14) < 0 && mostFor(13, 1, 13 / 14) > 0);
 });
 
 test("a guess is set against how often it would be right by chance", () => {

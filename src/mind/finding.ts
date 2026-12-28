@@ -15,6 +15,11 @@
  * against how often it would be right by chance alone, and each step further, and
  * each condition, has to be paid for by what it explains.
  *
+ * WHAT COULD NOT BE PAID FOR IS NOT TRIED. Of the times a guess speaks, a condition
+ * leaves in some. The most that any of them could say for it is known beforehand
+ * (`mostFor`), and a condition that costs more than that is passed over: with it, and
+ * with whatever is added after it, the guess would not be taken.
+ *
  * NAMES CARRY NOTHING. Two things are the same or not, a number is more or less,
  * a return is before or after: nothing here looks at what a word says. Where two
  * guesses are as good, the one about the thing itself, and about what was
@@ -22,7 +27,7 @@
  */
 
 import { MIND_FITS_LATELY, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY } from "./decisions.js";
-import { chancesOf, costOf, evidence } from "./evidence.js";
+import { chancesOf, costOf, evidence, mostFor } from "./evidence.js";
 import { inPlace, same, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 
 /** A guess and how it fares on what happened. */
@@ -49,6 +54,9 @@ interface Held {
 }
 /** What a guess says at each of the times: whether it was right, and null where it says nothing. */
 type Right = readonly (boolean | null)[];
+
+/** So that what is as dear as it may be is not passed over for the last digit of a sum. */
+const ROUNDING = 1e-9;
 
 const key = (value: unknown): string => JSON.stringify(value) ?? "undefined";
 /** Worked out when it is first asked for, and kept. */
@@ -164,9 +172,9 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
   }
 
   /** Conditions that hold now and leave out some of the times a guess failed: a value it had then, and has not now. */
-  function apart(wrong: readonly number[]): Held[] {
+  function apart(wrong: readonly number[], from: typeof terms): Held[] {
     const out: Held[] = [];
-    for (const { term, at, seen } of terms) {
+    for (const { term, at, seen } of from) {
       const was = seen();
       const then = wrong.map((i) => was[i]).filter((p): p is number => p !== undefined && keys[p] !== keys[at]);
       if (then.length === 0) continue;
@@ -210,8 +218,14 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     for (;;) {
       const wrong = times.flatMap((_, i) => (speaks[i] && right[i] === false ? [i] : []));
       if (wrong.length === 0) return best;
+      // What one more condition may cost, and the guess still be taken: at least a doubling, for a step back.
+      const holds = right.filter((x, i) => speaks[i] && x === true).length;
+      const left = mostFor(holds, wrong.length - 1, chance.conditioned) - costs(then, conditions.length + 1, reached, among) + ROUNDING;
+      if (left < 1) return best;
+      const near = terms.filter((t) => t.term.back <= left);
       let next: (Fit & { readonly reach: number; readonly chosen: Held }) | null = null;
-      for (const c of [...terms.map((t) => t.alike), ...standing, ...apart(wrong)]) {
+      for (const c of [...near.map((t) => t.alike), ...standing, ...apart(wrong, near)]) {
+        if (costOf(c.reach, 0, 1, c.among) > left) continue;
         const at = c.at();
         if (!wrong.some((i) => !at[i])) continue;
         const far = reached + c.reach;
