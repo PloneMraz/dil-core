@@ -4,7 +4,22 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
-## [Unreleased] — 2026-12-23
+## [Unreleased] — 2026-12-28
+
+### feat: dạng dữ liệu của suy nghĩ, và chỗ cắm trống cho cầu nối (chỉ trên nhánh `language`)
+**Commit:** `0e55612`
+
+Plone duyệt ngày 2026-12-28 cách chia: dil-core giữ dạng dữ liệu, cách học và chỗ cắm; cầu nối là của từng agent, vì dil-core là cơ chế vận hành dữ liệu chứ không phải một agent.
+
+- **Dạng (`mind/scene.ts`):** một cảnh gồm các mảnh và chỗ của từng mảnh. Không nói mảnh nào đi với mảnh nào; mind tự học điều đó.
+- **Cách học:** có hay không có một mảnh, liền trước, đứng trước, và "điều đến là mảnh liền sau". Chỉ thử và tính giá những điều gặp được ở ít nhất hai cảnh; thêm một đường tìm chọn điều kiện tách rõ nhất.
+- **Chỗ cắm (`mind/bridges.ts`, `loadBridge`):** không kèm cầu nối nào. Mỗi lần khởi động, log ghi cầu nối bằng digest của tệp. T3 và mind phải dùng cùng một cầu nối, nếu không vòng lặp không chạy. Không cắm thì mọi thứ như trước.
+- **Ghi chú đề xuất** cho người viết cầu nối: README, *Bridges*.
+- **Geera-2 chưa đọc được dạng này:** có cầu nối thì nó im lặng hoặc đoán sai. Tài liệu ghi rõ; model mặc định thì đọc được.
+- **Geera-2 ở lại dil-core**, các bản sau không chép vào đây nữa (Plone, 2026-12-28).
+- **Kiểm:** 787 phép thử đạt.
+
+---
 
 ### feat: tìm quy luật nhanh hơn khoảng mười lần (chỉ trên nhánh `remembering-for-learning`)
 **Commit:** `403cc55`, `e84aac5`
