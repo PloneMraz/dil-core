@@ -6,6 +6,17 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-23
 
+### feat: tìm quy luật nhanh hơn khoảng mười lần (chỉ trên nhánh `remembering-for-learning`)
+**Commit:** `403cc55`, `e84aac5`
+
+Trên nhánh này, 95% thời gian của agent nằm ở chỗ mind tìm quy luật (`mind/finding.ts`). Plone duyệt ngày 2026-12-28 việc làm cho nó nhanh hơn; mức đạt viết trước khi dựng, ở dil-models `remembering/DESIGN.md` §9.7.
+
+- **`403cc55`, cùng kết quả:** xác suất đúng nhờ may được tính một lần, một điều trả về được tìm thẳng tới chỗ, giá trị được so bằng số. Trên 527.028 lần tìm, không lần nào khác.
+- **`e84aac5`, không thử điều kiện không thể đáng giá:** mức chứng cứ cao nhất mà một điều kiện có thể để lại được tính trước (`mostFor`), kể cả các lần sai; điều kiện nào đắt hơn mức ấy thì bỏ qua. 61 lần trong 527.028 lần tìm cho kết quả khác. `FINDING_LAW` nói thêm điều này.
+- **Đo:** 4 ngày, mỗi giờ thêm 4 thứ khác, từ 30–32 giây còn 2–3 giây. Điểm của 47 thế giới khác nhau nhiều nhất 0,04; tám phép thử đạt cả tám; 772 phép kiểm đạt.
+
+---
+
 ### feat: toàn bộ store/ là bộ nhớ, và tìm được bằng nhiều tag cùng theo thời gian
 **Commit:** `9d5e7a8`
 
