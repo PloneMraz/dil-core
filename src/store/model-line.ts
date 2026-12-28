@@ -15,7 +15,7 @@
  * agreement back, and a term that ran then would be one it could not answer in.
  */
 
-import type { LogRecord, ModelDeclared } from "./resist-event.js";
+import type { BridgeDeclared, LogRecord, ModelDeclared } from "./resist-event.js";
 
 /** The one whose agreement it is: a person, by the anchor of who it is, or by its key where the log holds no anchor. */
 export interface Person {
@@ -55,6 +55,8 @@ export interface ModelState {
   line: { readonly seq: number; readonly models: readonly ModelDeclared[] }[];
   /** Every model whose files the log names, a proposed one that was tried among them: what the backup holds. */
   named: string[];
+  /** The bridge each channel was first named with (§6.6): it holds that place from there on. Absent where the state was kept before there were any. */
+  bridges?: BridgeDeclared[];
   mindRuns: boolean;
   report: StandingReport | null;
   proposal: StandingProposal | null;
@@ -99,7 +101,21 @@ const guardianGone = (s: ModelState): void => {
     s.proposal = null;
   }
 };
-const names = (s: ModelState, models: readonly ModelDeclared[]): void => {
+/**
+ * Why these bridges may not stand where the log named those (§9: what is said of a model holds for a bridge's), or null.
+ * A channel the log showed with none may be given one, once. No replacement of a bridge is built, so none is open.
+ */
+export function bridgesChanged(s: ModelState, now: readonly BridgeDeclared[]): string | null {
+  for (const was of s.bridges ?? []) {
+    const here = now.find((b) => b.channel === was.channel);
+    if (was.digest === undefined || here?.digest === was.digest) continue;
+    return here === undefined
+      ? `the log names a bridge at "${was.channel}" (${was.digest}), and none stands there`
+      : `the log names the bridge at "${was.channel}" by ${was.digest}, and another stands there (${here.digest ?? "held to nothing"}): what was learned was learned of what that one made`;
+  }
+  return null;
+}
+const names = (s: ModelState, models: readonly Pick<ModelDeclared, "digest">[]): void => {
   for (const m of models) if (m.digest !== undefined && !s.named.includes(m.digest)) s.named.push(m.digest);
 };
 
@@ -116,6 +132,8 @@ export function readModelRecord(s: ModelState, seq: number, r: LogRecord): void 
         if (now === undefined || (now.length === 0 && r.models.length > 0)) s.line.push({ seq, models: r.models });
         names(s, modelsInForce(s)!);
       }
+      for (const b of r.bridges ?? []) if (!(s.bridges ??= []).some((x) => x.channel === b.channel)) s.bridges.push(b);
+      names(s, s.bridges ?? []);
       if (r.kind === "gap") {
         endStretch(p);
         if (p?.term != null) {

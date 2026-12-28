@@ -477,6 +477,7 @@ export function createDaemon(deps: DaemonDeps): Daemon {
   /** What the log names in thought's place, and how far a replacement of it has come (model-desk.ts). */
   const desk = createModelDesk({
     thinker: () => deps.layers.t5.thinksWith,
+    bridges: () => deps.layers.t3.bridges ?? [],
     tryBeside: deps.layers.t5.tryBeside?.bind(deps.layers.t5),
     stored: deps.host.store.root !== undefined,
     keep: () => hostStore?.models,
@@ -1502,6 +1503,9 @@ export function createDaemon(deps: DaemonDeps): Daemon {
           events.append(recordTurnedAway("model", "whoever set up this start", defect, clock()));
           syncStore();
           throw new Error(`the loop does not start: ${defect}`);
+        }
+        for (const b of desk.bridgesFirst()) {
+          ownSignals.push({ source_id: OWN_CHANNEL, raw_payload: { entity: "bridge:placed", value: { channel: b.channel, ...(b.digest !== undefined ? { digest: b.digest } : {}) } }, t: clock() });
         }
         const placed = desk.placesFirst();
         if (placed !== undefined) {

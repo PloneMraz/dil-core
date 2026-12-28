@@ -8,7 +8,8 @@
  * WHAT IS HERE is what every one of them needs: the form it gives, the place at T3, and that
  * the mind reads by the same bridge what the store holds. The store keeps what was brought, as
  * it came; what a bridge made of it is made again at a start. So a bridge MUST give the same for
- * the same each time, and a mind whose bridge is changed finds other pieces in what it learned from.
+ * the same each time, and a mind whose bridge is changed finds other pieces in what it learned from: from the first
+ * start with it the log holds its place to the digest of its files (store/model-line.ts).
  *
  * WHAT IT COULD NOT CHANGE it says: a bridge that gives no scene, or fails, has made nothing of
  * what it was given, and the scene is told `unread`. Nothing is put in its place.

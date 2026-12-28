@@ -20,7 +20,7 @@ import { createHash, createPrivateKey, sign } from "node:crypto";
 import { canonical, type Json } from "../store/content-diff.js";
 import { hashChainEntry, type ChainedEventLine } from "../store/hash-chain.js";
 import { digestOfBytes, modelDigest, type ModelFileNamed } from "../store/held-model.js";
-import type { ModelDeclared } from "../store/resist-event.js";
+import type { BridgeDeclared, ModelDeclared } from "../store/resist-event.js";
 import { BackupError, isSignedBy, openPart, openPartBytes, partIsOf, type BackupPlace, type Part } from "./backup.js";
 
 /** What an order says. */
@@ -120,11 +120,12 @@ export interface OpenedModelFile extends ModelFileNamed {
   pieces(): Iterable<Uint8Array>;
 }
 
-/** The models a line of the log names with their files: those a start found in place, one tried beside, one put in another's place (v0.4.1 §9). */
+/** The models a line of the log names with their files: those a start found in place, bridges' among them, one tried beside, one put in another's place (v0.4.1 §9). */
 function modelsNamedBy(record: ChainedEventLine["record"]): readonly Pick<ModelDeclared, "digest" | "files">[] {
   if (record.form === "model-trial") return [{ digest: record.model, files: record.files }];
   if (record.form === "model-replaced") return [record.to];
-  return (record as { models?: readonly ModelDeclared[] }).models ?? [];
+  const { models = [], bridges = [] } = record as { models?: readonly ModelDeclared[]; bridges?: readonly BridgeDeclared[] };
+  return [...models, ...bridges];
 }
 
 /** The whole of a model's file from the backup, held to the digest the log names. */

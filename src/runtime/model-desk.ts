@@ -14,16 +14,19 @@
 import type { CycleResult } from "../loop/cycle.js";
 import { outsideWord } from "../loop/decisions.js";
 import { thinkerOf, type PredictRule } from "../loop/layers/t5.js";
-import { filesNamed, inPieces, isHeldModel, type HeldModel, type ModelInPieces, type Thinker } from "../store/held-model.js";
+import { filesNamed, inPieces, isHeldModel, type BridgeStanding, type HeldModel, type ModelInPieces, type Thinker } from "../store/held-model.js";
 import type { ModelKeep } from "../store/model-keep.js";
-import { modelsAt, modelsInForce, newModelState, readModelRecord, termRan, type ModelState } from "../store/model-line.js";
+import { bridgesChanged, modelsAt, modelsInForce, newModelState, readModelRecord, termRan, type ModelState } from "../store/model-line.js";
 import type { GuardianDeclared, LogRecord, ModelDeclared, ModelRecord, ModelReplacedRecord } from "../store/resist-event.js";
+import { bridgesDeclared } from "./bridges-declared.js";
 import { BACKUP_MODEL_PIECE, MODEL_REPLACE_TERM_MS, MODEL_TRIAL_MS } from "./decisions.js";
 import { dueDefect, readStep, recordStep, replaceDefect, stepDefect, type ModelStep, type SignedModelAct, type StepsAt } from "./replacing.js";
 
 export interface ModelDeskDeps {
   /** What stands in thought's place; null where nothing does. */
   readonly thinker: () => Thinker | null | undefined;
+  /** The bridges of thought's that stand (§6.6). */
+  readonly bridges: () => readonly BridgeStanding[];
   /** Let a rule stand beside it to be tried, or none; absent where the layer cannot. */
   readonly tryBeside: ((rule: PredictRule | null) => void) | undefined;
   /** Whether the host has a store, where what nothing fixes may not think. */
@@ -66,6 +69,8 @@ export function createModelDesk(deps: ModelDeskDeps) {
     const h = deps.thinker()?.held;
     return h !== undefined && isHeldModel(h) ? h : null;
   };
+  /** What stands and is held: thought's model, and the bridges'. */
+  const standing = (): HeldModel[] => [...(held() !== null ? [held()!] : []), ...deps.bridges().flatMap((b) => (b.held !== undefined ? [b.held] : []))];
   const at = (): StepsAt => {
     const g = deps.guardian();
     const cannot = deps.guardianCannot();
@@ -121,6 +126,8 @@ export function createModelDesk(deps: ModelDeskDeps) {
       if (deps.stored && now !== undefined && now.digest === undefined) {
         return { defect: `the mind thinks with "${now.name}", which nothing fixes: load it from its files (loadModel), so that the log can name it by their digest` };
       }
+      const bridge = bridgesChanged(of, bridgesDeclared(deps.bridges()));
+      if (bridge !== null) return { defect: bridge };
       const was = (place !== undefined ? modelsAt(of, place) : modelsInForce(of))?.[0];
       if (was?.digest === undefined || was.digest === now?.digest) return { defect: null, replaces: null };
       if (now === undefined) return { defect: `the log names a model, "${was.name}" (${was.digest}), and none stands in its place` };
@@ -142,6 +149,8 @@ export function createModelDesk(deps: ModelDeskDeps) {
     placesFirst(): ModelDeclared | undefined {
       return modelsInForce(state)?.length === 0 ? this.now()[0] : undefined;
     },
+    /** The channels that are given a bridge at this start, where the log has shown them with none. */
+    bridgesFirst: () => bridgesDeclared(deps.bridges()).filter((b) => !(state.bridges ?? []).some((x) => x.channel === b.channel)),
     /** The new model stands in the place of the old, from this start on; the agent is told in its first cycle. */
     replace(record: ModelReplacedRecord): void {
       const seq = deps.append(record);
@@ -229,10 +238,10 @@ export function createModelDesk(deps: ModelDeskDeps) {
     },
     /** Every model the log names, for the backup. */
     forBackup(): ModelInPieces[] {
-      const own = held();
+      const own = standing();
       const out: ModelInPieces[] = [];
-      for (const digest of new Set([...(own !== null ? [own.digest] : []), ...state.named])) {
-        const here = own?.digest === digest ? own : trying?.held.digest === digest ? trying.held : undefined;
+      for (const digest of new Set([...own.map((m) => m.digest), ...state.named])) {
+        const here = own.find((m) => m.digest === digest) ?? (trying?.held.digest === digest ? trying.held : undefined);
         const m = here !== undefined ? inPieces(here, BACKUP_MODEL_PIECE) : deps.keep()?.get(digest);
         if (m !== undefined) out.push(m);
         else if (!missingSaid.has(digest)) {
@@ -242,10 +251,7 @@ export function createModelDesk(deps: ModelDeskDeps) {
       }
       return out;
     },
-    /** The one in place alone: for the parts written for a guardian in its term, to whom what came before is closed. */
-    inPlace: (): ModelInPieces[] => {
-      const own = held();
-      return own !== null ? [inPieces(own, BACKUP_MODEL_PIECE)] : [];
-    },
+    /** Those in place alone: for the parts written for a guardian in its term, to whom what came before is closed. */
+    inPlace: (): ModelInPieces[] => [...new Map(standing().map((m) => [m.digest, m])).values()].map((m) => inPieces(m, BACKUP_MODEL_PIECE)),
   };
 }

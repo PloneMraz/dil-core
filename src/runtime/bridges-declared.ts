@@ -7,8 +7,9 @@
  * something other than what it met.
  *
  * HELD, ON A STORE. What was learned was learned of the pieces a bridge made. The log says by the
- * digest of its files which one stood there, so that a reader, and whoever starts the agent, can tell
- * that it is another. Whether it may be changed at all is not decided here: the log shows that it was.
+ * digest of its files which one stands there, and from then on the loop starts with no other (§9: what
+ * is said of a model holds for a bridge's; `bridgesChanged`, store/model-line.ts). The steps by which
+ * one could be replaced, by the agent and its guardian both, are built for thought's model alone.
  */
 
 import { filesNamed, type BridgeStanding } from "../store/held-model.js";

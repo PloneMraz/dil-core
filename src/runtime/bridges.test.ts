@@ -14,7 +14,11 @@ import { atT3, type Bridges } from "../mind/bridges.js";
 import { fixtureBridge } from "../mind/fixture-bridge.js";
 import { loadBridge, ModelFileError } from "../mind/load.js";
 import { createMind } from "../mind/mind.js";
-import { dirBackupPlace } from "./backup.js";
+import { readNamedModels } from "../conformance/named-models.js";
+import { dirBackupPlace, newBoxKey } from "./backup.js";
+import { fixtureGuardian } from "./fixture-guardian.js";
+import { openBackup, wholeOf } from "./recovery.js";
+import { newIdentity } from "./rights.js";
 import { FIXTURE_KEY, fixtureCipher } from "../store/fixture-key.js";
 import { modelDigest } from "../store/held-model.js";
 import { inspectEventLog } from "../store/inspector.js";
@@ -37,6 +41,7 @@ const file = (content: string): string => {
 };
 const PARTS = (at: string): string => `export default () => (raw) => ({ pieces: String(raw).split(${at}).map((is, i) => ({ is, at: i + 1 })) });`;
 
+const keys = { ...newIdentity(), ...newBoxKey() };
 const SAID = ["mẹ gọi anh", "chị gọi tôi", "anh gọi mẹ", "tôi gọi chị", "mẹ gọi tôi", "anh gọi chị"];
 /** One life over the store at `root`: hears these, each followed by the name that was called. */
 function life(root: string, said: readonly string[], t3: Bridges, mind: Bridges = t3, wrap = <T>(x: T): T => x): LogRecord[] {
@@ -48,6 +53,7 @@ function life(root: string, said: readonly string[], t3: Bridges, mind: Bridges 
     store: { persistsAcrossCycles: true, root, key: FIXTURE_KEY, backup: dirBackupPlace(backup) },
     trace: { externallyReadable: true }, emitter: { canEmitFirstAction: true },
     outward: [{ id: "out", kind: "region", to: "the region" }], resilience: { wipesStateOnMismatch: false },
+    guardian: fixtureGuardian("the keeper", keys),
   };
   const d = createDaemon({
     host,
@@ -61,26 +67,55 @@ function life(root: string, said: readonly string[], t3: Bridges, mind: Bridges 
   } finally {
     d.close();
   }
-  return [...readLogRecords(layoutFor(root).eventLog, fixtureCipher(root))];
+  return readLogOf(root);
 }
+const readLogOf = (root: string): LogRecord[] => [...readLogRecords(layoutFor(root).eventLog, fixtureCipher(root))];
 const atOne = (ui: Bridges[string]) => createT3(atT3({ ui })).bridges!;
 const starts = (log: readonly LogRecord[]) => log.filter((r): r is ManifestRecord | GapRecord => r.kind === "manifest" || r.kind === "gap");
 
-test("each start names the bridges by the digest of their files, and so shows where one was changed", async () => {
+test("each start names the bridges by the digest of their files, and from then on the loop starts with no other", async () => {
   const root = path.join(dir, "named");
   const [one, other] = [await loadBridge({ code: file(PARTS('" "')) }), await loadBridge({ code: file(PARTS("/ +/")) })];
   life(root, SAID, { ui: one });
-  life(root, SAID, { ui: one });
-  const log = life(root, SAID, { ui: other });
-  const [first, second, third] = starts(log).map((r) => r.bridges!);
+  // The same file loaded again, from another place, is the same bridge.
+  const log = life(root, SAID, { ui: await loadBridge({ code: file(PARTS('" "')) }) });
+  const [first, second] = starts(log).map((r) => r.bridges!);
+  assert.throws(() => life(root, SAID, { ui: other }), /the log names the bridge at "ui" by [0-9a-f]{64}, and another stands there/);
+  assert.throws(() => life(root, SAID, {}), /the log names a bridge at "ui" \([0-9a-f]{64}\), and none stands there/);
+  assert.deepEqual(readLogOf(root).slice(log.length).map((r) => r.kind), ["turned-away", "turned-away"], "no cycle ran, and each start turned away left its mark");
   assert.equal(first!.length, 1);
   assert.equal(first![0]!.channel, "ui");
   assert.equal(modelDigest(first![0]!.files!), first![0]!.digest, "whoever holds the log can compute it again");
   assert.deepEqual(second, first);
-  assert.notEqual(third![0]!.digest, first![0]!.digest);
+  assert.equal(readNamedModels(log).defect, undefined);
+  // Whoever reads the log finds it where a loop ran with another all the same.
+  const changed = log.map((r) => (r === starts(log)[1] ? { ...r, bridges: [{ channel: "ui", digest: modelDigest([{ name: "code", digest: "0".repeat(64), bytes: 1 }]), files: [{ name: "code", digest: "0".repeat(64), bytes: 1 }] }] } : r)) as LogRecord[];
+  assert.match(readNamedModels(changed).defect!, /the log names the bridge at "ui" by .* another stands there/);
+  const false_ = log.map((r) => (r === starts(log)[0] ? { ...r, bridges: [{ ...first![0]!, digest: "0".repeat(64) }] } : r)) as LogRecord[];
+  assert.match(readNamedModels(false_).defect!, /does not stand for the files it names/);
   assert.match(inspectEventLog({ all: () => log }), new RegExp(`bridge at ui, sha256 ${first![0]!.digest!.slice(0, 12)}`));
   // The store holds what was brought, as it came.
   assert.ok(log.some((r) => JSON.stringify(r).includes('"value":"mẹ gọi anh"')));
+});
+
+test("a channel the log showed with no bridge may be given one, once, and the agent is told", async () => {
+  const root = path.join(dir, "later");
+  const ui = await loadBridge({ code: file(PARTS('" "')) });
+  life(root, SAID, {});
+  const log = life(root, SAID, { ui });
+  assert.deepEqual(starts(log).map((r) => r.bridges?.length), [undefined, 1]);
+  assert.ok(log.some((r) => JSON.stringify(r).includes('"entity":"bridge:placed"')));
+  assert.throws(() => life(root, SAID, {}), /none stands there/);
+});
+
+test("the backup holds the files of a bridge, as a model's", async () => {
+  const root = path.join(dir, "kept");
+  const code = PARTS('" "');
+  const log = life(root, SAID, { ui: await loadBridge({ code: file(code) }) });
+  const [{ digest }] = starts(log)[0]!.bridges as unknown as [{ digest: string }];
+  const opened = openBackup(dirBackupPlace(`${root}-backup`), [{ name: "the keeper", boxPrivateKey: keys.boxPrivateKey }]);
+  assert.deepEqual(opened.missingModels, []);
+  assert.equal(Buffer.from(wholeOf(opened.models.get(digest)![0]!)).toString("utf8"), code);
 });
 
 test("an agent with a bridge learns by the pieces of what was said, and goes on from its store after a stop", async () => {

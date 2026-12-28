@@ -20,10 +20,10 @@
  * party to look at, and this says nothing of what it shows.
  */
 
-import type { GuardianDeclared, LogRecord, ModelDeclared } from "../store/resist-event.js";
+import type { BridgeDeclared, GuardianDeclared, LogRecord, ModelDeclared } from "../store/resist-event.js";
 import { SCHEMA_VERSION } from "../store/decisions.js";
 import { modelDigest } from "../store/held-model.js";
-import { isPerson, modelsInForce, newModelState, readModelRecord, type Person } from "../store/model-line.js";
+import { bridgesChanged, isPerson, modelsInForce, newModelState, readModelRecord, type Person } from "../store/model-line.js";
 import { ownActionOf } from "../loop/decisions.js";
 import { MODEL_REPLACE_TERM_MS, MODEL_TRIAL_MS } from "../runtime/decisions.js";
 import { dueDefect, modelActText, readStep, replaceDefect, stepDefect, stepOf, type ModelStepRecord, type StepsAt } from "../runtime/replacing.js";
@@ -94,7 +94,7 @@ export function readNamedModels(records: readonly LogRecord[]): NamedModelReadin
   const state = newModelState();
   const position = standing();
   let terms = { trial: MODEL_TRIAL_MS, term: MODEL_REPLACE_TERM_MS };
-  let start: { readonly seq: number; readonly models: readonly ModelDeclared[] | undefined } | undefined;
+  let start: { readonly seq: number; readonly models: readonly ModelDeclared[] | undefined; readonly bridges: readonly BridgeDeclared[] } | undefined;
   /** The guardian who agreed to a replacement just made: the start that made it must name the same person. */
   let agreedWith: Person | undefined;
   /** The data the log has shown, and what the agent addressed to its keeper, by cycle: what its agreements name. */
@@ -165,7 +165,7 @@ export function readNamedModels(records: readonly LogRecord[]): NamedModelReadin
 
   for (const [seq, r] of records.entries()) {
     const begins = r.kind === "manifest" || r.kind === "gap";
-    if (begins) start = { seq, models: r.models };
+    if (begins) start = { seq, models: r.models, bridges: r.bridges ?? [] };
     if (r.kind === "law") schema = r.schemaVersion;
     terms = declaredTerms(r, terms);
     if (schema >= NAMED_SINCE && start !== undefined) {
@@ -182,6 +182,13 @@ export function readNamedModels(records: readonly LogRecord[]): NamedModelReadin
           if (m.digest === undefined || m.files === undefined) return defect(at, `the model "${m.name}" is named by no digest`);
           if (modelDigest(m.files) !== m.digest) return defect(at, `the digest of the model "${m.name}" does not stand for the files it names`);
         }
+        const channels = new Set<string>();
+        for (const b of start.bridges) {
+          if (channels.has(b.channel)) return defect(at, `two bridges stand at one channel (${b.channel})`);
+          channels.add(b.channel);
+          if (b.digest === undefined || b.files === undefined) return defect(at, `the bridge at "${b.channel}" is named by no digest`);
+          if (modelDigest(b.files) !== b.digest) return defect(at, `the digest of the bridge at "${b.channel}" does not stand for the files it names`);
+        }
       }
       if (begins && agreedWith !== undefined) {
         if (r.guardian === undefined || !isPerson(agreedWith, r.guardian)) return defect(seq, "a model was replaced by the agreement of one who no longer stood as guardian at that start");
@@ -189,6 +196,8 @@ export function readNamedModels(records: readonly LogRecord[]): NamedModelReadin
       }
       // A cycle ran: with the model the log names, and no other.
       if (r.kind === "scar" || (r.kind === "activity" && r.activityKind !== "entry")) {
+        const bridge = bridgesChanged(state, start.bridges);
+        if (bridge !== null) return defect(start.seq, bridge);
         const named = modelsInForce(state)?.[0];
         const ran = start.models?.[0];
         if (named !== undefined && ran?.digest !== named.digest) {
