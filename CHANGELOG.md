@@ -41,7 +41,7 @@ Khi mind nhớ theo từng thứ (mục dưới), 95% thời gian của agent n�
 
 - **`0384f27`:** với mỗi thứ, mind nhìn 64 lần gần nhất của chính nó cùng những gì đứng quanh mỗi lần. DIL-en-v11, protocol §6.6 và §12 tag J nói thêm điều này.
 - **`e1d165c`:** một điều kiện nói "khác giá trị này" trả giá theo số giá trị nó được chọn ra. Không có luật này, trí nhớ dài hơn làm mind nhận nhiều quy luật giả.
-- **Còn kém:** Geera-2 yếu hơn ở thế giới có hai nguyên nhân mà nguyên nhân hiếm gặp trước. Geera-3 sửa điều đó, và ở ARLAVE.
+- **Còn kém:** Geera-2 yếu hơn ở thế giới có hai nguyên nhân mà nguyên nhân hiếm gặp trước. README của Geera-2 ghi rõ điều này. Geera-3 sửa điều đó, và ở ARLAVE.
 
 ---
 

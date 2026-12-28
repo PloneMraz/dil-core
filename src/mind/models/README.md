@@ -52,6 +52,8 @@ Measured by the author on 2026-12-23 in small made-up worlds of one or a few thi
 | Two causes of one thing, the one met first being the rarer | 300 | 69 / 31 / 200 | 244 / 56 / 0 |
 | Two signs that disagree, never seen together with what they are signs of | 300 | 90 / 91 / 119 | 112 / 102 / 86 |
 
+These were measured before the mind came to learn, of each thing, from that thing's own latest returns (2026-12-28). With that, Geera-2 does worse in the third world, by 7 to 8 points in 100.
+
 Where one guess is enough it does little better than the standing model: over 18 worlds with some order, 200 returns each and the average of 40 runs, 3189 right and 276 wrong in all, against 3164 and 295. In all of these Geera-1 does as well, within a few returns. Where the agent acts, Geera-2 does better: in a world of four buttons that each light a lamp in a colour of its own, asked what comes of its acts after 160 cycles in which it chose them by a rule on trial, it was right 100 times in 100, and Geera-1 84 (16 runs).
 
 ### What it does not do
