@@ -6,29 +6,42 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-28
 
-### feat: dạng dữ liệu của suy nghĩ, và chỗ cắm trống cho cầu nối (chỉ trên nhánh `language`)
-**Commit:** `0e55612`
+### feat: dạng dữ liệu của suy nghĩ, và chỗ cắm trống cho cầu nối
+**Commit:** `0e55612`, `a2ebefa`, `a2cf7f9`
 
 Plone duyệt ngày 2026-12-28 cách chia: dil-core giữ dạng dữ liệu, cách học và chỗ cắm; cầu nối là của từng agent, vì dil-core là cơ chế vận hành dữ liệu chứ không phải một agent.
 
 - **Dạng (`mind/scene.ts`):** một cảnh gồm các mảnh và chỗ của từng mảnh. Không nói mảnh nào đi với mảnh nào; mind tự học điều đó.
 - **Cách học:** có hay không có một mảnh, liền trước, đứng trước, và "điều đến là mảnh liền sau". Chỉ thử và tính giá những điều gặp được ở ít nhất hai cảnh; thêm một đường tìm chọn điều kiện tách rõ nhất.
-- **Chỗ cắm (`mind/bridges.ts`, `loadBridge`):** không kèm cầu nối nào. Mỗi lần khởi động, log ghi cầu nối bằng digest của tệp. T3 và mind phải dùng cùng một cầu nối, nếu không vòng lặp không chạy. Không cắm thì mọi thứ như trước.
+- **Chỗ cắm (`mind/bridges.ts`, `loadBridge`):** không kèm cầu nối nào. T3 và mind phải dùng cùng một cầu nối, nếu không vòng lặp không chạy. Không cắm thì mọi thứ như trước.
+- **Cầu nối được cố định như model (protocol §9):** log ghi nó bằng digest của tệp; từ đó vòng lặp không khởi động với bản khác hay khi thiếu nó, bản sao lưu giữ tệp, và `dil conformance` đọc được. Kênh chưa từng có cầu nối thì được cắm một lần. Các bước thay một cầu nối hỏng chưa dựng.
+- **Protocol §6.6** (`a2cf7f9`): cầu nối cho chữ chỉ cho biết có những chữ nào và đứng ở đâu; chữ nào đi với chữ nào là việc của suy nghĩ.
 - **Ghi chú đề xuất** cho người viết cầu nối: README, *Bridges*.
 - **Geera-2 chưa đọc được dạng này:** có cầu nối thì nó im lặng hoặc đoán sai. Tài liệu ghi rõ; model mặc định thì đọc được.
 - **Geera-2 ở lại dil-core**, các bản sau không chép vào đây nữa (Plone, 2026-12-28).
-- **Kiểm:** 787 phép thử đạt.
+- **Kiểm:** 789 phép thử đạt.
 
 ---
 
-### feat: tìm quy luật nhanh hơn khoảng mười lần (chỉ trên nhánh `remembering-for-learning`)
+### feat: tìm quy luật nhanh hơn khoảng mười lần
 **Commit:** `403cc55`, `e84aac5`
 
-Trên nhánh này, 95% thời gian của agent nằm ở chỗ mind tìm quy luật (`mind/finding.ts`). Plone duyệt ngày 2026-12-28 việc làm cho nó nhanh hơn; mức đạt viết trước khi dựng, ở dil-models `remembering/DESIGN.md` §9.7.
+Khi mind nhớ theo từng thứ (mục dưới), 95% thời gian của agent nằm ở chỗ mind tìm quy luật (`mind/finding.ts`). Plone duyệt ngày 2026-12-28 việc làm cho nó nhanh hơn; mức đạt viết trước khi dựng, ở dil-models `remembering/DESIGN.md` §9.7.
 
 - **`403cc55`, cùng kết quả:** xác suất đúng nhờ may được tính một lần, một điều trả về được tìm thẳng tới chỗ, giá trị được so bằng số. Trên 527.028 lần tìm, không lần nào khác.
 - **`e84aac5`, không thử điều kiện không thể đáng giá:** mức chứng cứ cao nhất mà một điều kiện có thể để lại được tính trước (`mostFor`), kể cả các lần sai; điều kiện nào đắt hơn mức ấy thì bỏ qua. 61 lần trong 527.028 lần tìm cho kết quả khác. `FINDING_LAW` nói thêm điều này.
 - **Đo:** 4 ngày, mỗi giờ thêm 4 thứ khác, từ 30–32 giây còn 2–3 giây. Điểm của 47 thế giới khác nhau nhiều nhất 0,04; tám phép thử đạt cả tám; 772 phép kiểm đạt.
+
+---
+
+### feat: điều mind học từ đó là điều dính tới thứ đang nghĩ
+**Commit:** `0384f27`, `e1d165c`
+
+Đây là bước 2 của thiết kế trí nhớ theo tag. Trước đây mind học từ 64 điều đến gần nhất, tính chung mọi thứ, nên càng nhiều thứ đứng yên trong phòng thì nó càng biết ít về cái đèn. Plone giữ bước này lại ngày 2026-12-24 vì một thế giới kém đi 7 đến 8 điểm, và duyệt nhập ngày 2026-12-28.
+
+- **`0384f27`:** với mỗi thứ, mind nhìn 64 lần gần nhất của chính nó cùng những gì đứng quanh mỗi lần. DIL-en-v11, protocol §6.6 và §12 tag J nói thêm điều này.
+- **`e1d165c`:** một điều kiện nói "khác giá trị này" trả giá theo số giá trị nó được chọn ra. Không có luật này, trí nhớ dài hơn làm mind nhận nhiều quy luật giả.
+- **Còn kém:** Geera-2 yếu hơn ở thế giới có hai nguyên nhân mà nguyên nhân hiếm gặp trước. Geera-3 sửa điều đó, và ở ARLAVE.
 
 ---
 
