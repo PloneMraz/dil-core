@@ -4,6 +4,25 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2026-12-31
+
+### feat: mind cân lại mọi điều trước mỗi lần dùng, và suy luận được từ prior
+**Commit:** `0787e11`, `8b558ab`
+
+Plone quyết ngày 2026-12-28: bất kể một datum mang tag gì, nội dung gì, đến từ đâu, mind luôn phải đánh giá lại nó trước khi dùng cho một tình huống bất kỳ. Câu chữ của luật và phần code được duyệt ngày 2026-12-31.
+
+- **Luật (protocol §6.6, §9, §12 tag J; DIL-en-v11 §6.4):** không gì được dùng khi chưa cân; con số ghi trong store chỉ là hồ sơ; phán đoán từng sai vẫn được cân như mọi điều khác; kết luận được dựa trên cả prior, miễn là nêu rõ.
+- **Cân lại mỗi lần dùng (`mind/learning.ts`):** mỗi phán đoán được đếm lại từ những gì còn nhớ, và mọi phán đoán đều được đưa cho model, kể cả điều gần đây hay sai. Trước đây code bỏ chúng đi theo con số đã lưu.
+- **Prior (`mind/priors.ts`):** điều host cho sẵn, ở dạng "khi … thì …", được dùng ngay lần đầu nó dính tới việc đang nghĩ. Nó chưa phải điều đã gặp, và không làm bằng chứng cho phán đoán nào. Cách khai báo: README, *Knowledge given beforehand*.
+- **Cổng vào store** từ chối điều đến từ ngoài mà mang tag của mind. Trước đây một prior như vậy được tin như điều agent tự học.
+- **Bộ kiểm tuân thủ:** tiêu chí 6 từng báo hụt khi một prior được đem ra dùng mà không qua truy vấn. Nay nó đọc tag từ bản ghi lúc vào store.
+- **Geera-2 vẫn là model được kèm.** Nó kém đi ở thế giới có hai nguyên nhân (78 xuống 72 trên 100) và khá hơn khi thế giới đổi (26 lên 43, 32 lên 53). Số đo ở `src/mind/models/README.md`.
+- **Chưa dựng:** cân điều trả về theo người nói ra nó. Luật đòi điều này; README ghi rõ là chưa có.
+- **Tiêu chí 7 hụt thường hơn** khi chỉ còn một thứ không có quy luật, vì agent dám đoán cả thứ ấy.
+- **Kiểm:** 794 phép thử đạt.
+
+---
+
 ## [Unreleased] — 2026-12-28
 
 ### feat: dạng dữ liệu của suy nghĩ, và chỗ cắm trống cho cầu nối
