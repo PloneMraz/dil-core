@@ -328,7 +328,8 @@ export const EVENT_WRITE_POLICY = "store-all" as const;
 export const OPEN_TAG_REGISTRY = "free-form" as const;
 /**
  * Declared well-known keys: those the reference gives of itself, the first four by the
- * host for a return of the region (loop/cycle.ts, `admitReturn`), the last by the mind.
+ * host for a return of the region (loop/cycle.ts, `admitReturn`), `form` by whoever gives
+ * knowledge beforehand (mind/priors.ts), the last by the mind.
  * A deployment adds its own: key → human-readable definition. A tag is for finding a
  * datum again, and defines nothing (§9).
  */
@@ -337,7 +338,8 @@ export const OPEN_TAG_DEFINITIONS: Readonly<Record<string, string>> = Object.fre
   says: "what it says of that thing, where that is short enough to look for",
   source: "the channel it came by, or the part of the agent that made it",
   format: "the form its content has",
-  kind: "what it was taken to be when it was tagged: a guess, a likeness; with -set-aside, one no longer reasoned from",
+  form: "for knowledge given beforehand: when-then, where it is in the form thought works on",
+  kind: "what it was taken to be when it was tagged: a guess, a likeness; with -set-aside, one that by its record lately failed more often than it held",
 });
 
 /** DECIDE@IMPL tag F — store scope. */

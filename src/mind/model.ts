@@ -108,7 +108,7 @@ export interface Context extends Arrival {
   readonly on: "mismatch" | "arrival";
 }
 
-/** A guess that lately held more often than it failed, and how often it held: what the agent has met of it, and no mark for a model. */
+/** A guess of the mind's, or a prior that says one (priors.ts), and how often it held the latest times it would have spoken in what is remembered, counted for this question: what the agent has met of it, and no mark for a model. Nothing met of it: held 0, failed 0. */
 export interface Learned extends Guess, Tally {
   /** The datum it is. */
   readonly id: string;
@@ -127,11 +127,11 @@ export interface Question {
   readonly of: string;
   /** What happened, oldest first: what returned, and what the agent did, or did not do, as `own act:<effector>` (decisions.ts, OWN_ACT_LAW); and, of a thing that has been silent, whether it came, as `coming:<the thing>` with true or false (COMING_LAW). It may be asked of that too. */
   readonly happened: readonly Happening[];
-  /** What the agent has learned, but for what lately failed as often as it held. */
+  /** All the agent has learned, what lately failed too, and what it was told beforehand that bears on what is asked. */
   readonly learned: readonly Learned[];
   readonly likenesses: readonly Likeness[];
 }
-/** What a model concludes the entity asked about will return, and from which guesses and likenesses, by their ids. */
+/** What a model concludes the entity asked about will return, and from which guesses, priors and likenesses, by their ids. */
 export interface Conclusion {
   readonly value: unknown;
   readonly from: readonly string[];
@@ -176,8 +176,8 @@ export interface Model {
   /** What the model is, in words, for the log: the mind's rule is declared by it (Plone, 2026-11-19). */
   readonly name?: string;
   /**
-   * What this entity will return, reasoned from what was learned; null: nothing
-   * learned bears on it. Where a guess it was shown says so by itself, null leaves
+   * What this entity will return, reasoned from what was learned and what was given; null:
+   * nothing of either bears on it. Where a guess it was shown says so by itself, null leaves
    * unsaid what the agent knows, and the log says that nothing was concluded.
    */
   concludes(question: Question): Conclusion | null;

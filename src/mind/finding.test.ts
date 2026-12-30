@@ -83,18 +83,20 @@ test("a guess is set against how often it would be right by chance", () => {
   assert.deepEqual([costOf(3, 0, 4), costOf(1, 1, 1), costOf(1, 1, 4)], [3, 1, 3]);
 });
 
-test("a thing without order is mostly not foreseen, rather than guessed at", () => {
-  let [guesses, unforeseen] = [0, 0];
+test("of a thing without order little is learned, and what is concluded of it is a bet that fails half the time", () => {
+  let [guesses, unforeseen, failed] = [0, 0, 0];
   for (const seed of [1, 2, 3, 4]) {
     const r = chance(seed);
     const a = fixtureAgent(undefined);
     for (let i = 0; i < 200; i++) a.step(["coin", r() < 0.5 ? "heads" : "tails"]);
     guesses += a.guesses().length;
     unforeseen += count(a.marks(), "?");
+    failed += count(a.marks(), "x");
   }
   // Before a guess was set against chance: some 70 in 200 tosses, and nearly every toss expected.
   assert.ok(guesses / 4 < 15, `${guesses / 4} guesses in 200 tosses`);
-  assert.ok(unforeseen / 800 > 0.5, `${unforeseen} of 800 not foreseen`);
+  // All it learned is reasoned from, what lately failed too (Plone, 2026-12-28), and a model concludes even in doubt (Plone, 2026-12-23).
+  assert.ok(failed / (800 - unforeseen) < 0.6, `${failed} failed of ${800 - unforeseen} expected`);
 });
 
 test("what a condition leaves out is paid for by as many values as it was chosen out of", () => {

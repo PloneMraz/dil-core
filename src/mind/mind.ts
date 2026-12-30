@@ -14,7 +14,7 @@
  *   - **Expects** — by what it concludes, reasoning by its model from what the agent has
  *     learned and the store holds, and what was met before (learning.ts, reasoning.ts);
  *     never from the answer, which is looked at only once the expectation is made
- *     (INV-8). It expects by nothing beside that. Where nothing learned says what will
+ *     (INV-8). It expects by nothing beside that. Where nothing learned or given says what will
  *     come, it says so: the arrival was not foreseen. Where a guess did say and no
  *     conclusion was reached, the log says so, and what had spoken.
  *   - **Looks** — each guess that spoke of what came is told whether it held.

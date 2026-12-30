@@ -190,6 +190,17 @@ export function tryOn(guess: Guess, happened: readonly Happening[]): readonly Tr
   return out;
 }
 
+/** Of the latest times a guess would have spoken in what happened, so many, latest first: whether it was right, and the place of the return it spoke of. */
+export function tryLately(guess: Guess, happened: readonly Happening[], limit: number): readonly { readonly at: number; readonly held: boolean }[] {
+  const out: { readonly at: number; readonly held: boolean }[] = [];
+  for (let at = happened.length - 1; at >= 0 && out.length < limit; at--) {
+    if (happened[at]!.of !== guess.then.of) continue;
+    const said = apply(guess, happened.slice(0, at));
+    if (said !== null) out.push({ at, held: same(said.value, happened[at]!.value) });
+  }
+  return out;
+}
+
 const swapBack = <T extends Back>(b: T, a: string, by: string): T => (b.of === a ? { ...b, of: by } : b);
 
 /** A guess with one thing alike put in another's place: an entity wherever it is named, a value wherever a condition asks for it. */

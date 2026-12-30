@@ -17,14 +17,14 @@ Trial version 2. A set of rules in one file that can be read. It has no weights 
 
 From what the agent has learned it reasons to what will come, in this order, and stops at the first that gives an answer:
 
-1. **What the guesses say by themselves.** Where they say different things, the evidence of those that agree is added up, by how often each lately held; but an exception outweighs its rule (below).
+1. **What the guesses say by themselves.** Where they say different things, the evidence of those that agree is added up, by how often each lately held, counted anew for each question; but an exception outweighs its rule (below).
 2. **What they say by a likeness**, with one thing put in the place of another it was found like.
 3. **What follows** through several steps, up to eight, where no guess says it by itself.
 4. **What must have been**, from what happened back to what would account for it, the commoner cause first.
 
 **An exception outweighs its rule**, which is what is new since Geera-1. "The lamp is dark" held 15 of its latest 16 times, and "after a press it is lit" 6 of 6; yet at each press the first was wrong, and Geera-1 still went by it. A guess that has every condition of another, and more, is an exception to it. Geera-2 sets the two against each other only at the times they said different things, the latest eight, and where the exception was clearly the better there, the rule is not heard.
 
-It concludes even in doubt, and gives no conclusion only where nothing learned bears on what is asked.
+It concludes even in doubt, and gives no conclusion only where nothing learned, and nothing given beforehand, bears on what is asked.
 
 ### Setting it up
 
@@ -53,6 +53,18 @@ Measured by the author on 2026-12-23 in small made-up worlds of one or a few thi
 | Two signs that disagree, never seen together with what they are signs of | 300 | 90 / 91 / 119 | 112 / 102 / 86 |
 
 These were measured before the mind came to learn, of each thing, from that thing's own latest returns (2026-12-28). With that, Geera-2 does worse in the third world, by 7 to 8 points in 100.
+
+Since 2026-12-31 the mind hands its model all it learned, what lately failed too, to be weighed anew at each use (protocol §6.6, *Nothing is used unweighed*). Geera-2 was written when only what mostly held was handed to it: where a weak guess speaks of what is asked by itself, it goes by that before it reasons back to a cause. Measured on 300 lives of each world, right times in 100, it does worse where one of two causes is the likelier, and much better where the world has changed:
+
+| World | Before | Since |
+|---|---|---|
+| Two causes of one thing, the one met first being the rarer | 78 | 72 |
+| Two causes, 30 and 15 times in 100, over 50 days | 63 | 59 |
+| Two signs that disagree | 33 | 42 |
+| The commoner cause changes after 60 days, asked 20 days later | 26 | 43 |
+| The commoner cause changes every 40 days | 32 | 53 |
+
+Where the world has some order and one guess is enough, it does as well as before, within a point. Of a tossed coin it now says something nearly every time, and is wrong half of them.
 
 Where one guess is enough it does little better than the standing model: over 18 worlds with some order, 200 returns each and the average of 40 runs, 3189 right and 276 wrong in all, against 3164 and 295. In all of these Geera-1 does as well, within a few returns. Where the agent acts, Geera-2 does better: in a world of four buttons that each light a lamp in a colour of its own, asked what comes of its acts after 160 cycles in which it chose them by a rule on trial, it was right 100 times in 100, and Geera-1 84 (16 runs).
 

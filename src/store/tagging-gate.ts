@@ -18,7 +18,7 @@
  * cannot be admitted cleanly must not slip into the store half-stamped.
  */
 
-import { invalidOpenTagReason, type OpenTags, type TaggedDatum } from "./tags.js";
+import { invalidOpenTagReason, isTaggedTheMinds, type OpenTags, type TaggedDatum } from "./tags.js";
 import type { LayerIndex } from "../invariants/types.js";
 
 export class TaggingGateError extends Error {
@@ -51,11 +51,7 @@ export function admitHostData<T>(
   datum: HostDatum<T>,
   now: number,
 ): TaggedDatum<T> {
-  const open: OpenTags = datum.open;
-  const bad = invalidOpenTagReason(open);
-  if (bad !== null) {
-    throw new TaggingGateError(bad);
-  }
+  const open: OpenTags = fromOutside(datum.open);
   return {
     payload: datum.payload,
     fixed: {
@@ -66,6 +62,12 @@ export function admitHostData<T>(
     },
     open,
   };
+}
+
+/** What comes from the host or the region is not the mind's own, and does not enter as if it were (§6.6). */
+function fromOutside(open: OpenTags): OpenTags {
+  if (isTaggedTheMinds(open)) throw new TaggingGateError("what comes from outside the mind bears the tags of what the mind wrote");
+  return checkedOpen(open);
 }
 
 function checkedOpen(open: OpenTags): OpenTags {
@@ -97,6 +99,6 @@ export function admitArrival<T>(datum: HostDatum<T>, now: number, cycle: number)
   return {
     payload: datum.payload,
     fixed: { timestamp: now, cycleMark: cycle, provenance: "running", floorTag: datum.admittingLayer },
-    open: checkedOpen(datum.open),
+    open: fromOutside(datum.open),
   };
 }

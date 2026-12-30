@@ -60,14 +60,15 @@ The model is given as files, and the log holds it to them:
 import { createMind, createT5, loadModel } from "dil-core";
 
 // model.mjs is one module, whose default export makes the model from its other files:
-//   export default (files) => ({ name: "…", concludes: (question) => ({ value: …, from: [ids of the guesses it rests on] }) })
+//   export default (files) => ({ name: "…", concludes: (question) => ({ value: …, from: [ids of the guesses and priors it rests on] }) })
 const model = await loadModel({ code: "./model/model.mjs", files: { weights: "./model/weights.bin" } });
 const t5 = createT5({ predict: createMind(model).rule }); // in the layers of the daemon, below
 ```
 
 - The log's first record names the model by the digest of these files. From then on the loop does not start with any other, whoever asks. Where the files lie does not matter, and putting back a damaged file from a copy is not a change.
 - An agent may start with none set up, on the standing model, and be given its first one later. That can be done once.
-- Every model answers `concludes`: what will come of this entity, or null where nothing learned bears on it. Null where a guess says so by itself is a fault, and the log records it.
+- Every model answers `concludes`: what will come of this entity, or null where nothing it was shown bears on it. Null where a guess says so by itself is a fault, and the log records it.
+- **It is handed everything that was learned, and it does the weighing.** With each guess stands how it held the latest times it would have spoken, counted anew for this question, and those that mostly failed are among them. A model that takes whatever speaks for true will reason badly.
 - The code must be one file: bundle it first if it is several. **Declare every file the model needs.** The digest covers only these, and nothing stops a model's code from opening another file by itself.
 - **The model itself may be in any language**, inside the host. The module is then a short one that runs it and hands on its answer, and the program is declared among the files. What is sent to it and what it returns go into the log only if the module tells them (`exchanged`), each with a URL at `localhost` as its address: tell them all. Two limits stand today. The module has to answer before it returns, and nothing here helps it to ask a program that stays running; and the digest does not cover the language's own runtime or libraries, so a change of those is seen by no one.
 - The backup keeps the files. `dil-keeper open-backup` writes them out, under `models/<digest>/`, for a recovery into another host.
@@ -131,6 +132,31 @@ const t5 = createT5({ predict: createMind(model, bridges).rule }); // the same o
 
 **Choose it before the first start, and do not change it.** What the agent learned, it learned of the pieces this bridge made; another would make others of the same words, and what was learned would fit them no more. So what is said of a model holds for a bridge (protocol §9): the log names each by the digest of its files (`dil inspect` shows it), from then on the loop does not start with another in its place, nor with none, and the backup keeps the files. A channel that has had none may be given one later, once. Replacing a bridge that is broken, by the steps a model is replaced by, is not built.
 
+## Knowledge given beforehand
+
+What the host's store held before the loop ran enters as `prior`: knowledge at hand, not met and not yet tried (protocol §6.6, §9). The mind reasons from it where it is in the form its own guesses have, *when these conditions hold, this is what comes*:
+
+```ts
+// in the host's declaration
+store: {
+  // …
+  preexisting: { scan: () => [{
+    id: "a switch lights the lamp",
+    payload: {
+      when: [{ of: "switch", back: 1, is: "same", to: { value: "up" } }],
+      then: { of: "lamp", value: "lit" },
+    },
+    open: { domain: "home", source: "guardian", form: "when-then", about: "lamp" },
+  }] },
+}
+```
+
+- **It is found by its tags.** `form: "when-then"` says that thought can work on it, and `about` of what it speaks. In any other form it lies in the store and is not reasoned from: a page of text, for one.
+- **It is used the first time it bears on something,** and weighs as a thing not yet tried, one to one. What the agent has met speaks for it or against it from then on.
+- **Nothing it says of itself is heard.** Only `when` and `then` are read. A count written beside them, or a tag, is no verdict.
+- **It teaches nothing.** Two agents that lived the same learned the same, whatever either was told. What a prior gives is a right expectation sooner; a wrong one fails, bears the scar, and is outweighed.
+- **It cannot pass for what the agent learned.** The gate refuses what comes from outside with the mind's own tags (`domain: "mind"`, `source: "mind"`).
+
 ## Architecture — four concentric rings
 
 Built inside-out, the causal order fixed in the protocol (Invariants → Loop → Self):
@@ -153,7 +179,7 @@ Built inside-out, the causal order fixed in the protocol (Invariants → Loop �
    inner rings run continuously (there is no `Self` class).
 ```
 
-**The mind** (`src/mind`) is not a ring either: it is the thinking, seated at T5's rule — it reads the agent's memory and its record (`Situation.memory`, `Situation.history`), expects without being shown the answer (INV-8), looks, thinks on what failed and on what it did not foresee, what has waited longest first, writes what it learned with what it was built from, and commands as T5's test (§6.4), saying where it can what the action will bring back (`Proposal.expects`); what did not come reaches it too, the cycle after it was found (`Model.proposeOnSilence`); its commands are handed to the host beside the cycle's response (`HostSource.deliver(response, commands)`); the field reaches it as it reaches every layer. The **model** is the mind's replaceable engine, not the host's: the host is the container and the senses, and DIL is the mechanism the data runs by between the host and the mind ([CONTEXT.md §5a](CONTEXT.md)). **Which model an agent thinks with is not decided here** (Plone, 2026-12-22): dil-core favours no kind. It says what a model is asked and what it may answer (the type `Model`), and whoever deploys an agent chooses one. Until then `createMind()` reasons with `standingModel`, a short rule carried with the code (Plone, 2026-12-23). **The mind learns and reasons, and its model is what it reasons by** (§6.6). It learns the same with any model ([`src/mind/learning.ts`](src/mind/learning.ts)): it finds what repeats, keeps its guesses in the store, and tells each by what returned. It reasons by its model and by nothing else ([`src/mind/reasoning.ts`](src/mind/reasoning.ts)), from what it learned to what will come. A conclusion names the guesses it rests on and is never recorded as learned; where none is reached though a guess had said what would come, the log says so. Whatever fills the place runs inside the host: the gate refuses a way out to a model, and what is sent a model and returned is recorded exactly (`Model.exchanged`), and the checker reads it from the log.
+**The mind** (`src/mind`) is not a ring either: it is the thinking, seated at T5's rule — it reads the agent's memory and its record (`Situation.memory`, `Situation.history`), expects without being shown the answer (INV-8), looks, thinks on what failed and on what it did not foresee, what has waited longest first, writes what it learned with what it was built from, and commands as T5's test (§6.4), saying where it can what the action will bring back (`Proposal.expects`); what did not come reaches it too, the cycle after it was found (`Model.proposeOnSilence`); its commands are handed to the host beside the cycle's response (`HostSource.deliver(response, commands)`); the field reaches it as it reaches every layer. The **model** is the mind's replaceable engine, not the host's: the host is the container and the senses, and DIL is the mechanism the data runs by between the host and the mind ([CONTEXT.md §5a](CONTEXT.md)). **Which model an agent thinks with is not decided here** (Plone, 2026-12-22): dil-core favours no kind. It says what a model is asked and what it may answer (the type `Model`), and whoever deploys an agent chooses one. Until then `createMind()` reasons with `standingModel`, a short rule carried with the code (Plone, 2026-12-23). **The mind learns and reasons, and its model is what it reasons by** (§6.6). It learns the same with any model ([`src/mind/learning.ts`](src/mind/learning.ts)): it finds what repeats, keeps its guesses in the store, and tells each by what returned. It uses nothing unweighed: whatever it learned, and whatever it was given beforehand ([`src/mind/priors.ts`](src/mind/priors.ts)), is weighed anew at each use by what is remembered, and no stored count or tag is taken for a verdict. It reasons by its model and by nothing else ([`src/mind/reasoning.ts`](src/mind/reasoning.ts)), from all of this to what will come. A conclusion names the guesses and priors it rests on and is never recorded as learned; where none is reached though a guess had said what would come, the log says so. Whatever fills the place runs inside the host: the gate refuses a way out to a model, and what is sent a model and returned is recorded exactly (`Model.exchanged`), and the checker reads it from the log.
 
 ## Build stages
 
@@ -386,6 +412,8 @@ The protocol itself distinguishes these (§12): what is *not yet built* versus w
 **v0.4.1, built: learning in the mind (§6.6, tag J).** The mind finds what repeats, and learns by guesses it keeps in the store, the same whatever model it reasons by; `createMind()` alone learns, and reasons by the standing model. Reasoning through more steps than one was tested with a few fixed rules written for the tests ([`src/mind/fixture-model.ts`](src/mind/fixture-model.ts)); the model that does it is [Geera](src/mind/models/README.md), whose latest trial version is carried here and used where it is set up. What it does not do, or does not see to:
 
 - What the agent did is learned from as well: each act the host reports with the next cycle's input (`acts: [{ by: "button", do: "press" }]`) and T2 tells to be the agent's own and, for each effector the host declares (`host.effectors`), each cycle in which it did nothing by it (`OWN_ACT_LAW`). The commands reach the host's `deliver` in that form. The host answers each one: with what was done, or with `{ by: "button", do: null }` where nothing was; a hand slower than the loop declares how soon (`within: { ms: 2000 }`). With each command stands the expectation that the hand does just that, so a hand that slips scars, and so does a host that says nothing: the log tells the two apart. That is Mode-A's resistance, from within the agent, and is not counted as a source outside (§8.2). What was left unanswered the mind holds as not known. Whether a report is true only the host can say. The mind learns what follows an act; it does not yet choose one by that.
+- Everything is weighed anew before it is used, and nothing is left out for having failed (§6.6, *Nothing is used unweighed*). Three limits stand. **What the region returns reaches the model without who said it**, so it cannot yet be weighed by its source, which the law asks: this is not built. A guess is weighed only by what is remembered, so one last tried longer ago than that weighs as a thing never tried. And the agent bets on what has no order, too, and fails there more often: where one thing alone is without order among things already learned, criterion 7 (*Failure signals*) finds the latest collisions all of one source and fails more often than it did.
+- What was given beforehand is reasoned from only in the form of a guess (*Knowledge given beforehand*, above), and serves to expect, not yet to act. One that never meets resistance is used on and on; the log shows that it never bore a scar, and shows no more than that.
 - What the finding does not look for is not learned: two conditions of which neither helps alone, for one.
 - What comes by chance still leaves some guesses in the store: about four in 200 tosses of a coin, and twenty-five in 200 throws of a die of four sides.
 - What holds only mostly, some seven times in ten, is often not found: in 64 returns of a thing it cannot be told from chance.

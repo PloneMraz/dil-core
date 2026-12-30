@@ -57,7 +57,7 @@ export const THOUGHT_FORM_LAW =
 
 /** DECIDE@IMPL tag J — when the mind takes a guess, tells it, reasons from it, and looks for another. */
 export const LEARNING_LAW =
-  "a guess is taken where, of the latest times it would have spoken in what is remembered of the thing (MIND_SHOWN), it held more often than it failed; each return it spoke of is told as held or failed, and a likeness, where no guess of the thing's own that is reasoned from speaks, of each guess it carries over; one that held more often than it failed lately is reasoned from; one that failed more often than it held lately is set aside, and taken up again where it is found again and fits; another is looked for where none that is reasoned from said by itself what came; the tally chooses what is reasoned from, and never an action" as const;
+  "a guess is taken where, of the latest times it would have spoken in what is remembered of the thing (MIND_SHOWN), it held more often than it failed; each return it spoke of is told as held or failed, and a likeness, where no guess of the thing's own that lately held more often than it failed speaks, of each guess it carries over; that tally is a record, and nothing is used by it: at each use every guess is weighed anew, by how it held the latest times it would have spoken in what is remembered (MIND_TALLY_LATELY), and all of them are reasoned from, so weighed; one whose record says it lately failed more often than it held bears the tag of one set aside, for finding it, and is reasoned from all the same; another is looked for where none that, so weighed, held more often than it failed said by itself what came" as const;
 /**
  * Rationale: §6.6, INV-8. The region's returns do the telling; the tally is fit
  * against them, no score against a standard, and no end: an agent that acted to
@@ -129,7 +129,7 @@ export const MIND_RULE_BEFORE = { held: 4, failed: 1 } as const;
 
 /** DECIDE@IMPL — when the mind reasons by its model, and what is done with what it concludes. */
 export const REASONING_LAW =
-  "the mind reasons by its model to what will come at every return of a thing met before, but where an expectation cast earlier stands, and where there is nothing learned to reason from; the model is shown what happened and what was learned, with how often each held, and never the return, and what was learned of whether a thing comes only beside what is told of its coming; a conclusion is expected by where it names guesses that were shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given, and nothing is expected; where there is none to expect by, and a guess of the thing that was shown said by itself what would come, the log says that nothing was concluded, and names what spoke; of a thing of whose coming something learned speaks, it reasons first to whether it comes, each cycle, in the same words whether it has or not: as it returns, or, where it has not, once all that came this cycle has; where that is no, silence is expected and nothing else of it; where it is yes, that it comes is expected, and with the value it is concluded to say where there is one; where it is neither, nothing is expected and its silence goes against nothing; a conclusion is held by the data it names, and is not written" as const;
+  "the mind reasons by its model to what will come at every return of a thing met before, but where an expectation cast earlier stands, and where there is nothing learned to reason from; the model is shown what happened, what was learned and what was told beforehand that bears on it (priors, mind/priors.ts), each with how often it held in what is remembered, none where it was never tried, and never the return; and what was learned of whether a thing comes only beside what is told of its coming; a conclusion is expected by where it names guesses or priors that were shown, one at least, that say something of the entity or its like, and a value met or, resting on a guess that adds, a number; otherwise it is as if none was given, and nothing is expected; where there is none to expect by, and a guess of the thing that was shown said by itself what would come, the log says that nothing was concluded, and names what spoke; of a thing of whose coming something learned speaks, it reasons first to whether it comes, each cycle, in the same words whether it has or not: as it returns, or, where it has not, once all that came this cycle has; where that is no, silence is expected and nothing else of it; where it is yes, that it comes is expected, and with the value it is concluded to say where there is one; where it is neither, nothing is expected and its silence goes against nothing; a conclusion is held by the data it names, and is not written" as const;
 /**
  * Rationale: §6.6 (Plone, 2026-12-23): the mind reasons by its model and by nothing
  * else. Until then a rule beside the model chose among the guesses, and the model was
@@ -161,6 +161,14 @@ export const MIND_TALLY_LATELY = 16;
  * hundred failures to give way. At 16, one that always held gives way to a new
  * one that fits within six. The whole tally is kept beside it.
  * BASELINE_WINDOW's length; tunable, NOT derived.
+ */
+
+/** DECIDE@IMPL tag J — of how many guesses the mind keeps at hand how they lately held, before it counts them anew. */
+export const MIND_WEIGHED_KEPT = 16384;
+/**
+ * Rationale: a guess is weighed anew at each use (Plone, 2026-12-28), and the count is
+ * the same for as long as its thing has not come again. RAM holds bounded caches (store
+ * law): past this it is emptied, and filled again as it is asked for. Tunable, NOT derived.
  */
 
 /** DECIDE@IMPL tag J — in how many guesses two things must be interchangeable, for the mind to take them as alike. */

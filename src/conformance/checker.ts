@@ -869,6 +869,8 @@ export function checkConformance(
     // v0.4.0: a datum's entry is a record of its own. Host data admitted before
     // any cycle entered before cycle 0.
     for (const e of entries) enter(e.datumId, e.cycleMark ?? -1);
+    // The tag set a datum was admitted with, by the record of its entry (§9, v0.4.0).
+    const enteredWith = new Map<string, OpenTagsLike>(entries.map((e) => [e.datumId, e.datum.open]));
     for (const r of cycleSeals) {
       tagsSeen.set(`${r.datumId}@${r.activity.cycle}`, r.datum.open);
       enter(r.datumId, r.activity.cycle);
@@ -881,13 +883,14 @@ export function checkConformance(
         enter(t.datumId, r.activity.cycle);
       }
     }
-    // A datum leaving `prior` shows its tags in that cycle's record; one
+    // A datum leaving `prior` shows its tags in that cycle's record, where it was
+    // recalled, or, where an expectation was held by it (§9), in the record of its entry; one
     // leaving `nascent` showed them in the record of the cycle that wrote it.
     const unseenEntry = provenanceLines.find((r) => {
       if (r.from !== "prior" && r.from !== "nascent") return false;
       const open =
         r.from === "prior"
-          ? tagsSeen.get(`${r.datumId}@${r.cycleMark}`)
+          ? (tagsSeen.get(`${r.datumId}@${r.cycleMark}`) ?? enteredWith.get(r.datumId))
           : tagsSeen.get(`${r.datumId}@${r.cycleMark - 1}`);
       return open === undefined || invalidOpenTagReason(open) !== null;
     });

@@ -90,6 +90,14 @@ export interface TaggedDatum<T = unknown> {
   readonly open: OpenTags;
 }
 
+/**
+ * The open tags by which the mind knows what it wrote itself (§6.6): its guesses, and
+ * what it takes to stand for what. Nothing that comes from the host or the region bears
+ * both, or what the agent was told would pass for what it learned (Plone, 2026-12-28).
+ */
+export const MIND_TAGS: OpenTags = { domain: "mind", source: "mind" };
+export const isTaggedTheMinds = (open: OpenTags): boolean => Object.entries(MIND_TAGS).every(([k, v]) => open[k] === v);
+
 /** Open-tag keys that name a verdict are forbidden (protocol §9). */
 const FORBIDDEN_OPEN_TAG_KEYS = new Set([
   "quality",
