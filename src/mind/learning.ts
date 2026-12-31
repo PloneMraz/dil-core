@@ -7,8 +7,9 @@
  *
  * THE MIND REASONS BY ITS MODEL, and by nothing else (model.ts, reasoning.ts): from
  * what was learned to what will come. Nothing here chooses among the guesses, or
- * expects by one: each is weighed anew for each use, by what is remembered, and all are
- * handed on (Plone, 2026-12-28). Every guess is tried against what returns, which is not to reason
+ * expects by one: each is weighed anew for each use, by what is remembered and, where that
+ * holds too few of the times it spoke, by those before them, looked up in the store (`heldAt`);
+ * and all are handed on (Plone, 2026-12-28). Every guess is tried against what returns, which is not to reason
  * from it: it is how it is told. So it is known, too, where a guess had said what
  * would come and no conclusion was reached.
  *
@@ -43,7 +44,7 @@ import type { RecordView, StoreView, WriteFn } from "../loop/layers/t5.js";
 import { STRANGER } from "../loop/layers/t4.js";
 import { MIND_TAGS, type OpenTags } from "../store/tags.js";
 import { MIND_AT_HAND, MIND_FITS_LATELY, MIND_SEALS_AT_ONCE, MIND_TAKEN_PER_THOUGHT, MIND_TALLY_LATELY, MIND_WEIGHED_KEPT } from "./decisions.js";
-import { atHandOf, comingOf, isComing, isTheMinds, ofAThing, placeIn, rememberedOf, type Kept } from "./coming.js";
+import { atHandOf, comingOf, isComing, isTheMinds, ofAThing, placeIn, rememberedOf, type Kept, thingOf } from "./coming.js";
 import { find, findAlike } from "./finding.js";
 import { actAs, actedNot, actNotKnown, isOwnAct, alikeDefect, apply, guessDefect, inPlace, same, saidByLikeness, tryLately, tryOn, type Alike, type Guess, type Trial } from "./guess.js";
 import type { Conclusion, Learned, Likeness, Model, Question } from "./model.js";
@@ -63,8 +64,14 @@ export interface Tally {
   readonly failed: number;
   readonly lately: readonly boolean[];
 }
-/** What the store holds of a guess, and of a likeness. */
-export type GuessDatum = Guess & Tally;
+/**
+ * A time a guess spoke: which it was, counted from its first; what then came, by the datum or the record that is;
+ * and what the guess had said, where it does not always say the same. Whether it held is not
+ * written: that is seen by looking at what came (`heldAt`).
+ */
+export type Time = readonly [nth: number, came: string] | readonly [nth: number, came: string, said: unknown];
+/** What the store holds of a guess, and of a likeness. `times`: the latest it spoke, in no order but their numbers', so that one more changes one place. */
+export type GuessDatum = Guess & Tally & { readonly times?: readonly Time[] };
 export type AlikeDatum = Alike & Tally;
 
 /** What the mind concluded will come, and the data that is. */
@@ -127,6 +134,8 @@ export interface Learning {
 
 const LEARNED = "what it has learned";
 const LATELY = "what returned lately";
+/** How the mind names a silence it was told of: by the place of its record. */
+const SILENT = "event:";
 const DID = "what it did";
 
 /** What a return says of its entity: its value, where it names one. */
@@ -141,6 +150,7 @@ const count = (lately: readonly boolean[]): { readonly held: number; readonly fa
 /** One time a guess was tried: whether it held, and what it was read from and tried on, each with its place in what is at hand. */
 interface Tried {
   readonly held: boolean;
+  readonly said: unknown;
   readonly by: readonly { readonly i: number; readonly id: string }[];
 }
 const tallyOf = (trials: readonly Pick<Trial, "held">[]): Tally => {
@@ -148,6 +158,22 @@ const tallyOf = (trials: readonly Pick<Trial, "held">[]): Tally => {
   return { held, failed, lately: trials.map((x) => x.held).slice(-MIND_FITS_LATELY) };
 };
 const formOf = ({ when, then }: Guess): Guess => ({ when, then });
+
+const isTime = (x: unknown): x is Time => Array.isArray(x) && Number.isInteger(x[0]) && typeof x[1] === "string";
+/** The latest times a guess spoke, by what stands in its datum, the oldest first. */
+const timesOf = (g: { readonly times?: unknown }): readonly Time[] => (Array.isArray(g.times) ? g.times.filter(isTime).sort((a, b) => a[0] - b[0]) : []);
+/** And with these after them, but those that are among them: each in the place of the oldest, once there are as many as a guess is weighed by. */
+function andThen(g: Guess & { readonly times?: unknown }, more: readonly { readonly came: string; readonly said: unknown }[]): readonly Time[] {
+  const times = Array.isArray(g.times) ? g.times.filter(isTime) : [];
+  let nth = Math.max(0, ...times.map((t) => t[0]));
+  for (const { came, said } of more) {
+    if (times.some((t) => t[1] === came)) continue;
+    const time: Time = "value" in g.then ? [++nth, came] : [++nth, came, said];
+    if (times.length < MIND_TALLY_LATELY) times.push(time);
+    else times[times.reduce((least, t, i) => (t[0] < times[least]![0] ? i : least), 0)] = time;
+  }
+  return times;
+}
 
 type Seal = CycleSealActivity["activity"];
 
@@ -185,9 +211,14 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
   const priors = createPriors();
 
   const read = <T>(id: string, v: Views): T | undefined => (revised.has(id) ? revised.get(id) : v.memory.read(id, LEARNED)?.payload) as T | undefined;
+  /** What was read is looked over once for as long as it is the same that is read. */
+  const looked = new WeakMap<object, boolean>();
   const guessAt = (id: string, v: Views): GuessDatum | undefined => {
     const g = read<GuessDatum>(id, v);
-    return g !== undefined && guessDefect(formOf(g)) === null && Array.isArray(g.lately) ? g : undefined;
+    if (g === undefined || g === null || typeof g !== "object") return undefined;
+    const sound = looked.get(g) ?? (guessDefect(formOf(g)) === null && Array.isArray(g.lately));
+    looked.set(g, sound);
+    return sound ? g : undefined;
   };
   const alikeAt = (id: string, v: Views): AlikeDatum | undefined => {
     const a = read<AlikeDatum>(id, v);
@@ -223,7 +254,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
 
   /** That it did not come: after all that returned in the cycle that found it, and before what was done then. */
   function silence({ entity_id, cycle, scar }: Pick<Silence, "entity_id" | "cycle" | "scar">): void {
-    const id = `event:${scar}`;
+    const id = `${SILENT}${scar}`;
     if (!ofAThing(entity_id) || recent.some((h) => h.id === id)) return;
     const next = recent.findIndex((h) => h.cycle > cycle || (h.cycle === cycle && isOwnAct(h.of)));
     const at = next < 0 ? recent.length : next;
@@ -295,7 +326,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
           happened.push({ of: typeof entity === "string" && entity.length > 0 ? entity : STRANGER, value: saidOf(payload), cycle, id: datumId });
         }
         for (const s of silent.map((x) => ({ entity_id: x.entity, cycle, scar: silentAt(x) })).sort(bySilence)) {
-          if (ofAThing(s.entity_id)) happened.push({ of: comingOf(s.entity_id), value: false, cycle, id: `event:${s.scar}` });
+          if (ofAThing(s.entity_id)) happened.push({ of: comingOf(s.entity_id), value: false, cycle, id: `${SILENT}${s.scar}` });
         }
         lived.push(seal);
       }
@@ -313,10 +344,11 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
     return back.reverse().flat();
   }
 
-  /** A datum told whether it held. */
-  function told(id: string, was: Tally, held: boolean, by: readonly string[], v: Views): void {
+  /** A datum told whether it held, by what came last of these; and of a guess, what it had said. */
+  function told(id: string, was: Tally, held: boolean, by: readonly string[], v: Views, said: unknown): void {
     const lately = [...was.lately, held].slice(-MIND_TALLY_LATELY);
-    keep(id, { ...was, held: was.held + (held ? 1 : 0), failed: was.failed + (held ? 0 : 1), lately }, by, v);
+    const times = "then" in was ? { times: andThen(was as GuessDatum, [{ came: by.at(-1)!, said }]) } : {};
+    keep(id, { ...was, ...times, held: was.held + (held ? 1 : 0), failed: was.failed + (held ? 0 : 1), lately }, by, v);
   }
   /** Revise a guess or a likeness, set aside where it lately failed more often than it held. */
   function keep(id: string, payload: Tally, builtFrom: readonly string[], v: Views): void {
@@ -331,7 +363,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
 
   /** A guess tried on what is remembered of what it speaks of: each time, and the data it was read from and tried on. */
   const triedOn = (g: Guess, shown: readonly Kept[], place: ReadonlyMap<string, number>): Tried[] =>
-    tryOn(g, shown).map(({ at, held, from }) => ({ held, by: [...from, at].map((i) => ((id) => ({ i: place.get(id)!, id }))(shown[i]!.id)) }));
+    tryOn(g, shown).map(({ at, held, said, from }) => ({ held, said, by: [...from, at].map((i) => ((id) => ({ i: place.get(id)!, id }))(shown[i]!.id)) }));
   /** Take a guess or a likeness that fits what was shown: written anew, or taken up again. */
   function take(kind: Kind, about: string, form: Guess | Alike, trials: readonly Tried[], heldAs: (id: string) => (Guess | Alike) | undefined, v: Views): boolean {
     const tally = tallyOf(trials);
@@ -349,7 +381,8 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
         return true;
       }
     }
-    v.write({ payload: { ...form, ...tally }, open: tagsOf(kind, false, about), builtFrom: from });
+    const times = "then" in form ? { times: andThen(form, trials.slice(-MIND_TALLY_LATELY).map((x) => ({ came: x.by.at(-1)!.id, said: x.said }))) } : {};
+    v.write({ payload: { ...form, ...tally, ...times }, open: tagsOf(kind, false, about), builtFrom: from });
     anew.push(key);
     stale = true;
     return true;
@@ -363,8 +396,15 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
    * stands in a datum is heard. Gone through once for as long as its thing did not come again.
    */
   const weighings = new Map<string, { readonly at: string; readonly lately: readonly { readonly id: string; readonly held: boolean }[] }>();
-  function latelyOf(form: Guess): readonly { readonly id: string; readonly held: boolean }[] {
-    const key = JSON.stringify([form.when, form.then]);
+  const keys = new WeakMap<object, string>();
+  /** A guess written out: once for each datum it is read from. */
+  function keyOf(form: Guess, from: object = form): string {
+    const key = keys.get(from) ?? JSON.stringify([form.when, form.then]);
+    keys.set(from, key);
+    return key;
+  }
+  function latelyOf(form: Guess, from?: object): readonly { readonly id: string; readonly held: boolean }[] {
+    const key = keyOf(form, from);
     const shown = remembered(form.then.of);
     const at = placed(form.then.of, shown);
     const was = weighings.get(key);
@@ -377,9 +417,74 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
   const tallied = (lately: readonly boolean[]): Tally => ({ ...count(lately), lately });
   const weighed = <T extends { readonly id: string; readonly form: Guess }>({ id, form }: T): Learned => ({ ...form, id, ...tallied(latelyOf(form).map((t) => t.held)) });
 
-  /** All the mind has learned, each weighed by what is remembered now, those that lately failed among them: what they are worth here is for its reasoning to say. */
+  /**
+   * Whether a guess held at a time it spoke that has passed out of what is at hand (Plone,
+   * 2026-12-31): what it said beside what came, which is looked up in the store. That such a time was is
+   * all its datum is asked. Undefined: the store holds it no longer. Seen once, since what was does not change.
+   */
+  const seen = new Map<string, boolean>();
+  function heldAt(id: string, { then }: Guess, [, came, ...said]: Time, v: Views): boolean | undefined {
+    const key = `${id} ${came}`;
+    const was = seen.get(key);
+    if (was !== undefined) return was;
+    const value = cameAs(then.of, came, v);
+    if (value === undefined) return undefined;
+    const held = same("value" in then ? then.value : said[0], value.is);
+    if (seen.size >= MIND_WEIGHED_KEPT) seen.clear();
+    seen.set(key, held);
+    return held;
+  }
+  function cameAs(of: string, id: string, v: Views): { readonly is: unknown } | undefined {
+    const thing = isComing(of) ? thingOf(of) : of;
+    if (isComing(of) && id.startsWith(SILENT)) return silentIn(Number(id.slice(SILENT.length)), thing, v) ? { is: false } : undefined;
+    const datum = v.memory.read(id, LATELY);
+    if (datum?.payload === undefined) return undefined;
+    const payload = across(bridges, datum.open.source, datum.payload);
+    if (((payload as { entity?: unknown } | null)?.entity ?? STRANGER) !== thing) return undefined;
+    return { is: isComing(of) ? true : saidOf(payload) };
+  }
+  /** Whether the record there is of this thing not coming, as the log holds it; one of a stretch a recovery abandoned tells nothing. */
+  function silentIn(at: number, thing: string, v: Views): boolean {
+    if (!Number.isInteger(at) || at < 0 || at >= v.history.before) return false;
+    const [found] = v.history.recent(LATELY, 1, at + 1);
+    if (found === undefined || found.seq !== at || found.abandoned === true) return false;
+    const { record } = found;
+    if (record.kind === "activity") return record.activityKind === "expectation" && record.silence === true && record.entity === thing;
+    if (record.kind !== "scar" || record.event.mismatch_kind !== "absence") return false;
+    const expected = (record.event.expected as { value?: unknown; content?: unknown } | null) ?? {};
+    const named = (expected.value ?? expected.content ?? expected) as { entity?: unknown; of?: unknown };
+    return (named.entity ?? named.of) === thing;
+  }
+
+  /**
+   * All the mind has learned, each weighed, those that lately failed among them: what they are worth here is for its
+   * reasoning to say. A guess is weighed by the latest times it spoke: those in what is remembered of its thing, and
+   * where they are fewer than it is weighed by, those before them, however long ago. What comes once a day
+   * was silent at every other hour, and of its latest 64 comings and silences the mind had three days.
+   */
   const learnedNow = (v: Views): readonly Learned[] =>
-    [...index].flatMap(([id, h]): Learned[] => ((g) => (g === undefined ? [] : [weighed({ id, form: formOf(g) })]))(h.kind === "guess" ? guessAt(id, v) : undefined));
+    [...index].flatMap(([id, h]): Learned[] => ((g) => (g === undefined ? [] : [learnedOf(id, g, v)]))(h.kind === "guess" ? guessAt(id, v) : undefined));
+  /** The same for as long as neither the guess nor what is remembered of its thing changes. */
+  const weighedOnce = new Map<string, { readonly from: object; readonly by: object; readonly learned: Learned }>();
+  function learnedOf(id: string, g: GuessDatum, v: Views): Learned {
+    const by = latelyOf(g, g);
+    const was = weighedOnce.get(id);
+    if (was?.from === g && was.by === by) return was.learned;
+    const form = formOf(g);
+    const before: boolean[] = [];
+    if (by.length < MIND_TALLY_LATELY) {
+      const at = new Set(by.map((t) => t.id));
+      // The latest first, until there are enough: what the store does not bear out takes no place.
+      for (const t of [...timesOf(g)].reverse()) {
+        if (before.length + by.length >= MIND_TALLY_LATELY) break;
+        const held = at.has(t[1]) ? undefined : heldAt(id, form, t, v);
+        if (held !== undefined) before.unshift(held);
+      }
+    }
+    const learned = { ...form, id, ...tallied([...before, ...by.map((t) => t.held)]) };
+    weighedOnce.set(id, { from: g, by, learned });
+    return learned;
+  }
   /** What it takes to stand for this, or for a value in what speaks of it, weighed the same: by each guess it carries over. */
   function likenessesNow(of: string, learned: readonly Learned[], v: Views): readonly Likeness[] {
     const place = new Map(recent.map((h, i) => [h.id, i]));
@@ -389,7 +494,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
       const { things, alike } = a;
       const lately = learned
         .flatMap((l) => ((g) => alike.flatMap((p) => alike.filter((q) => !same(p, q)).map((q) => inPlace(g, things, p, q))).filter((m) => !same(m, g)))(formOf(l)))
-        .flatMap(latelyOf).sort((x, y) => (place.get(x.id) ?? -1) - (place.get(y.id) ?? -1)).map((t) => t.held).slice(-MIND_TALLY_LATELY);
+        .flatMap((m) => latelyOf(m)).sort((x, y) => (place.get(x.id) ?? -1) - (place.get(y.id) ?? -1)).map((t) => t.held).slice(-MIND_TALLY_LATELY);
       return [{ id, things, alike, ...tallied(lately) }];
     });
   }
@@ -407,7 +512,7 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
     return { each: [...own, ...like], handed, said: [...handed, ...like].map((s) => s.value) };
   }
   const tellAll = (spoke: readonly Spoke[], value: unknown, by: string, v: Views): void => {
-    for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), [by], v);
+    for (const s of spoke) told(s.id, read<Tally>(s.id, v)!, same(s.value, value), [by], v, s.value);
   };
 
   /** Where the times end that are remembered of a thing: the same for as long as it has not come again, and none of them is forgotten. */
@@ -432,12 +537,14 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
   /** Whether it has been silent in what is at hand. */
   const beenSilent = (thing: string): boolean => recent.some((h) => h.of === comingOf(thing));
   /** What is told at a first silence: of a guess that never failed, how often it held in what is at hand, and then the silence. */
-  function toldAll(id: string, past: readonly Kept[], held: boolean, by: string, v: Views): void {
+  function toldAll(id: string, past: readonly Kept[], held: boolean, by: string, v: Views, said: unknown): void {
     const was = read<Tally>(id, v)!;
     const g = was.failed > 0 ? undefined : guessAt(id, v);
     const trials = g === undefined ? [] : tryOn(formOf(g), past);
-    if (trials.length <= was.held) return told(id, was, held, [by], v);
-    told(id, { ...was, held: trials.length, lately: trials.map((x) => x.held).slice(-MIND_TALLY_LATELY) }, held, [...new Set([...trials.map((x) => past[x.at]!.id), by])], v);
+    if (trials.length <= was.held) return told(id, was, held, [by], v, said);
+    const times = andThen(g!, trials.slice(-MIND_TALLY_LATELY).map((x) => ({ came: past[x.at]!.id, said: x.said })));
+    const then = { ...was, times, held: trials.length, lately: trials.map((x) => x.held).slice(-MIND_TALLY_LATELY) };
+    told(id, then, held, [...new Set([...trials.map((x) => past[x.at]!.id), by])], v, said);
   }
 
   /** What the mind reasons from: all it learned, and the priors that bear on this, each weighed. Of whether a thing comes, only beside what is told of it. */
@@ -505,11 +612,11 @@ export function createLearning(model: Model, tell: () => void, waiting: Waiting,
       wake(v);
       silence(s);
       const shown = remembered(comingOf(s.entity_id));
-      const at = shown.findIndex((h) => h.id === `event:${s.scar}`);
+      const at = shown.findIndex((h) => h.id === `${SILENT}${s.scar}`);
       if (at < 0) return undefined;
       const past = shown.slice(0, at);
       const { each, said } = spoken(comingOf(s.entity_id), past, learnedNow(v), v);
-      for (const x of each) toldAll(x.id, past, same(x.value, false), `event:${s.scar}`, v);
+      for (const x of each) toldAll(x.id, past, same(x.value, false), `${SILENT}${s.scar}`, v, x.value);
       return said;
     },
     ofMissing(missing, v) {

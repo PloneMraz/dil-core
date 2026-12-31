@@ -41,8 +41,15 @@ function rests(c: Conclusion, q: Question): boolean {
   return typeof c.value === "number" && Number.isFinite(c.value) && guesses.some((g) => "plus" in g.then);
 }
 
-/** A copy of a value. Most are a word or a number, and to clone those as if they held others took over half the time the mind thinks. */
-const copyOf = (value: unknown): unknown => (value !== null && typeof value === "object" ? structuredClone(value) : value);
+/** A copy of what is held, as deep as it goes. Nearly all of it is words, numbers, and plain lists and records of them; to clone those as if they were anything took a seventh of the agent's time. */
+function copyOf<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(copyOf) as T;
+  if (Object.getPrototypeOf(value) !== Object.prototype) return structuredClone(value);
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(value)) out[k] = copyOf(x);
+  return out as T;
+}
 
 /** `tell`: called after each asking, for what the model sent another (§9). */
 export function createReasoning(model: Model, tell: () => void): Reasoning {
@@ -56,8 +63,8 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
     const answer = model.concludes({
       of,
       happened: happened.map((h) => ({ of: h.of, value: copyOf(h.value), cycle: h.cycle })),
-      learned: structuredClone(learned),
-      likenesses: structuredClone(likenesses),
+      learned: copyOf(learned),
+      likenesses: copyOf(likenesses),
     });
     tell();
     if (answer === null || answer === undefined) return null;

@@ -108,7 +108,7 @@ export interface Context extends Arrival {
   readonly on: "mismatch" | "arrival";
 }
 
-/** A guess of the mind's, or a prior that says one (priors.ts), and how often it held the latest times it would have spoken in what is remembered, counted for this question: what the agent has met of it, and no mark for a model. Nothing met of it: held 0, failed 0. */
+/** A guess of the mind's, or a prior that says one (priors.ts), and how often it held the latest times it would have spoken in what is remembered, or, of a guess where those are few, that it spoke before them, counted for this question: what the agent has met of it, and no mark for a model. Nothing met of it: held 0, failed 0. */
 export interface Learned extends Guess, Tally {
   /** The datum it is. */
   readonly id: string;

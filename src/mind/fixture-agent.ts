@@ -44,7 +44,11 @@ export function fixtureAgent(first: Model | undefined, admit?: AdmitPolicy, sile
       .map((r) => (r.unforeseen === true ? "?" : r.delta > 0 ? "x" : "·")).join("");
   const kept = <T>(kind: string): (T & { readonly id: string; readonly aside: boolean })[] =>
     data.entries().filter(([, d]) => d.open.domain === "mind" && (d.open.kind === kind || d.open.kind === `${kind}-set-aside`))
-      .map(([id, d]) => ({ ...(d.payload as T), id, aside: d.open.kind !== kind }));
+      .map(([id, d]) => {
+        // By which returns it was told is of this one life; how many times, and which are kept, is not.
+        const { times, ...payload } = d.payload as T & { readonly times?: readonly (readonly [number, ...unknown[]])[] };
+        return { ...(payload as T), ...(times === undefined ? {} : { times: times.map((t) => t[0]).sort((a, b) => a - b) }), id, aside: d.open.kind !== kind };
+      });
   return {
     step, run: cycle.run, data, events, marks,
     guesses: () => kept<GuessDatum>("guess"),

@@ -76,7 +76,7 @@ test("a guess of the mind's is weighed by what is remembered, and not by the cou
   const marks = [false, true].map((tamper) => {
     const a = fixtureAgent(undefined);
     for (let i = 0; i < 40; i++) {
-      if (i === 20 && tamper) for (const { id, aside: _, ...g } of a.guesses()) a.data.put(id, { ...a.data.get(id)!, payload: { ...g, held: 0, failed: 99, lately: g.lately.map(() => false) } });
+      if (i === 20 && tamper) for (const { id, lately } of a.guesses()) a.data.put(id, { ...a.data.get(id)!, payload: { ...(a.data.get(id)!.payload as object), held: 0, failed: 99, lately: lately.map(() => false) } });
       press(a, i % 3 === 0 ? "up" : "down", i % 3 === 0 ? "lit" : "dark");
     }
     return a.marks();

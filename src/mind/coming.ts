@@ -34,6 +34,8 @@ import { isOwnAct, type Happening } from "./guess.js";
 const COMING = "coming:";
 export const comingOf = (thing: string): string => `${COMING}${thing}`;
 export const isComing = (of: string): boolean => of.startsWith(COMING);
+/** The thing whose coming this is. */
+export const thingOf = (coming: string): string => coming.slice(COMING.length);
 /** Names the mind keeps for what no return tells: nothing that returns under one is learned from. */
 export const isTheMinds = (of: string): boolean => isOwnAct(of) || isComing(of);
 /** Whether a silence is of a thing: not of a way an act went out by, nor of the body, whose missing word is told among the acts (`actNotKnown`). */
@@ -78,7 +80,7 @@ export const atHandOf = (happened: readonly Kept[]): readonly Kept[] => (happene
  * Of `coming:<a thing>`, the times are those it came and those it was silent.
  */
 export function rememberedOf(kept: readonly Kept[], of: string): readonly Kept[] {
-  const thing = isComing(of) ? of.slice(COMING.length) : of;
+  const thing = isComing(of) ? thingOf(of) : of;
   let left = MIND_SHOWN;
   let i = kept.length - 1;
   for (; i >= 0; i--) if ((kept[i]!.of === of || kept[i]!.of === thing) && left-- === 0) break;

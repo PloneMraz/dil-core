@@ -94,7 +94,7 @@ test("what it learned is written built from what it met, and carries the mind's 
   const datum = data.get(entry.datumId)!;
   assert.equal(datum.fixed.provenance, "nascent");
   assert.deepEqual(datum.open, { ...MIND_TAGS, kind: "guess", about: "weather" });
-  assert.deepEqual(datum.payload, { when: [], then: { of: "weather", value: "sun" }, held: 2, failed: 0, lately: [true, true] });
+  assert.deepEqual(datum.payload, { when: [], then: { of: "weather", value: "sun" }, held: 2, failed: 0, lately: [true, true], times: [[1, "signal-0-0"], [2, "signal-1-0"]] }, "and by which returns it was told, for the store to be asked again");
 });
 
 test("what it proposes is commanded as T5's test", () => {

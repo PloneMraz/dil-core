@@ -69,7 +69,9 @@ export interface Alike {
   readonly alike: readonly unknown[];
 }
 
-export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** Whether two values are the same: written out, they are. Two words, or two truths, are compared as they stand. */
+export const same = (a: unknown, b: unknown): boolean =>
+  a === b || (typeof a === "string" || typeof a === "boolean" ? typeof b === "object" && JSON.stringify(a) === JSON.stringify(b) : JSON.stringify(a) === JSON.stringify(b));
 
 const isRecord = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === "object" && !Array.isArray(x);
 const isBack = (x: unknown): x is Back =>
@@ -109,10 +111,10 @@ export function alikeDefect(x: unknown): string | null {
   return null;
 }
 
-/** The place in what happened before of the return a term names; -1 where there is none. */
-function placeOf(before: readonly Happening[], term: Back): number {
+/** The place in what happened before `end` of the return a term names; -1 where there is none. */
+function placeOf(before: readonly Happening[], term: Back, end: number): number {
   let left = term.back;
-  for (let i = before.length - 1; i >= 0; i--) if (before[i]!.of === term.of && --left === 0) return i;
+  for (let i = end - 1; i >= 0; i--) if (before[i]!.of === term.of && --left === 0) return i;
   return -1;
 }
 
@@ -122,11 +124,11 @@ export interface Said {
   readonly from: readonly number[];
 }
 
-/** What a guess says will come, from what happened before it; null where it says nothing: a condition fails, or cannot be read. */
-export function apply(guess: Guess, before: readonly Happening[]): Said | null {
+/** What a guess says will come, from what happened before it, or before `end` in it; null where it says nothing: a condition fails, or cannot be read. */
+export function apply(guess: Guess, before: readonly Happening[], end = before.length): Said | null {
   const from: number[] = [];
   const at = (term: Back): Happening | null => {
-    const i = placeOf(before, term);
+    const i = placeOf(before, term, end);
     if (i < 0) return null;
     if (!from.includes(i)) from.push(i);
     return before[i]!;
@@ -175,6 +177,8 @@ export interface Trial {
   /** The place of the return it spoke of. */
   readonly at: number;
   readonly held: boolean;
+  /** What it said would come. */
+  readonly said: unknown;
   /** The places it was read from. */
   readonly from: readonly number[];
 }
@@ -184,8 +188,8 @@ export function tryOn(guess: Guess, happened: readonly Happening[]): readonly Tr
   const out: Trial[] = [];
   happened.forEach((h, at) => {
     if (h.of !== guess.then.of) return;
-    const said = apply(guess, happened.slice(0, at));
-    if (said !== null) out.push({ at, held: same(said.value, h.value), from: said.from });
+    const said = apply(guess, happened, at);
+    if (said !== null) out.push({ at, held: same(said.value, h.value), said: said.value, from: said.from });
   });
   return out;
 }
@@ -195,7 +199,7 @@ export function tryLately(guess: Guess, happened: readonly Happening[], limit: n
   const out: { readonly at: number; readonly held: boolean }[] = [];
   for (let at = happened.length - 1; at >= 0 && out.length < limit; at--) {
     if (happened[at]!.of !== guess.then.of) continue;
-    const said = apply(guess, happened.slice(0, at));
+    const said = apply(guess, happened, at);
     if (said !== null) out.push({ at, held: same(said.value, happened[at]!.value) });
   }
   return out;

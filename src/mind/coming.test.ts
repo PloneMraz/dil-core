@@ -386,3 +386,41 @@ test("the hand's missing word is no silence of a thing: that it is not known wha
   const names = new Set(asked!.happened.map((h) => h.of));
   assert.deepEqual([...names].sort(), ["own act:off", "own act:on", "still"]);
 });
+
+test("a guess is weighed by the times it spoke, however long ago, and not by those only that are at hand", () => {
+  // It comes once in twelve hours, and is silent the eleven others.
+  const asked: Question["learned"][] = [];
+  const watching: Model = { ...standingModel, concludes: (q) => (q.of === "coming:who" && asked.push(q.learned), standingModel.concludes(q)) };
+  const a = fixtureAgent(watching, undefined, true);
+  for (let h = 0; h < 30 * 12; h++) a.step(["clock", h % 12], ...(h % 12 === 0 ? [["who", "hi"] as const] : []));
+  const its = asked.at(-1)!.find((g) => g.then.of === "coming:who" && "value" in g.then && g.then.value === true && g.when.some((c) => c.of === "clock"));
+  assert.ok(its !== undefined);
+  assert.equal(its.lately.length, 16, "of 64 returns and silences at hand six are of this hour");
+  assert.ok(its.lately.every((held) => held));
+});
+
+test("what stands beside a time is not taken for how it held: that is looked up where it is, in what came and in the record of what did not", () => {
+  const weighed = ["as it was", "counts that lie", "times that never were"].map((how) => {
+    let asked: Question["learned"] = [];
+    const watching: Model = { ...standingModel, concludes: (q) => (q.of === "coming:who" && (asked = q.learned), standingModel.concludes(q)) };
+    const a = fixtureAgent(watching, undefined, true);
+    const hours = (from: number, to: number): void => {
+      for (let h = from; h < to; h++) a.step(["clock", h % 12], ...(h % 12 === 0 && h !== 180 ? [["who", "hi"] as const] : []));
+    };
+    hours(0, 300);
+    for (const [id, d] of a.data.entries()) {
+      const p = d.payload as { times?: readonly (readonly [number, string])[] };
+      if (how === "as it was" || d.open.domain !== "mind" || p.times === undefined) continue;
+      // The place of a record that is of something else, and of one that is not yet; a datum of another thing; and what is no time.
+      const never = ["event:0", "event:1", "event:999999", "event:x", "signal-1-0", "signal-2-0", "nothing"].map((came, i) => [1000 + i, came]);
+      const lies = how === "counts that lie" ? {} : { times: [...p.times, ...never, ["1", "event:0"], 7] };
+      a.data.put(id, { ...d, payload: { ...(d.payload as object), held: 0, failed: 99, lately: [false, false], ...lies } });
+    }
+    a.use(watching);
+    hours(300, 301);
+    return asked.filter((g) => g.then.of === "coming:who").map(({ when, then, lately }) => ({ when, then, lately }));
+  });
+  assert.ok(weighed[0]!.some((g) => g.when.length > 0 && g.lately.includes(false) && g.lately.length === 16), "the day it did not come is beyond what is at hand, and is weighed");
+  assert.deepEqual(weighed[1], weighed[0]);
+  assert.deepEqual(weighed[2], weighed[0]);
+});
