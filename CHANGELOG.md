@@ -6,6 +6,18 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-31
 
+### docs: bỏ AGENTS.md, luật làm việc ở CLAUDE.md, mô tả ở CONTEXT.md
+**Commit:** `a942bf6`
+
+`AGENTS.md` phần lớn lặp lại `CONTEXT.md`. Plone duyệt gộp lại ngày 2026-12-31.
+
+- **Vào `CONTEXT.md`:** những điều chỉ `AGENTS.md` có, phần lớn là lệnh cấm khi viết code, đặt vào đúng mục của chúng (§1, §3, §4, §5, §5a, §7a, §8).
+- **Vào `CLAUDE.md`:** quy tắc viết code, build, test, commit, changelog, và dòng yêu cầu đọc protocol cùng `CONTEXT.md` trước khi sửa. Mục *Queued* đã trống nên bỏ.
+- Chú thích trong 12 file code từng dẫn tới `AGENTS.md` nay dẫn tới chỗ mới. Không dòng lệnh nào đổi.
+- **Kiểm:** 796 phép thử đạt, 96 liên kết đều tới nơi.
+
+---
+
 ### docs: CLAUDE.md trỏ về luật chung của workspace
 **Commit:** `17e8306`
 
