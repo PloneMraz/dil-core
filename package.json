@@ -23,6 +23,8 @@
     "src/mind/models/geera-2.js",
     "src/mind/models/README.md",
     "README.md",
+    "GUIDE.md",
+    "STATUS.md",
     "LICENSE"
   ],
   "bin": {

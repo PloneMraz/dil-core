@@ -84,7 +84,7 @@ test("a guess of the mind's is weighed by what is remembered, and not by the cou
   assert.equal(marks[1], marks[0]);
 });
 
-test("declared by the host as the README shows, it enters through the gate, is used, and the log conforms", () => {
+test("declared by the host as the guide shows, it enters through the gate, is used, and the log conforms", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dil-prior-"));
   try {
     const given = (at: string, lamp: string) => ({ id: `switch ${at}`, payload: lights(at, lamp), open: { ...TAGS, about: "lamp" } });

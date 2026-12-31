@@ -14,7 +14,7 @@
  * WHAT IT COULD NOT CHANGE it says: a bridge that gives no scene, or fails, has made nothing of
  * what it was given, and the scene is told `unread`. Nothing is put in its place.
  *
- * How to write one, and what is proposed for figures and for words: README, "Bridges".
+ * How to write one, and what is proposed for figures and for words: GUIDE.md, "Bridges".
  */
 
 import type { ChannelTransducer } from "../loop/layers/t3.js";
