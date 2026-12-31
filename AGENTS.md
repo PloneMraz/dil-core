@@ -219,7 +219,7 @@ chore: short description
 Co-authored commits:
 
 ```
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude <the model doing the work> <noreply@anthropic.com>
 ```
 
 ---
