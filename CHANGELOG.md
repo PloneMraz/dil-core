@@ -6,6 +6,20 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-31
 
+### feat: mỗi phán đoán được cân bằng cả những lần đã xa
+**Commit:** `098b6fc`
+
+Mind chỉ nhớ 64 lượt gần nhất của mỗi thứ, tính cả lượt im lặng. Một việc mỗi ngày một lần vì thế chỉ được cân bằng chưa tới ba ngày, và agent quên nó sau hai lần vắng gần nhau. Plone duyệt đưa vào ngày 2026-12-31.
+
+- **Cách làm (`mind/learning.ts`):** mỗi phán đoán giữ chỗ của 16 lần gần nhất nó lên tiếng (`times`), không ghi đúng hay sai. Khi cân mà những gì còn nhớ chưa đủ, mind mở datum hoặc bản ghi im lặng ở chỗ ấy ra so lại. Chỗ nào store không xác nhận thì không được tính. Hai văn bản luật không đổi; `LEARNING_LAW` thêm một câu.
+- **Bớt chép dữ liệu** khi cân và khi hỏi model, kết quả không đổi.
+- **Model cũng phải xét bằng những lần ấy thì mới đủ tác dụng.** Geera-2 vẫn là bản mẫu kèm theo, và phần này chưa được đo với nó.
+- **Giá phải trả:** một nếp đã thôi thì được bỏ chậm hơn khoảng một ngày.
+- **README ghi thêm một giới hạn có từ khi mọi thứ được cân lại mỗi lần dùng:** agent biết càng nhiều thì mỗi chu kỳ càng chậm và log càng dài, khoảng bốn lần sau 50 ngày.
+- **Kiểm:** 796 phép thử đạt.
+
+---
+
 ### feat: mind cân lại mọi điều trước mỗi lần dùng, và suy luận được từ prior
 **Commit:** `0787e11`, `8b558ab`
 
