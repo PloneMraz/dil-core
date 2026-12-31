@@ -6,6 +6,19 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-31
 
+### docs: README là lời giới thiệu, phần còn lại có trang riêng
+**Commit:** `610a686`
+
+README dài 12.018 từ, nhiều thuật ngữ, và mục *Open items* ghi như nhật ký. Plone muốn README là một văn bản giới thiệu để người đọc nhanh chóng nắm được ý nghĩa của repo (2026-12-31).
+
+- **`README.md`** viết lại, khoảng 1.100 từ: DIL là gì, ý chính, chạy ra sao, đã có gì và chưa có gì, chạy thử, điều cần biết trước khi chọn model.
+- **`GUIDE.md`** (mới) nhận nguyên văn phần cách dùng và tra cứu. Mẫu nhật ký trong đó được in lại cho khớp bản hiện nay.
+- **`STATUS.md`** (mới) nhận mục *Status* và *Open items*, viết lại theo chủ đề thay vì theo ngày: chưa dựng gì, giới hạn đã biết, phần để cho nơi triển khai, đã dựng gì.
+- Những chỗ dẫn tới mục cũ của README trong tài liệu và chú thích code được trỏ sang trang mới. Số phép thử ghi trong README cũ (789) đã lỗi thời, nay là 796.
+- **Kiểm:** ví dụ khởi đầu chạy đúng, 88 liên kết đều tới nơi, 796 phép thử đạt.
+
+---
+
 ### feat: mỗi phán đoán được cân bằng cả những lần đã xa
 **Commit:** `098b6fc`
 
