@@ -6,6 +6,13 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2026-12-31
 
+### docs: CLAUDE.md trỏ về luật chung của workspace
+**Commit:** `17e8306`
+
+Plone quyết ngày 2026-12-31: luật chung chỉ nằm ở `CLAUDE.md` của root, còn `CLAUDE.md` của mỗi repo trỏ về đó và chỉ giữ những gì riêng của repo. Bản chép hai mục *Other sessions in the same repository* và *Outbound disclosure* được bỏ khỏi file này. Trailer mẫu trong `AGENTS.md` không còn ghi tên một model cụ thể.
+
+---
+
 ### docs: README là lời giới thiệu, phần còn lại có trang riêng
 **Commit:** `610a686`
 
