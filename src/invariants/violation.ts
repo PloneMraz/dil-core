@@ -3,8 +3,7 @@
  *
  * The eight invariants (protocol §5) are the absolute conditions of the loop:
  * "To overwrite one is not to edit a datum but to halt the loop." A step about
- * to violate an INV MUST halt the loop, not work around it (CONTEXT.md §3,
- * AGENTS.md "The Invariants are hard runtime guards").
+ * to violate an INV MUST halt the loop, not work around it (CONTEXT.md §3).
  *
  * Halting is therefore modelled as a thrown error, never a returned boolean a
  * caller could ignore. The loop, once built, MUST let this propagate as a halt

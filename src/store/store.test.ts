@@ -1,5 +1,5 @@
 /**
- * Smoke test — Stage 3, the experience store (AGENTS.md "Build & Test").
+ * Smoke test — Stage 3, the experience store (CONTEXT.md §9).
  *
  * Fixed checks this stage must satisfy:
  *   - data goes in and comes out correctly tagged;

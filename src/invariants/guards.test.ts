@@ -1,5 +1,5 @@
 /**
- * Smoke test — Stage 2, the eight invariant guards (AGENTS.md "Build & Test").
+ * Smoke test — Stage 2, the eight invariant guards (CONTEXT.md §9).
  *
  * The fixed check this stage must satisfy: a step that violates any INV is
  * blocked — the guard halts (throws InvariantViolation), with no work-around.

@@ -2,8 +2,8 @@
  * Declared DECIDE@IMPL choices for the experience store (protocol §10, §12).
  *
  * The protocol leaves these open *on purpose*; a conforming implementation MUST
- * fill each and MUST declare the value it chose (protocol §12, AGENTS.md "Do NOT
- * invent the deferred constants"). This file is that declaration: every
+ * fill each and MUST declare the value it chose (protocol §12, CONTEXT.md §8,
+ * "do not invent"). This file is that declaration: every
  * representational/numeric choice the store makes is named here, with its
  * rationale, so nothing downstream is hardcoded silently.
  *

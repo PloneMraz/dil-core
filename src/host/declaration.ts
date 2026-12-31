@@ -4,8 +4,8 @@
  * The host is a part of the agent this protocol defines (protocol §3), not a
  * system beside it. dil-core does not build a host: that is a deployment's.
  * The law by which data moves through a host is here, and the declaration is
- * where a host built by a deployment states itself to that law (CONTEXT.md §5,
- * AGENTS.md "The host in code"): where its faculties are, and what structural
+ * where a host built by a deployment states itself to that law (CONTEXT.md §5):
+ * where its faculties are, and what structural
  * capacities it affords. This file fixes the shape of that declaration.
  *
  * Each field maps to exactly one precondition checked by the gate (protocol §4):

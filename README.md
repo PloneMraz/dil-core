@@ -82,7 +82,7 @@ Out of the box the agent reasons by one short rule. You can give it a model to t
 | [STATUS.md](STATUS.md) | What is built, what is not, the limits known |
 | [DIL-en-v11.md](DIL-en-v11.md) | The specification: the reasoning behind DIL, in full |
 | [DIL-protocol-v0.4.1.md](DIL-protocol-v0.4.1.md) | The protocol: the rules themselves. Where anything here differs from it, the protocol wins |
-| [CONTEXT.md](CONTEXT.md), [AGENTS.md](AGENTS.md) | For whoever works on this code, people and AI agents |
+| [CONTEXT.md](CONTEXT.md) | For whoever works on this code: how the rules are turned into it, and the mistakes to avoid |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, and when |
 
 ## Author

@@ -1,5 +1,5 @@
 /**
- * Smoke test — Stage 1, the precondition gate (AGENTS.md "Build & Test").
+ * Smoke test — Stage 1, the precondition gate (CONTEXT.md §9).
  *
  * The fixed check this stage must satisfy: a non-qualifying host declaration
  * yields a *clean non-start*, not a degraded run. These cases pin that down

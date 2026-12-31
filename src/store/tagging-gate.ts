@@ -1,5 +1,5 @@
 /**
- * The tagging-gate — no side door (protocol §9, AGENTS.md "[event] log").
+ * The tagging-gate — no side door (protocol §9, CONTEXT.md §3).
  *
  * Every datum enters the store ONLY after passing the tagging rule: the four
  * fixed tags plus the open-tag layer — which MUST include the mandatory `domain`

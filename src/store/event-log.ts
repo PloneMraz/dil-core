@@ -1,5 +1,5 @@
 /**
- * The [event] log — the one trusted artifact (protocol §9, §13; AGENTS.md).
+ * The [event] log — the one trusted artifact (protocol §9, §13; CONTEXT.md §3).
  *
  * `[event]` is a black box: an append-only log of read-only records. New records
  * may be appended to the end, but no record, once written, may be altered or

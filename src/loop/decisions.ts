@@ -4,8 +4,8 @@
  * Tag A — "Concrete representation of Signal, InfoUnit, and ActivityEnvironment"
  * — is left open by the protocol because it depends on the environment. This
  * file declares the representations chosen for the minimal host, so nothing in
- * types.ts is a silently-invented shape (AGENTS.md "Do NOT invent the deferred
- * constants"). These are environment decisions, not protocol law.
+ * types.ts is a silently-invented shape (CONTEXT.md §8, "do not
+ * invent"). These are environment decisions, not protocol law.
  *
  * Numeric thresholds (tag B: matching window, stability, baseline, recurrence,
  * history window) belong to the layers and are declared when those land (4d);
@@ -44,8 +44,8 @@ export const REF_FRAME_REPR = "{ boundLayer, ref } (lower-layer context handle)"
  * HONEST STATUS: these are NOT derived from first principles — the protocol
  * lists tag B as "not yet derived". They are declared *starting* values for the
  * minimal host, tunable, chosen for plausibility, not fundamental constants.
- * Declared openly here rather than buried in the layer (AGENTS.md "every
- * numeric choice must be traceable to a declared DECIDE@IMPL").
+ * Declared openly here rather than buried in the layer (CLAUDE.md "every
+ * numeric or representational choice is declared").
  */
 
 /** Recent emissions T2 matches an observed change against. */

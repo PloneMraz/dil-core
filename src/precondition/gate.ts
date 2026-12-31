@@ -12,7 +12,7 @@
  * non-start.
  *
  * This module is intentionally independent of the loop, the store, and the
- * invariants (build order, AGENTS.md §"Build order" step 1).
+ * invariants (build order, CONTEXT.md §9 step 1).
  */
 
 import type { HostDeclaration } from "../host/declaration.js";
