@@ -4,6 +4,34 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ---
 
+## [Unreleased] — 2027-01-02
+
+### feat: biết chờ, nghĩ ở chỗ dốc nhất, và giữ lại điều chưa hiểu
+**Commit:** `9e54954`
+
+Phần dựng cho luật ở mục dưới. Plone duyệt ngày 2027-01-02, sau khi thử trong dil-models.
+
+- **Chờ.** Một thứ có đến không được hỏi theo những gì đã xảy ra khi chu kỳ mở, dù nó đến hay không. Một phán đoán rằng thứ ấy sẽ đến, đọc từ một thứ khác, còn đứng chừng nào dấu hiệu của nó còn đứng, và chỉ được trả lời một lần: khớp khi thứ ấy đến, không khớp khi dấu hiệu đã qua hoặc khi khả năng "không đến" vượt khả năng "đến muộn" (`awaiting`, `tooLate`). Không có thời hạn đặt sẵn. Log ghi `awaited` cùng dữ liệu nó dựa vào, và phép kiểm đòi đúng như vậy.
+- **Nghĩ ở đâu** (`slope.ts`, `SLOPE_LAW`). Thay cho hàng đợi "chờ lâu nhất đi trước" (`waiting.ts`, đã bỏ) và mức một lượt nghĩ mỗi chu kỳ. Mind nghĩ tới khi không còn chỗ nào dốc.
+- **Câu hỏi** (`questions.ts`, `QUESTION_LAW`). Điều đến ngược với điều đã biết và chưa hiểu được thì giữ lại trong `[data]`. Model có thể trả lời "vì sao" (`accounts`); câu trả lời là điều hình dung, không bao giờ là bằng chứng, và không quyết định mind nhìn vào đâu.
+- **Đếm may rủi.** Một phán đoán lấy giá trị từ thứ khác nay được so với việc điều nó nói lúc đó vốn hay đến tới đâu, không phải trung bình mọi giá trị nó có thể nói (`evidence.ts`, `finding.ts`).
+- **Geera-2 giữ nguyên.** Với thứ hiếm khi đến, như chuyến tàu mỗi ngày một lần, nó và model đứng sẵn đều không biết trước. Trước đây Geera-2 biết trước 180 trên 180 là nhờ cách hỏi làm lộ đáp án. Số đo ở `src/mind/models/README.md`.
+- **`STATUS.md`:** hai con số cũ đo lại (đèn tắt hẳn: ba lần không khớp, trước ghi năm; năm mươi thứ im lặng: khoảng một phần tư giây mỗi chu kỳ, trước ghi 35 ms).
+- **Kiểm:** 821 phép thử đạt. Ví dụ trong `GUIDE.md` chạy ra nhật ký như cũ.
+
+---
+
+### docs: luật nói khi nào còn chờ, nhìn vào đâu, và giữ gì làm câu hỏi
+**Commit:** `740d7e8`
+
+Plone đọc bản nháp và duyệt ngày 2027-01-02.
+
+- **Protocol §3, §6.3 T7, §6.4, §13 tiêu chí 6:** câu "nó có đến không" được hỏi khi chu kỳ mở; điều còn đang chờ thì chưa phải là không khớp, và được ghi là như thế.
+- **Protocol §6.6, §12 dòng J:** mind nhìn vào chỗ điều đã đến còn chưa giải thích được; không ai đặt sẵn điều gì là quan trọng, và câu trả lời của model không quyết định việc ấy. Điều chưa hiểu được giữ lại thành câu hỏi.
+- **DIL-en-v11:** cùng những ý ấy.
+
+---
+
 ## [Unreleased] — 2026-12-31
 
 ### docs: bỏ AGENTS.md, luật làm việc ở CLAUDE.md, mô tả ở CONTEXT.md
