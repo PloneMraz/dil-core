@@ -29,11 +29,10 @@
 
 import { isBody, isOfAct } from "../loop/acts.js";
 import { MIND_AT_HAND, MIND_SHOWN } from "./decisions.js";
-import { isOwnAct, type Happening } from "./guess.js";
+import { COMING, isComing, isOwnAct, type Happening } from "./guess.js";
 
-const COMING = "coming:";
+export { isComing };
 export const comingOf = (thing: string): string => `${COMING}${thing}`;
-export const isComing = (of: string): boolean => of.startsWith(COMING);
 /** The thing whose coming this is. */
 export const thingOf = (coming: string): string => coming.slice(COMING.length);
 /** Names the mind keeps for what no return tells: nothing that returns under one is learned from. */

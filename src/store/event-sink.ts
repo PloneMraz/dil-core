@@ -179,6 +179,7 @@ export interface SerializedExpectation {
   readonly cast?: number;
   readonly unforeseen?: true;
   readonly silence?: true;
+  readonly awaited?: true;
   readonly unconcluded?: readonly string[];
 }
 
@@ -513,6 +514,7 @@ export function serializeEventRecord(rec: LogRecord): SerializedEventRecord {
         ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
         ...(rec.unforeseen === true ? { unforeseen: true as const } : {}),
         ...(rec.silence === true ? { silence: true as const } : {}),
+        ...(rec.awaited === true ? { awaited: true as const } : {}),
         ...(rec.unconcluded !== undefined ? { unconcluded: rec.unconcluded } : {}),
       };
     case "resistance-reading":
@@ -1046,6 +1048,7 @@ export function deserializeEventRecord(rec: SerializedEventRecord): LogRecord {
       ...(rec.cast !== undefined ? { cast: rec.cast } : {}),
       ...(rec.unforeseen === true ? { unforeseen: true as const } : {}),
       ...(rec.silence === true ? { silence: true as const } : {}),
+      ...(rec.awaited === true ? { awaited: true as const } : {}),
       ...(rec.unconcluded !== undefined ? { unconcluded: rec.unconcluded } : {}),
     };
   }

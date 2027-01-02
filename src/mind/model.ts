@@ -45,7 +45,7 @@
 
 import type { InfoUnit, ModField, Wait } from "../loop/types.js";
 import type { Exchange, RecordView, StoreView } from "../loop/layers/t5.js";
-import type { Alike, Guess, Happening } from "./guess.js";
+import type { Alike, Answered, Guess, Happening } from "./guess.js";
 import type { Tally } from "./learning.js";
 
 /** What is being predicted: WHICH situation, never its answer (INV-8). */
@@ -112,6 +112,8 @@ export interface Context extends Arrival {
 export interface Learned extends Guess, Tally {
   /** The datum it is. */
   readonly id: string;
+  /** Of a guess that a thing comes, and that waits for it: how it was answered before what is shown in `happened`. By it is told how likely the thing is to come at all, and so how long it is waited for (guess.ts, `awaiting`). */
+  readonly before?: Answered;
 }
 /** What the mind takes to stand for what, and how often that held. */
 export interface Likeness extends Alike, Tally {
@@ -135,6 +137,32 @@ export interface Question {
 export interface Conclusion {
   readonly value: unknown;
   readonly from: readonly string[];
+}
+
+/** One time a thing was as it is, or was odd: what stood of every other thing by then, and what came nearer to it than to the next such time, so many cycles after it (before it, less than none). */
+export interface Moment {
+  readonly cycle: number;
+  readonly odd: boolean;
+  /** How many cycles after it are past, of those that may have brought something around it: what has not come by then may still. */
+  readonly known: number;
+  readonly stood: readonly { readonly of: string; readonly value: unknown }[];
+  readonly around: readonly { readonly of: string; readonly value: unknown; readonly after: number }[];
+}
+/** What stays open before the mind (questions.ts): that this thing was so, against what was learned of it; and all the times it was looked for that are at hand. */
+export interface Puzzle {
+  readonly of: string;
+  readonly came: unknown;
+  readonly moments: readonly Moment[];
+  readonly learned: readonly Learned[];
+}
+/**
+ * How it may have been, each as likely as it is by what was seen; together they are not more than 1.
+ * `causes`: why it was so: something stood so (`value`), or came at all (`came`), or a party that was not seen. `links`: of each thing tied to it (that it says this value, or that it comes), whether that needs
+ * it, comes all the same, or comes at times by another way; and of what comes all the same, whether the two go by one party or each by its own round.
+ */
+export interface Accounts {
+  readonly causes: readonly { readonly because: { readonly of: string; readonly value: unknown } | { readonly of: string; readonly came: true } | "unseen"; readonly likely: number }[];
+  readonly links: readonly { readonly of: string; readonly value?: unknown; readonly came?: true; readonly needs: number; readonly anyway: number; readonly otherwise: number; readonly together: number }[];
 }
 
 /**
@@ -181,6 +209,8 @@ export interface Model {
    * unsaid what the agent knows, and the log says that nothing was concluded.
    */
   concludes(question: Question): Conclusion | null;
+  /** How what stays open may have come about: imagined, held to nothing, and never evidence. Absent: this model imagines nothing. */
+  accounts?(puzzle: Puzzle): Accounts;
   /** What to do next, on an arrival; null: nothing to command. */
   propose?(context: Context): Proposal | null;
   /** What to do on a silence, since nothing may arrive to propose on. */

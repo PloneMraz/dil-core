@@ -11,6 +11,8 @@
 
 ## Geera-2
 
+**Not for an agent that is to wait for what comes seldom.** Of a thing that comes once among many askings, a train once a day where the hour strikes each hour, Geera-2 expects that it will not come, each hour, its own among them, and so does not notice the day it stays away. The standing model does the same. What was learned of the train is in the store all the same, and a model that weighs the one against the other would reason from it (*Since 2027-01-02*, below).
+
 **Not for an agent with a bridge.** Geera-2 was made before the mind learned of the pieces of a scene ([*Bridges*](../../../GUIDE.md#bridges)), and does not know the comparisons that speak of them. With a bridge it is silent or wrong where they decide. The standing model reads them.
 
 Trial version 2. A set of rules in one file that can be read. It has no weights and no training data, asks no other model, and keeps nothing between two questions. It looks at no word: two values are the same or not.
@@ -65,6 +67,17 @@ Since 2026-12-31 the mind hands its model all it learned, what lately failed too
 | The commoner cause changes every 40 days | 32 | 53 |
 
 Where the world has some order and one guess is enough, it does as well as before, within a point. Of a tossed coin it now says something nearly every time, and is wrong half of them.
+
+**Since 2027-01-02** whether a thing comes is asked as the cycle opens, and what is awaited has not failed (protocol §6.4). Until then the question was put of a thing that came as it came, and of one that did not at the cycle's end, and a model could tell the two apart by that alone. Measured on the same lives before and since, 24 days each, 10 lives of each world, by a clock that strikes each hour:
+
+| World | Geera-2 before | Geera-2 since | Standing model before | Standing model since |
+|---|---|---|---|---|
+| A train after seven, each day: foreseen, of 180 | 180 | 0 | 0 | 0 |
+| The same, in the very cycle in which it strikes seven: foreseen, of 180 | 140 | 0 | 0 | 0 |
+| A lamp a cycle after its bell: foreseen, of 867 | 807 | 867 | 847 | 867 |
+| The same: expected, and did not come | 1318 | 0 | 1376 | 0 |
+
+The 180 were owed to where the question was put: a train that kept no hour, anywhere from six to eight, was foreseen 180 times of 180 as well, and since then 2. In the other worlds tried, 26 to watch and 9 of two causes, Geera-2 does as well as before within a point, or better: where one of two causes changes every 40 days it was right 82 times in 100, and 54 before (100 lives).
 
 Where one guess is enough it does little better than the standing model: over 18 worlds with some order, 200 returns each and the average of 40 runs, 3189 right and 276 wrong in all, against 3164 and 295. In all of these Geera-1 does as well, within a few returns. Where the agent acts, Geera-2 does better: in a world of four buttons that each light a lamp in a colour of its own, asked what comes of its acts after 160 cycles in which it chose them by a rule on trial, it was right 100 times in 100, and Geera-1 84 (16 runs).
 

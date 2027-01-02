@@ -68,8 +68,8 @@ export function measureAbsorption(
   };
   for (const r of records) {
     if (r.kind !== "activity") continue;
-    // What was not foreseen was not probed: nothing was expected that could have failed.
-    if (r.activityKind === "expectation" && r.unforeseen === true) continue;
+    // What was not foreseen was not probed: nothing was expected that could have failed. Nor has what is still waited for been answered.
+    if (r.activityKind === "expectation" && (r.unforeseen === true || r.awaited === true)) continue;
     if ((r.activityKind === "expectation" || r.activityKind === "resistance-reading") && (isBody(r.entity) || isBody(r.source))) within.add(r.entity);
     if (r.activityKind === "expectation") add(r.entity, r.recurrence, r.delta);
     else if (r.activityKind === "resistance-reading") add(r.entity, r.recurrence, r.delta);

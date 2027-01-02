@@ -18,16 +18,14 @@
  *     come, it says so: the arrival was not foreseen. Where a guess did say and no
  *     conclusion was reached, the log says so, and what had spoken.
  *   - **Looks** — each guess that spoke of what came is told whether it held.
- *   - **Thinks** on an expectation that failed, as many times a cycle as its
- *     alertness allows (MIND_THOUGHTS_PER_CYCLE at NEUTRAL). It looks for what would
- *     have foreseen it (finding.ts), and takes what fits what happened. It thinks
- *     on what was not foreseen in the same way, within an allowance of its own.
- *     What gets no thought is named in the cycle's record and waits its turn: a
- *     thought goes to what has waited longest (waiting.ts).
+ *   - **Thinks**, once all that came in a cycle has, on what stands steepest before it
+ *     (slope.ts): what came of a thing that is neither accounted for nor thought on
+ *     yet. It goes on for as long as anything stands steep at all, and stops where the ground is flat. It looks for what would have foreseen it (finding.ts), and takes what
+ *     fits what happened. What failed or was not foreseen, and got no thought, is named in the cycle's record.
  *   - **Hears silence** — what did not come reaches the mind the cycle after it
  *     was found (loop/layers/silence.ts). It learns from that whether a thing comes
  *     (coming.ts), and the model may propose what to do on it. A silence is a mismatch
- *     where the mind expected the thing to come. Where it concluded that it would not,
+ *     where the mind expected the thing to come and no longer awaits it. Where it concluded that it would not,
  *     its return is the mismatch; where it concluded nothing, neither is (§6.4).
  *   - **Commands** — what the model proposes, pushed as T5's test, with what the
  *     model expects it to bring back where it says (§6.4). The mind does not
@@ -37,13 +35,11 @@
  * the standing expectation holds: an entity returns what it returned last.
  */
 
-import type { InfoUnit, ModField } from "../loop/types.js";
+import type { InfoUnit } from "../loop/types.js";
 import { bySilence, type Missed, type MissingRule, type SilenceMeans, type SilenceRule } from "../loop/layers/silence.js";
-import { namedRule, type Expecting, type ExpectingSilence, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
+import { namedRule, type ClosingRule, type PassOver, type PassOverFn, type Expecting, type ExpectingSilence, type ExpectFn, type PredictRule, type TakeUpFn, type TestFn, type Unforeseen } from "../loop/layers/t5.js";
 import { INWARD } from "../loop/layers/t5.js";
 import { STORE_CHANNEL } from "../loop/layers/t3.js";
-import { ALERTNESS, axis, rising, shiftedCount } from "../loop/field.js";
-import { MIND_THOUGHTS_PER_CYCLE } from "./decisions.js";
 
 /** How the mind's rule names its seat in the log. */
 const MIND_SEAT_WORD = "T5's rule";
@@ -52,7 +48,7 @@ import { standingModel } from "./models/standing.js";
 import { bridgesNamed, type Bridges } from "./bridges.js";
 import { createLearning, saidOf, type Views } from "./learning.js";
 import { same } from "./guess.js";
-import { createWaiting, MATTERS, type Matter } from "./waiting.js";
+import { createTerrain } from "./slope.js";
 import { silenceHearing } from "./silences.js";
 import { comingOf, ofAThing } from "./coming.js";
 import { heldOf } from "./load.js";
@@ -120,54 +116,32 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
   let unconcluded = 0;
   let thoughts = 0;
   const commands: { cycle: number; proposal: Proposal }[] = [];
-  // The cycle the mind last thought in, with how often: on what failed, and on what was not foreseen.
-  let thoughtCycle = -1;
-  const none = { failed: 0, unforeseen: 0, coming: 0 };
-  let spent: Record<Matter, number> = { ...none };
-  const waiting = createWaiting();
+  const terrain = createTerrain();
   // Whatever the model sent another model while it was asked, the mind tells the
   // driver, which records it exactly as sent and as returned (v0.4.1 §9).
   let said: Parameters<PredictRule>[10];
   const tell = (): void => {
     for (const e of model.exchanged?.() ?? []) said?.(e);
   };
-  const learning = createLearning(model, tell, waiting, bridges);
+  const learning = createLearning(model, tell, terrain, bridges);
 
-  /**
-   * Think: on what came against the mind now, where something did, and on what waited, each matter as often a cycle
-   * as alertness allows, what has waited longest first. Returns whether this is left.
-   */
-  function think(views: Views, field: ModField | undefined, its: { readonly matter: Matter; readonly of: string; readonly id: string | undefined } | null, takeUp: TakeUpFn | undefined): boolean {
-    if (views.cycle !== thoughtCycle) {
-      thoughtCycle = views.cycle;
-      spent = { ...none };
-    }
-    const allowed = shiftedCount(MIND_THOUGHTS_PER_CYCLE, rising(axis(field, ALERTNESS)));
-    const waited = its !== null && waiting.has(its.matter, its.of);
-    let left = its !== null;
-    if (its?.id !== undefined) waiting.add(its.matter, { of: its.of, id: its.id });
-    const turn = (m: Matter, of: string, datum: string | undefined): void => {
-      const own = m === its?.matter && of === its.of;
-      spent[m] += 1;
+  /** What came in this cycle that failed what was learned, or that nothing learned foresaw: named in its record where it gets no thought (`passedOver`). */
+  let came = new Map<string, PassOver>();
+
+  /** Think, when all that came has: on what stands steepest (slope.ts), and again until nothing stands steep. */
+  function think(views: Views, takeUp: TakeUpFn, passOver: PassOverFn): void {
+    // Each thought makes one place flat, so there are no more of them than places.
+    for (;;) {
+      const next = terrain.steepest(learning.atHand, learning.cameBefore);
+      if (next === undefined) break;
+      const { entity: of, of: datum, against = [] } = next;
       thoughts += 1;
-      waiting.done(m, of);
-      if (datum !== undefined) {
-        learning.think(views, { of, id: datum });
-        // Named where it had been left before: what is thought on as it comes never waited.
-        if (!own || waited) takeUp?.({ entity_id: of, datum, ...(m === "unforeseen" ? { unforeseen: true } : {}) });
-      }
-      if (own) left = false;
-    };
-    for (const m of MATTERS) {
-      while (spent[m] < allowed) {
-        const next = waiting.next(m, learning.atHand, learning.cameBefore);
-        if (next === undefined) break;
-        turn(m, next.of, next.id);
-      }
+      learning.think(views, { of, id: datum! }, against);
+      terrain.looked(of, learning.returnsAtHand(of));
+      // Named where it came before this cycle: what is thought on as it comes never waited.
+      if (!came.delete(of)) takeUp({ entity_id: of, datum: datum! });
     }
-    // What came but once has nothing in it to find: it takes a thought no one waits for.
-    if (left && spent[its!.matter] < allowed) turn(its!.matter, its!.of, its!.id);
-    return left;
+    for (const left of came.values()) passOver(left);
   }
 
   /** What did not come is learned from like what did, whatever the model (§6.6); and the model may propose on it. */
@@ -175,17 +149,21 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
     read !== undefined && record !== undefined ? { cycle: field.t, memory: read, history: record, write, effectors, body } : null;
   const hearing: SilenceRule = (found, means) => {
     const views = viewsOf(means);
-    for (const s of views === null ? [] : [...found].sort(bySilence)) {
+    came = new Map();
+    const those = views === null ? [] : [...found].sort(bySilence);
+    if (views !== null) learning.fell(those, views);
+    for (const s of those) {
       const says = ofAThing(s.entity_id) ? learning.silent(s, views!) : undefined;
       if (says === undefined) continue;
       const of = comingOf(s.entity_id);
       // Whether another guess is looked for is told by what was learned, and not by what was concluded from it.
-      if (says.includes(false)) {
-        if (s.foreseen !== true && s.unforeseen !== true) means.passOver({ entity_id: of, scar: s.scar, why: "learned-already" });
-      } else if (think(views!, means.field, { matter: "coming", of, id: `event:${s.scar}` }, means.takeUp)) means.passOver({ entity_id: of, scar: s.scar, why: "allowance" });
+      if (says.said.includes(false)) {
+        if (s.foreseen !== true && s.unforeseen !== true && s.awaited !== true) means.passOver({ entity_id: of, scar: s.scar, why: "learned-already" });
+      } else if (says.waits) continue; // Nothing has come against what was learned: it is still waited for.
+      else came.set(of, { entity_id: of, scar: s.scar, why: "not-steep" });
     }
-    // What was foreseen matched: there is nothing to propose on.
-    const failed = found.filter((s) => s.foreseen !== true);
+    // What was foreseen matched, and what is still waited for has not failed: there is nothing to propose on.
+    const failed = found.filter((s) => s.foreseen !== true && s.awaited !== true);
     if (failed.length > 0) silences.rule?.(failed, means);
   };
   /** What the mind expected of what did not come, asked once all that came has (§6.4): by what it concludes, and by nothing else. */
@@ -195,9 +173,19 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
     return views === null ? undefined : learning.ofMissing(missing, views).map((x): Missed => {
       if (x.comes === null) return { of: x.of, unforeseen: true, ...(x.unconcluded.length > 0 ? { unconcluded: x.unconcluded } : {}) };
       if (!x.comes) return { of: x.of, predicted: "none", heldBy: x.heldBy };
+      if (x.comes === "awaited") return { of: x.of, predicted: "any", heldBy: x.heldBy, awaited: true };
       const last = means.window(x.of).at(-1);
       return { of: x.of, predicted: x.says === undefined || last === undefined ? "any" : withValue(last, returning(x.of, x.says.value, valueOf(last))), heldBy: x.heldBy };
     });
+  };
+
+  /** When all that came in a cycle has, and what did not is known: the mind thinks (§6.6). */
+  const onClose: ClosingRule = (means) => {
+    said = means.said;
+    const views = viewsOf(means);
+    if (views !== null) think(views, means.takeUp, means.passOver);
+    came = new Map();
+    return terrain.told();
   };
 
   // What the model proposes, commanded: with its expectation in the same act
@@ -224,7 +212,7 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
     },
   });
 
-  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver, takeUp, effectors, body) => {
+  const rule: PredictRule = (entityId, window, observed, _contribute, _ask, write, test, field, read, record, sayExchange, expect, stood, passOver, _takeUp, effectors, body) => {
     said = sayExchange;
     const cycle = field?.t ?? 0;
     const standing = window.length > 0 ? window[window.length - 1]! : observed;
@@ -264,25 +252,23 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
     const value = valueOf(observed);
     const hit = foreseen && quiet === null && (cast === "any" || (cast !== "silence" && same(valueOf(predicted), value)));
     if (hit) held += 1;
-    const id = views !== null ? learning.met(entityId, saidOf(value), observed, views) : undefined;
+    if (views !== null) learning.met(entityId, saidOf(value), observed, views);
 
-    // 3. Think, on an expectation that failed and on what was not foreseen: each
-    // as often a cycle as alertness allows, what has waited longest first. Whether
+    // 3. What failed, and what was not foreseen, is to be thought on, when all that
+    // came has (`think`). Whether
     // it was foreseen is told by what was learned and not by what the model
     // concluded from it, so that the mind learns the same whatever it reasons with (§6.6).
     if (views !== null) {
       const known = cast !== undefined || says!.said.length > 0;
       const right = cast !== undefined ? hit : says!.said.some((x) => same(x, saidOf(value)));
-      const matter: Matter | null = right ? null : known ? "failed" : "unforeseen";
-      const left = think(views, field, matter === null ? null : { matter, of: entityId, id }, takeUp);
-      if (left) passOver?.({ entity_id: entityId, unit: observed, why: "allowance", ...(matter === "unforeseen" ? { unforeseen: true } : {}) });
+      if (!right) came.set(entityId, { entity_id: entityId, unit: observed, why: "not-steep", ...(known ? {} : { unforeseen: true }) });
       else if (right && foreseen && !hit && quiet === null) passOver?.({ entity_id: entityId, unit: observed, why: "learned-already" });
       // And that it came at all, of a thing that has been silent.
       if (says!.coming !== undefined) {
         const of = comingOf(entityId);
         if (says!.coming.includes(true)) {
           if (quiet !== null) passOver?.({ entity_id: of, unit: observed, why: "learned-already" });
-        } else if (think(views, field, { matter: "coming", of, id }, takeUp)) passOver?.({ entity_id: of, unit: observed, why: "allowance" });
+        } else came.set(of, { entity_id: of, unit: observed, why: "not-steep" });
       }
     }
 
@@ -316,7 +302,7 @@ export function createMind(model: Model = standingModel, bridges: Bridges = {}):
     rule: Object.assign(
       namedRule(
         `the mind (${MIND_SEAT_WORD}), thinking with ${name}`,
-        Object.assign(rule, { onSilence: hearing, ofMissing }),
+        Object.assign(rule, { onSilence: hearing, ofMissing, onClose }),
       ),
       { thinksWith: model === standingModel ? null : { name, ...(files !== undefined ? { held: files } : {}) }, bridges: bridgesNamed(bridges) },
     ),

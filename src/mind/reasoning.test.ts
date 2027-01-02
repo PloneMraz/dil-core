@@ -93,7 +93,7 @@ test("the mind reasons by its model alone: what is concluded is what is expected
   const run = (model: Model | undefined) => {
     const a = fixtureAgent(model);
     // The order changes half way, and for a while what was learned before and since say different things.
-    for (let i = 0; i < 80; i++) a.step(["sky", (i < 40 ? ["sun", "sun", "rain"] : ["sun", "rain", "rain"])[i % 3]]);
+    for (let i = 0; i < 80; i++) a.step(["sky", (i < 40 ? ["sun", "rain", "snow"] : ["sun", "snow", "rain"])[i % 3]]);
     return a;
   };
   const [a, b] = [run(last), run(undefined)];

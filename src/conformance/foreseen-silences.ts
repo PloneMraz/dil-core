@@ -14,6 +14,9 @@
  *   such a line, of that thing and that cycle; and no such line is left out of its seal,
  *   for the mind learns from the seal what happened.
  *
+ * One still waited for (`awaited`) was expected to come, and has not failed, since what that was concluded from still stands;
+ * it names the data it rests on. An agent that said so of everything would show no absence, and that it goes on saying so, by which data, is what the log shows of it.
+ *
  * That the data named as the expectation had entered is asked with every other's (C6).
  * Whether an agent foresees silence too readily, the log shows by the returns that
  * went against it: each is a mismatch. Whether it expects nothing where it had learned what
@@ -30,7 +33,7 @@ export interface ForeseenSilencesReading {
 }
 
 const isWay = (l: ExpectationActivity): boolean => l.entity.startsWith("way:");
-const kindOf = (l: ExpectationActivity): string => (l.unforeseen === true ? "unforeseen" : "foreseen");
+const kindOf = (l: ExpectationActivity): string => (l.unforeseen === true ? "unforeseen" : l.awaited === true ? "awaited" : "foreseen");
 
 export function readForeseenSilences(records: readonly LogRecord[]): ForeseenSilencesReading {
   let asked = false;
@@ -55,7 +58,7 @@ export function readForeseenSilences(records: readonly LogRecord[]): ForeseenSil
     if (r.activityKind !== "cycle-seal") continue;
     const { cycle, observed, silent = [] } = r.activity;
     const things = [...lines.values()].filter((l) => !isWay(l));
-    if (things.length < lines.size && ([...absent].some((of) => !of.startsWith("way:")) || things.length === 0 || things.some((l) => l.unforeseen === true))) {
+    if (things.length < lines.size && ([...absent].some((of) => !of.startsWith("way:")) || things.length === 0 || things.some((l) => kindOf(l) !== "foreseen"))) {
       return defect(`at cycle ${cycle} it is said to have been foreseen that nothing at all would come, and of what was silent not all was`);
     }
     for (const l of lines.values()) {
@@ -67,7 +70,7 @@ export function readForeseenSilences(records: readonly LogRecord[]): ForeseenSil
       const at = silentAt(s);
       const scar = records[at];
       const l = lines.get(at);
-      const stands = s.scar !== undefined ? scar?.kind === "scar" && scar.anchor.cycle === cycle && scar.event.mismatch_kind === "absence" : l?.entity === s.entity && (l.unforeseen === true) === (s.unforeseen !== undefined);
+      const stands = s.scar !== undefined ? scar?.kind === "scar" && scar.anchor.cycle === cycle && scar.event.mismatch_kind === "absence" : l?.entity === s.entity && kindOf(l) === (s.unforeseen !== undefined ? "unforeseen" : s.awaited !== undefined ? "awaited" : "foreseen");
       if (!stands) return defect(`at cycle ${cycle} ${s.entity} is said to have been found silent, by #${at}, which is no record of it`);
       lines.delete(at);
     }

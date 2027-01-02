@@ -16,7 +16,7 @@ const rate = (g: Learned): number => (g.held + 1) / (g.held + g.failed + 2);
 
 /** What a guess of the thing says by itself: of several, the one that held most often of all the times it was told. */
 function says({ of, happened, learned }: Question): Conclusion | null {
-  const all = learned.filter((g) => g.then.of === of).flatMap((g) => ((said) => (said === null ? [] : [{ g, value: said.value }]))(apply(plain(g), happened)));
+  const all = learned.filter((g) => g.then.of === of).flatMap((g) => ((said) => (said === null ? [] : [{ g, value: said.value }]))(apply(plain(g), happened, happened.length, g.before)));
   const best = all.sort((a, b) => rate(b.g) - rate(a.g))[0];
   return best === undefined ? null : { value: best.value, from: all.filter((x) => same(x.value, best.value)).map((x) => x.g.id) };
 }
@@ -26,12 +26,12 @@ function follows({ of, happened, learned }: Question): Conclusion | null {
   let world: readonly Happening[] = happened;
   const from: string[] = [];
   for (let step = 0; step < STEPS; step++) {
-    const next = learned.filter((g) => g.then.of !== of).map((g) => ({ g, said: apply(plain(g), world) })).filter((x) => x.said !== null).sort((a, b) => rate(b.g) - rate(a.g))[0];
+    const next = learned.filter((g) => g.then.of !== of).map((g) => ({ g, said: apply(plain(g), world, world.length, g.before) })).filter((x) => x.said !== null).sort((a, b) => rate(b.g) - rate(a.g))[0];
     if (next === undefined) return null;
     world = [...world, { of: next.g.then.of, value: next.said!.value, cycle: world.at(-1)!.cycle }];
     from.push(next.g.id);
     for (const g of learned.filter((x) => x.then.of === of)) {
-      const said = apply(plain(g), world);
+      const said = apply(plain(g), world, world.length, g.before);
       if (said !== null) return { value: said.value, from: [...from, g.id] };
     }
   }

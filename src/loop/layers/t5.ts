@@ -46,7 +46,7 @@ import type { BoundInfo } from "./t4.js";
 import { BODY_CHANNEL, answered, isNoReturn, type BodyWord, type ReportedAct } from "../acts.js";
 import { STORE_CHANNEL, storeQuery, type Description } from "./t3.js";
 import type { Missed, MissingRule, Silence, SilenceMeans, SilenceRule } from "./silence.js";
-import { tryArrival, tryMissing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
+import { tryArrival, tryMissing, tryClosing, trySilences, type TrialAnswer, type TrialViews } from "./trial.js";
 import type { OpenTags, TaggedDatum } from "../../store/tags.js";
 import type { SeqRecord } from "../../store/event-log.js";
 import type { Cycles } from "../../store/tag-index.js";
@@ -216,6 +216,8 @@ export interface T5Output {
   readonly passedOver?: readonly PassOver[];
   /** What it had left before, and thought on now. */
   readonly takenUp?: readonly TakenUp[];
+  /** How steep what came, or was thought on, now stands before the mind. */
+  readonly steep?: readonly Steep[];
   /** The silences the rule was told of, by the place of their scars: records it read. */
   readonly heard?: readonly number[];
   /** What the rule expected of each thing that did not come (`silence.ts`), with how much was accrued of it: T7 sets its silence beside that. Absent: the rule does not say, and what was last expected stands. */
@@ -245,6 +247,7 @@ export function namedRule(law: string, rule: PredictRule): PredictRule {
     { law },
     rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {},
     rule.ofMissing !== undefined ? { ofMissing: rule.ofMissing } : {},
+    rule.onClose !== undefined ? { onClose: rule.onClose } : {},
     rule.thinksWith !== undefined ? { thinksWith: rule.thinksWith } : {},
     rule.bridges !== undefined ? { bridges: rule.bridges } : {},
   );
@@ -413,6 +416,8 @@ export type PredictRule = ((
   readonly onSilence?: SilenceRule;
   /** Asked, after the cycle's arrivals, what it expected of what did not come. */
   readonly ofMissing?: MissingRule;
+  /** Asked when the cycle's arrivals are over (`ClosingRule`). */
+  readonly onClose?: ClosingRule;
   /** The model it thinks with, and what that is held to; null: none, the place is empty (v0.4.1 §9). */
   readonly thinksWith?: Thinker | null;
   /** The bridges of thought's it reads the store again by (§6.6). */
@@ -442,10 +447,10 @@ export interface PassOver {
   readonly unit?: InfoUnit;
   readonly scar?: number;
   /**
-   * Its thoughts of the cycle were spent; or a silence that goes on, thought on when
+   * It draws no thought: it came but once, or nothing in it stands steep (`not-steep`); or the silences the model is asked of in a cycle were spent (`allowance`); or a silence that goes on, thought on when
    * it began; or what failed was a conclusion, and what was learned had foreseen what came.
    */
-  readonly why: "allowance" | "thought-on-before" | "learned-already";
+  readonly why: "allowance" | "not-steep" | "thought-on-before" | "learned-already";
   /** Nothing learned had foreseen it: no collision, and left all the same. */
   readonly unforeseen?: true;
 }
@@ -462,6 +467,25 @@ export interface TakenUp {
 
 /** The rule's saying so: the last parameter of `PredictRule`. */
 export type TakeUpFn = (taken: TakenUp) => void;
+
+/**
+ * How steep a thing stands before the mind (mind/slope.ts): what came of it that is neither accounted for nor thought on, in
+ * doublings (`slope`), and the datum or record at which it is to be thought on (`of`; absent where it is flat). It is the sum of how odd what came was at the most (`odd`; `now`: what is
+ * left of that once its usual returns since are taken from it) and of what was not looked at (`unseen`). `looked`: with how many of its returns at hand it was last thought on.
+ */
+export interface Steep {
+  readonly entity: string;
+  readonly of?: string;
+  readonly slope: number;
+  readonly odd: number;
+  readonly now: number;
+  readonly unseen: number;
+  readonly looked: number;
+  /** The data or records of what came against something learned since it was last thought on, and was odd by itself; absent: none. */
+  readonly against?: readonly string[];
+}
+/** Asked once a cycle, when all that came has and what did not is known: the mind thinks here, and says how steep what came now stands. */
+export type ClosingRule = (means: SilenceMeans) => readonly Steep[];
 
 /** An action pushed to the region to test an expectation (§6.4). It emits nothing else. */
 export type TestFn = (action: unknown) => void;
@@ -822,6 +846,11 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         const answer = tryMissing(beside, missing, windowOf, field, input.trial ?? {}, input.effectors, body);
         if (answer !== null) tried.push(answer);
       }
+      const steep = predict.onClose?.(means) ?? [];
+      if (beside !== null) {
+        const answer = tryClosing(beside, windowOf, field, input.trial ?? {}, input.effectors, body);
+        if (answer !== null) tried.push(answer);
+      }
       // Its vote: how much of what returned did not match what it expected — of
       // what the region and the Others returned. What comes back on the store's
       // own channel (the agent's writes, its memory's answers) returns as it was
@@ -845,6 +874,7 @@ export function createT5(opts: T5Options = {}): LayerSpec<T5Input, T5Output> & S
         ...(heard.length > 0 ? { heard } : {}),
         ...(passedOver.length > 0 ? { passedOver } : {}),
         ...(takenUp.length > 0 ? { takenUp } : {}),
+        ...(steep.length > 0 ? { steep } : {}),
         ...(ofMissing !== undefined ? { missing: ofMissing } : {}),
         ...(tried.length > 0 ? { tried } : {}),
       };

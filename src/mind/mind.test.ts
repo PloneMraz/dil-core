@@ -109,19 +109,22 @@ test("what it proposes is commanded as T5's test", () => {
   assert.equal(mind.report().commands.length, 1);
 });
 
-test("the field reaches the mind, and alertness lets it think more often in a cycle", () => {
-  const thoughtsIn = (seed: Record<string, number>) => {
-    let field: ModField | undefined;
-    const mind = createMind({ ...standingModel, propose: (c) => ((field = c.field), null) });
-    loop(mind.rule, seed).step("a", "b", "c");
-    assert.ok(field !== undefined, "the field reached the model");
+test("the field reaches the mind, and hangs no thought of its own on it: what stands steep is thought on, however calm it is", () => {
+  let field: ModField | undefined;
+  const reached = createMind({ ...standingModel, propose: (c) => ((field = c.field), null) });
+  loop(reached.rule).step("sun", "rain");
+  assert.ok(field !== undefined, "the field reached the model");
+  // Nine dice for twenty cycles, each cycle closed in a field of this alertness.
+  const thoughtsIn = (alertness: number): number => {
+    const mind = createMind(standingModel);
+    const rule = Object.assign((...a: Parameters<PredictRule>) => mind.rule(...a), mind.rule, { onClose: (means: Parameters<NonNullable<PredictRule["onClose"]>>[0]) => mind.rule.onClose!({ ...means, field: { ...means.field, params: { ...means.field.params, alertness } } }) });
+    const layers: Layers = { t1: createT1(), t2: createT2(), t3: createT3(), t4: createT4(), t5: createT5({ predict: rule }), t6: createT6(), t7: createT7(), t8: createT8() };
+    const cycle = createCycle({ layers, glob: createGlobMod({}, 0), data: createDataStore(), events: createEventLog(), initialEmission: { action: "boot" }, now: () => 1 });
+    for (let k = 0; k < 20; k++) cycle.run({ signals: Array.from({ length: 9 }, (_, i) => ({ source_id: "ch", raw_payload: { entity: `die-${i}`, value: (((k * 9 + i + 1) * 2654435761) >>> 9) % 6 }, t: 100 + k })), changes: [] });
     return mind.report().thoughts;
   };
-  // Cycle 0's field is the host's seed: NEUTRAL thinks once on what failed (the first, never
-  // met), once on what was not foreseen (the two after it) and once on whether it comes;
-  // at full alertness it may think twice on each, and one failed.
-  assert.equal(thoughtsIn({}), 3);
-  assert.equal(thoughtsIn({ alertness: 1 }), 5);
+  assert.ok(thoughtsIn(0) > 0);
+  assert.equal(thoughtsIn(0), thoughtsIn(1));
 });
 
 test("the model is replaceable: another model, the same mind and the same seams, and the same learning", () => {

@@ -63,24 +63,55 @@ test("the further back, the more has to speak for it", () => {
   assert.deepEqual([3, 4].map((held) => has(8, held)), [false, true]);
 });
 
+/** What speaks for a guess that held and failed so often, each time as likely by chance as this. */
+const speaking = (held: number, failed: number, chance: number): number => evidence(held, failed, chance * (held + failed), held * Math.log2(chance) + failed * Math.log2(1 - chance));
+const most = (right: number, wrong: number, chance: number): number => ((all) => mostFor(all.slice(0, right), all.slice(right), all.map(() => chance)))(Array.from({ length: right + wrong }, (_, i) => i));
+
 test("the most that could speak for a guess is known before a condition is tried", () => {
-  // Whichever of the times a condition leaves in, no more speaks for the guess.
-  for (const [right, wrong] of [[2, 0], [5, 3], [13, 1], [20, 44], [60, 4]] as const) {
+  // Whichever of the times a condition leaves in, but for one at least of those it did not match, no more speaks for the guess.
+  for (const [right, wrong] of [[2, 1], [5, 3], [13, 1], [20, 44], [60, 4]] as const) {
     const chance = right / (right + wrong + 1);
-    const each = Array.from({ length: right - 1 }, (_, h) => Array.from({ length: wrong + 1 }, (_, f) => evidence(h + 2, f, chance))).flat();
-    assert.equal(mostFor(right, wrong, chance), Math.max(...each));
+    const each = Array.from({ length: right - 1 }, (_, h) => Array.from({ length: wrong }, (_, f) => speaking(h + 2, f, chance))).flat();
+    assert.ok(Math.abs(most(right, wrong, chance) - Math.max(...each)) < 1e-9, `${right} ${wrong}`);
   }
-  // Not always where it never fails: of what nearly always comes, one failure in three speaks for a rule.
-  assert.ok(evidence(2, 1, 13 / 14) > 0 && mostFor(13, 0, 13 / 14) < 0 && mostFor(13, 1, 13 / 14) > 0);
+  // Nor where what it says is at one time common, and at another not.
+  const r = chance(5);
+  const by = Array.from({ length: 9 }, () => 0.05 + 0.9 * r());
+  const [held, failed] = [[0, 1, 2, 3, 4], [5, 6, 7, 8]];
+  const bound = mostFor(held, failed, by);
+  const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+  for (let set = 0; set < 1 << 9; set++) {
+    const [h, f] = [held.filter((i) => set & (1 << i)), failed.filter((i) => set & (1 << i))];
+    if (h.length < 2 || f.length === failed.length) continue;
+    assert.ok(evidence(h.length, f.length, sum([...h, ...f].map((i) => by[i]!)), sum(h.map((i) => Math.log2(by[i]!))) + sum(f.map((i) => Math.log2(1 - by[i]!)))) <= bound + 1e-9);
+  }
+  // Nothing speaks for one that matches no oftener than by chance, however unlikely so many failures are: two such things agree by both being away.
+  assert.equal(speaking(41, 22, 0.911), -Infinity);
+  assert.ok(speaking(2, 1, 13 / 14) < 0 && most(13, 1, 13 / 14) < 0 && speaking(62, 2, 0.911) > 0);
 });
 
 test("a guess is set against how often it would be right by chance", () => {
   // Held six times in eight: of what comes half the time that is little, and of what comes one time in ten it is much.
-  assert.ok(evidence(6, 2, 0.5) < 1 && evidence(6, 2, 0.1) > 10);
-  assert.ok(evidence(4, 0, 0.5) > evidence(3, 0, 0.5) && evidence(4, 0, 0.5) > evidence(4, 1, 0.5));
-  assert.ok(evidence(5, 5, 0.5) < 0, "right as often as chance speaks against it");
+  assert.ok(speaking(6, 2, 0.5) < 1 && speaking(6, 2, 0.1) > 10);
+  assert.ok(speaking(4, 0, 0.5) > speaking(3, 0, 0.5) && speaking(4, 0, 0.5) > speaking(4, 1, 0.5));
+  assert.ok(speaking(5, 5, 0.5) < 0, "matching as often as chance speaks against it");
   // A step back costs a doubling, and a condition as many as there are things it could have been about.
   assert.deepEqual([costOf(3, 0, 4), costOf(1, 1, 1), costOf(1, 1, 4)], [3, 1, 3]);
+});
+
+test("a guess that takes its value from another thing is set against how often what it says comes, and not any value of that thing", () => {
+  // It goes by turns. "Where the die is four, it is three less than the die" says 1, which comes every other time, though one die in six is a four.
+  const fours = (held: number): Happening[] => Array.from({ length: 2 * held + 7 }, (_, i): Happening[] => [{ of: "die", value: i % 2 === 0 && i >= 6 ? 4 : [0, 2, 5][i % 3]!, cycle: i }, { of: "turn", value: (i + 1) % 2, cycle: i }]).flat();
+  const byDie = (gs: readonly Guess[]): number => gs.filter((g) => JSON.stringify(g).includes("die")).length;
+  assert.equal(byDie(find(fours(4))), 0, "five times");
+  assert.ok(byDie(find(fours(12))) > 0, "and thirteen");
+  // So what goes by turns is known beside however many dice, and no die leads away from it again.
+  for (const seed of [1, 3]) {
+    const r = chance(seed);
+    const a = fixtureAgent(undefined);
+    for (let i = 0; i < 24; i++) a.step(...Array.from({ length: 12 }, (_, d): [string, number] => [`die-${d}`, Math.floor(r() * 6)]), ["turn", i % 2]);
+    assert.match(a.marks("turn"), /·{13}$/, a.marks("turn"));
+  }
 });
 
 test("of a thing without order little is learned, and what is concluded of it is a bet that fails half the time", () => {

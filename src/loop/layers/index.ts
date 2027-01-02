@@ -42,6 +42,8 @@ export {
   persistence,
   type PredictRule,
   type AskFn,
+  type ClosingRule,
+  type Steep,
   type PassOver,
   type PassOverFn,
   type WriteFn,

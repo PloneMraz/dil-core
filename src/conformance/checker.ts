@@ -385,6 +385,10 @@ function wellFormedStore(rec: LogRecord): string | null {
     if (rec.activityKind === "expectation" && rec.unforeseen === true && (rec.delta !== 0 || rec.heldBy !== undefined || rec.cast !== undefined)) {
       return "an arrival said not to have been foreseen shows an expectation: what held it, or that it failed";
     }
+    // A silence still waited for (v0.4.1 §6.4): something was expected, by data that are named, and it has not failed.
+    if (rec.activityKind === "expectation" && rec.awaited !== undefined && (rec.awaited !== true || rec.silence !== true || rec.unforeseen === true || rec.cast !== undefined || rec.delta !== 0 || !Array.isArray(rec.heldBy) || rec.heldBy.length === 0)) {
+      return "a silence is said to be still waited for, and the line does not say by which data, or says that it failed, or that nothing was expected";
+    }
     // That no conclusion was reached though something learned had spoken (v0.4.1 §6.6) is said of an arrival for which nothing was expected, and names what had spoken.
     if (rec.activityKind === "expectation" && rec.unconcluded !== undefined && (rec.unforeseen !== true || !Array.isArray(rec.unconcluded) || rec.unconcluded.length === 0 || !rec.unconcluded.every((id) => typeof id === "string" && id.length > 0))) {
       return "no conclusion is said to have been reached though something learned had spoken, and the line shows an expectation, or not what had spoken";
@@ -1051,7 +1055,7 @@ export function checkConformance(
     // §6.4: a silence is a mismatch only where a return was expected, and where it is said that none was, that is held against the rest of the log.
     const foreseenSilences = readForeseenSilences(records);
     const foreseenSilenceClaims: ClaimCheck[] = foreseenSilences.asked
-      ? [claim("what a cycle found silent stands by its record, a scar where a return was expected, or a line that silence was, or that nothing was; and of what such a line is of nothing returned, and nothing failed (§6.4, §6.6, v0.4.1)", "trace", foreseenSilences.defect !== undefined ? "fail" : "pass")]
+      ? [claim("what a cycle found silent stands by its record, a scar where a return was expected, or a line that silence was, or that nothing was, or that it is still waited for; and of what such a line is of nothing returned, and nothing failed (§6.4, §6.6, v0.4.1)", "trace", foreseenSilences.defect !== undefined ? "fail" : "pass")]
       : [];
     // INV-6, §6.4: whose each change is, as T2 told it, beside what the log shows was emitted.
     const agency = readAgency(records);

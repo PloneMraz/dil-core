@@ -94,7 +94,7 @@ async function make(source: ModelSource): Promise<{ readonly it: unknown; readon
 }
 
 /** The ways a model is asked. */
-const ASKED = ["concludes", "propose", "proposeOnSilence", "exchanged"] as const;
+const ASKED = ["concludes", "accounts", "propose", "proposeOnSilence", "exchanged"] as const;
 /** What a model was asked while a rule beside it reasoned too (until 2026-12-23): one that has these and not `concludes` is written for another mind. */
 const ASKED_BEFORE = ["follows", "ledTo", "weighs"] as const;
 /** What a model was asked before all learning was done by the part of the mind that stays (§6.6): one that has them is written for another mind. */
@@ -151,5 +151,5 @@ export async function loadBridge(source: ModelSource): Promise<Bridge> {
 export function heldRule(rule: PredictRule, held: HeldModel): PredictRule {
   const sealed: PredictRule = (...args) => rule(...args);
   const law = typeof rule.law === "string" && rule.law.length > 0 ? rule.law : "a rule loaded from its files, which gives itself no name";
-  return Object.freeze(Object.assign(sealed, { law, thinksWith: { name: law, held } }, rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {}));
+  return Object.freeze(Object.assign(sealed, { law, thinksWith: { name: law, held } }, rule.onSilence !== undefined ? { onSilence: rule.onSilence } : {}, rule.ofMissing !== undefined ? { ofMissing: rule.ofMissing } : {}, rule.onClose !== undefined ? { onClose: rule.onClose } : {}));
 }

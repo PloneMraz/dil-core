@@ -29,7 +29,7 @@
 import { MIND_FITS_LATELY, MIND_LIKENESS_SHARED, MIND_TALLY_LATELY } from "./decisions.js";
 import { chancesOf, costOf, evidence, mostFor } from "./evidence.js";
 import { isScene, marksOf, pieceAfter, type Mark, type Scene } from "./scene.js";
-import { inPlace, same, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
+import { askedAt, inPlace, isComing, isOfItself, same, awaiting, waitsOn, type Alike, type Back, type Condition, type Guess, type Happening, type Then } from "./guess.js";
 
 /** A guess and how it fares on what happened. */
 interface Fit {
@@ -66,11 +66,13 @@ function once<T>(make: () => T): () => T {
   return () => (made ??= { value: make() }).value;
 }
 
-/** How a guess fares at the times it speaks (and where a condition holds, where one is given), set against how often it is right by chance and what it costs. */
-function fitOf(right: Right, speaks: readonly boolean[], where: readonly boolean[] | null, chance: number, cost: number): Fit {
-  let [held, failed, lately, now] = [0, 0, 0, 0];
+/** How a guess fares at the times it speaks (and where a condition holds, where one is given), set against how often what it says at each comes by chance, and what it costs. */
+function fitOf(right: Right, speaks: readonly boolean[], where: readonly boolean[] | null, chance: readonly number[], cost: number): Fit {
+  let [held, failed, lately, now, expected, told] = [0, 0, 0, 0, 0, 0];
   for (let i = right.length - 1; i >= 0; i--) {
     if (!speaks[i] || (where !== null && !where[i])) continue;
+    expected += chance[i]!;
+    told += Math.log2(right[i] === true ? chance[i]! : 1 - chance[i]!);
     if (right[i] === true) {
       if (held + failed < MIND_FITS_LATELY) now += 1;
       if (held + failed < MIND_TALLY_LATELY) lately += 1;
@@ -82,7 +84,7 @@ function fitOf(right: Right, speaks: readonly boolean[], where: readonly boolean
     held,
     failed,
     rate: (lately + 1) / (Math.min(spoken, MIND_TALLY_LATELY) + 2),
-    worth: evidence(held, failed, chance) - cost,
+    worth: evidence(held, failed, expected, told) - cost,
     fitsNow: now * 2 > Math.min(spoken, MIND_FITS_LATELY),
   };
 }
@@ -108,7 +110,8 @@ function layOut(happened: readonly Happening[], of: string) {
   for (const [thing, list] of places) {
     let n = 0;
     before.set(thing, times.map((time) => {
-      while (n < list.length && list[n]! < time) n += 1;
+      const asked = askedAt(happened, time);
+      while (n < list.length && list[n]! < asked) n += 1;
       return n;
     }));
   }
@@ -294,42 +297,108 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
   }
 
   const chances = chancesOf(times.map((t) => names[t]!));
-  /** How often a guess that says this is right by chance: with no condition, and with some. */
-  function chanceOf(then: Then): { readonly plain: number; readonly conditioned: number } {
-    if (!("as" in then)) return { plain: chances.any, conditioned: chances.value(key(then.value)) };
-    const { plus } = then;
-    const chance = plus === undefined ? chances.as : chances.sum(times.flatMap((t) => ((v) => (v === undefined ? [] : [key(v + plus)]))(number(t))));
-    return { plain: chance, conditioned: chance };
-  }
+  /** How often what is said at each of the times comes anyway (Plone, 2027-01-01): a guess that says what something else was says at one time what is common, and at another what is not. */
+  const often = (says: readonly (string | undefined)[]): readonly number[] => says.map((v) => (v === undefined ? 1 / 2 : chances.value(v)));
   /** What a guess that says this costs, with so many conditions, reaching so far, the values they name chosen out of so many in all. */
   const costs = (then: Then, conditions: number, reach: number, among = 1): number => costOf(reach, conditions + ("as" in then ? 1 : 0), things.length, among);
+
+  /** Which returns of other things a condition was read from, at each of the times. */
+  const readAt = new Map<Condition, readonly string[]>();
+  function readFrom(condition: Condition): readonly string[] {
+    const made = readAt.get(condition) ?? times.map((_, time) => [condition, ...("back" in condition.to ? [condition.to] : [])].flatMap((term) => (isOfItself(term.of, of) ? [] : [place(term, time)])).join());
+    readAt.set(condition, made);
+    return made;
+  }
+  /**
+   * What a guess that waits said (guess.ts): once for as long as the returns it was read from stood, and a match where the
+   * thing came in that time; and how many times that was asked in the middle, since the longer it may take, the likelier it matches by chance.
+   */
+  function onceEach(right: Right, speaks: readonly boolean[], where: readonly boolean[] | null, conditions: readonly Condition[]): { readonly right: Right; readonly long: number } {
+    const reads = conditions.map(readFrom);
+    const stood = awaiting();
+    const once: (boolean | null)[] = right.map(() => null);
+    let [asked, stands, open, by]: [number, number, number, string] = [0, 0, -1, ""];
+    /** Where the thing last came. */
+    let came = -1;
+    /** It passed, and the thing had not come. */
+    const close = (): void => {
+      if (open >= 0) once[open] = false;
+      open = -1;
+    };
+    for (let i = 0; i < right.length; i++) {
+      const last = came;
+      if (right[i] === true) came = times[i]!;
+      if (!speaks[i] || (where !== null && !where[i])) {
+        close();
+        stood.pass();
+        by = "";
+        continue;
+      }
+      const from = reads.map((x) => x[i]).join(";");
+      if (from !== by) close();
+      const fate = stood.asked(from, last > Math.max(...from.split(/[;,]/).map((x) => (x === "" ? -1 : Number(x)))), right[i] === true);
+      if (fate === null) continue;
+      asked += 1;
+      if (from !== by) stands += 1;
+      by = from;
+      if (fate === "waits") open = i;
+      else {
+        once[i] = fate === "held";
+        open = -1;
+      }
+    }
+    // Of what is still waited for at the last of them nothing is known yet, but that it had not come.
+    close();
+    return { right: once, long: stands === 0 ? 1 : asked / stands };
+  }
+  /** How a guess with these conditions fares: at the times it speaks, and where the last of them holds, where that is given apart. */
+  function faring(then: Then, conditions: readonly Condition[], right: Right, speaks: readonly boolean[], where: readonly boolean[] | null, chance: readonly number[], cost: number): { readonly fit: Fit; readonly right: Right } {
+    if (!waitsOn(conditions, then)) return { fit: fitOf(right, speaks, where, chance, cost), right: right.map((x, i) => (speaks[i] && (where === null || where[i]) ? x : null)) };
+    const { right: once, long } = onceEach(right, speaks, where, conditions);
+    return { fit: fitOf(once, once.map((x) => x !== null), null, long === 1 ? chance : longer(chance, long), cost), right: once };
+  }
+
+  /** That it returns this, whatever happened before. */
+  const anyway = times.map(() => chances.any);
+  const longs = new Map<readonly number[], Map<number, readonly number[]>>();
+  /** How often it comes in so many askings. */
+  function longer(chance: readonly number[], long: number): readonly number[] {
+    const its = longs.get(chance) ?? new Map<number, readonly number[]>();
+    longs.set(chance, its);
+    const made = its.get(long) ?? chance.map((c) => 1 - (1 - c) ** long);
+    its.set(long, made);
+    return made;
+  }
 
   /** Whether there is a scene among what can be named: then there is much to say, and what helps by itself is not always what leads on. */
   const scenes = terms.some((t) => sceneAt(t.at) !== undefined);
   /** The best guess that says this, of the ways there are to look for it. */
-  function sharpen(then: Then, reach: number, right: Right, chosen = 1): Found | null {
-    const one = along(then, reach, right, chosen, false);
-    const other = scenes ? along(then, reach, right, chosen, true) : null;
+  function sharpen(then: Then, reach: number, right: Right, says: readonly (string | undefined)[], chosen = 1): Found | null {
+    const chance = often(says);
+    const one = along(then, reach, right, chance, chosen, false);
+    const other = scenes ? along(then, reach, right, chance, chosen, true) : null;
     return one === null || (other !== null && better(other, one)) ? other : one;
   }
   /**
    * With no condition, and one more for as long as one more makes it hold better. The next is the one with which the guess is best by itself; or (`parting`) the one that
    * parts the times it held from those it failed best, though it takes another beside it before the guess can be taken.
    */
-  function along(then: Then, reach: number, right: Right, chosen: number, parting: boolean): Found | null {
-    const chance = chanceOf(then);
+  function along(then: Then, reach: number, right: Right, chance: readonly number[], chosen: number, parting: boolean): Found | null {
     let conditions: readonly Condition[] = [];
     let reached = reach;
     let among = chosen;
     let speaks: readonly boolean[] = right.map((x) => x !== null);
-    const plain = fitOf(right, speaks, null, chance.plain, costs(then, 0, reach, among));
+    /** Whether it matched each time it spoke, a guess that waits once for as long as it stood. */
+    let was: Right = right;
+    const plain = fitOf(right, speaks, null, "as" in then ? chance : anyway, costs(then, 0, reach, among));
     let best: Found | null = taken(plain) ? { guess: { when: [], then }, reach, ...plain } : null;
     for (;;) {
-      const wrong = times.flatMap((_, i) => (speaks[i] && right[i] === false ? [i] : []));
+      const wrong = times.flatMap((_, i) => (was[i] === false ? [i] : []));
       if (wrong.length === 0) return best;
       // What one more condition may cost, and the guess still be taken: at least a doubling, for a step back.
-      const holds = right.filter((x, i) => speaks[i] && x === true).length;
-      const left = mostFor(holds, wrong.length - 1, chance.conditioned) - costs(then, conditions.length + 1, reached, among) + ROUNDING;
+      const held = times.flatMap((_, i) => (was[i] === true ? [i] : []));
+      const holds = held.length;
+      const left = mostFor(held, wrong, chance) - costs(then, conditions.length + 1, reached, among) + ROUNDING;
       if (left < 1) return best;
       const near = terms.filter((t) => t.term.back <= left);
       let next: (Fit & { readonly reach: number; readonly chosen: Held; readonly gain: number }) | null = null;
@@ -339,7 +408,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
         if (!wrong.some((i) => !at[i])) continue;
         const far = reached + c.reach;
         // Not yet to be taken, perhaps: one more condition may make it so.
-        const fit = { ...fitOf(right, speaks, at, chance.conditioned, costs(then, conditions.length + 1, far, among * c.among)), reach: far };
+        const fit = { ...faring(then, [...conditions, c.condition], right, speaks, at, chance, costs(then, conditions.length + 1, far, among * c.among)).fit, reach: far };
         if (fit.held < 2) continue;
         const gain = parting ? partedBy(holds, wrong.length, fit) - costOf(c.reach, 1, things.length, c.among) : 0;
         if (next === null || gain > next.gain || (gain === next.gain && better(fit, next))) next = { ...fit, chosen: c, gain };
@@ -351,6 +420,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
       among *= chosen.among;
       reached = fit.reach;
       speaks = speaks.map((x, i) => x && at[i]!);
+      was = faring(then, conditions, right, speaks, null, chance, 0).right;
       if (taken(fit) && (best === null || better(fit, best))) best = { guess: { when: conditions, then }, ...fit };
     }
   }
@@ -358,7 +428,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
   const found: Found[] = [];
   const keep = (f: Found | null): void => void (f !== null && found.push(f));
   const value = keys[last]!;
-  keep(sharpen({ of, value: came.value }, 0, times.map((t) => keys[t] === value)));
+  keep(sharpen({ of, value: came.value }, 0, times.map((t) => keys[t] === value), times.map(() => names[last])));
   // As something was: with no condition, wherever it was; the nearest that would have been right, with what it takes.
   let nearest = true;
   for (const { term, at, seen } of terms) {
@@ -366,9 +436,21 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     const was = seen();
     const right = times.map((t, i) => (was[i] === undefined ? null : keys[was[i]!] === keys[t]));
     const then = { of, as: term };
-    if (nearest) keep(sharpen(then, term.back, right));
-    else ((fit) => keep(taken(fit) ? { guess: { when: [], then }, reach: term.back, ...fit } : null))(fitOf(right, every, right.map((x) => x !== null), chances.as, costs(then, 0, term.back)));
+    const says = was.map((p) => (p === undefined ? undefined : names[p]));
+    if (nearest) keep(sharpen(then, term.back, right, says));
+    else ((fit) => keep(taken(fit) ? { guess: { when: [], then }, reach: term.back, ...fit } : null))(fitOf(right, every, right.map((x) => x !== null), often(says), costs(then, 0, term.back)));
     nearest = false;
+  }
+  // That it comes so many askings after it last came: its own round, whatever else goes on. Not each step back is paid for, but which of so many it was.
+  if (isComing(of) && came.value === true) {
+    let back = 1;
+    while (back < times.length && keys[times[now - back]!] !== value) back += 1;
+    if (back > 1 && back < times.length) {
+      const right = times.map((t) => keys[t] === value);
+      const speaks = times.map((_, i) => i >= back && keys[times[i - back]!] === value);
+      const fit = fitOf(right, speaks, null, often(times.map(() => names[last])), costOf(1, 0, 1, times.length));
+      if (taken(fit)) found.push({ guess: { when: [{ of, back, is: "same", to: { value: true } }], then: { of, value: true } }, reach: back, ...fit });
+    }
   }
   // As something was, and a number more.
   for (const { term, at, seen } of terms.filter((x) => x.term.back === 1)) {
@@ -376,7 +458,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     if (before === undefined || next === undefined || before === next) continue;
     const plus = next - before;
     const was = seen().map((p) => (p === undefined ? undefined : number(p)));
-    keep(sharpen({ of, as: term, plus }, 2, times.map((t, i) => (was[i] === undefined ? null : was[i]! + plus === happened[t]!.value))));
+    keep(sharpen({ of, as: term, plus }, 2, times.map((t, i) => (was[i] === undefined ? null : was[i]! + plus === happened[t]!.value)), was.map((v) => (v === undefined ? undefined : key(v + plus)))));
   }
   // As the piece was that stood right after another, in the latest scene of a thing.
   for (const { term, at, seen } of terms.filter((x) => x.term.back === 1)) {
@@ -386,7 +468,7 @@ export function find(happened: readonly Happening[]): readonly Guess[] {
     const led = [...firsts.values()].map((piece) => ({ piece, next: pieceAfter(scene, piece) })).filter((x) => x.next !== undefined);
     for (const { piece } of led.filter((x) => key(x.next!.is) === names[last])) {
       const was = seen().map((p) => ((s) => (s === undefined ? undefined : pieceAfter(s, piece)))(sceneAt(p)));
-      keep(sharpen({ of, as: term, after: { piece } }, term.back, times.map((t, i) => (was[i] === undefined ? null : key(was[i]!.is) === names[t])), led.length));
+      keep(sharpen({ of, as: term, after: { piece } }, term.back, times.map((t, i) => (was[i] === undefined ? null : key(was[i]!.is) === names[t])), was.map((p) => (p === undefined ? undefined : key(p.is))), led.length));
     }
   }
   return found.map((f, i) => ({ f, i })).sort((a, b) => (better(a.f, b.f) ? -1 : better(b.f, a.f) ? 1 : a.i - b.i)).map(({ f }) => f.guess);

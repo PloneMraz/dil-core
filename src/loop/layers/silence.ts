@@ -42,6 +42,8 @@ export interface Silence {
   readonly foreseen?: true;
   /** Nothing was expected: it neither matched nor failed. */
   readonly unforeseen?: true;
+  /** It was expected to come, and what that rests on still stands: it is waited for, and has not failed. */
+  readonly awaited?: true;
   /** What was expected; undefined where it was only that something returns. */
   readonly predicted?: InfoUnit;
   /** The place in `[event]` of the cast it fails, where one had been made. */
@@ -75,11 +77,12 @@ export type SilenceRule = (silences: readonly Silence[], means: SilenceMeans) =>
 
 /**
  * What was expected of a thing that has not come: this, or anything, or that it would not
- * (`none`), with the held data the expectation is; or nothing, and then which data had
+ * (`none`), with the held data the expectation is; or that it comes, and what that rests on still
+ * stands (`awaited`: neither met nor failed yet); or nothing, and then which data had
  * spoken though nothing was concluded (as `Unforeseen` for an arrival).
  */
 export type Missed =
-  | { readonly of: string; readonly predicted: Predicted; readonly heldBy: readonly (InfoUnit | string)[] }
+  | { readonly of: string; readonly predicted: Predicted; readonly heldBy: readonly (InfoUnit | string)[]; readonly awaited?: true }
   | { readonly of: string; readonly unforeseen: true; readonly unconcluded?: readonly string[] };
 /**
  * What the rule expected of these, none of which has come though all that came this cycle

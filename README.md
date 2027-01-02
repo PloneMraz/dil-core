@@ -46,7 +46,7 @@ DIL is not an AI model, and not a program that controls one. It is the set of ru
 
 ## What works today
 
-- **Built:** the loop, both parts of the memory, encryption, backup and recovery, learning from what repeats, and a checker that reads a history and says how far the agent kept to the standard. 796 tests pass.
+- **Built:** the loop, both parts of the memory, encryption, backup and recovery, learning from what repeats, and a checker that reads a history and says how far the agent kept to the standard. 821 tests pass.
 - **Not built yet:** the agent learns what follows from its actions but does not yet choose its actions by that, and it cannot yet put its thoughts into words.
 - **Not included:** a ready-made agent. You bring the host, with its senses and its hands, and whatever turns words or images into a form the agent can work on.
 

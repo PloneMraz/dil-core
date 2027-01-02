@@ -155,7 +155,7 @@ interface Means {
 const contentOf = (p: Predicted): unknown => (typeof p === "string" ? p : p.content);
 /** What it said it expected, as the log holds it. */
 const saidOf = (out: ReturnType<PredictRule> | Missed): unknown =>
-  "unforeseen" in out ? { unforeseen: true, ...(out.unconcluded !== undefined ? { unconcluded: [...out.unconcluded] } : {}) } : plain(contentOf("predicted" in out ? out.predicted : out));
+  "unforeseen" in out ? { unforeseen: true, ...(out.unconcluded !== undefined ? { unconcluded: [...out.unconcluded] } : {}) } : "awaited" in out && out.awaited === true ? { awaited: true } : plain(contentOf("predicted" in out ? out.predicted : out));
 
 /** Ask it of an arrival, as T5 asked the rule in place. */
 export function tryArrival(
@@ -206,6 +206,21 @@ export function tryMissing(
     const told = says(new Set(missing), silenceMeans(m, window, field, effectors, body));
     return told && of.map((x): Missed => told.find((t) => t.of === x) ?? { of: x, unforeseen: true });
   });
+}
+
+/** Let it think when the cycle's arrivals are over, as the rule in place does (`onClose`); null: it does not, or did nothing by it. */
+export function tryClosing(
+  rule: PredictRule,
+  window: (entityId: string) => readonly InfoUnit[],
+  field: ModField,
+  views: TrialViews,
+  effectors?: readonly EffectorDeclared[],
+  body?: BodyWord,
+): TrialAnswer | null {
+  const close = rule.onClose;
+  if (close === undefined) return null;
+  const answer = asked({ of: [] }, views, (m) => void close(silenceMeans(m, window, field, effectors, body)));
+  return Object.keys(answer).length > 1 ? answer : null;
 }
 
 /** Tell it what the cycle before found silent, where it hears silences. */

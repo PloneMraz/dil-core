@@ -1236,6 +1236,7 @@ export function createCycle(deps: CycleDeps): Cycle {
       const quiet = [
         ...foreseen.map((f) => (f.entity_id.startsWith("way:") ? { ...f, heldBy: [...new Set(foreseen.flatMap((x) => x.heldBy))] } : f)),
         ...(pass.t7.unforeseen ?? []).map((entity_id) => ({ entity_id, cast: undefined, unforeseen: true, heldBy: [] })),
+        ...(pass.t7.awaited ?? []).map((entity_id) => ({ entity_id, cast: undefined, unforeseen: false, awaited: true, heldBy: expectedOf(entity_id) })),
       ];
       const compared = [...heldOf.values(), ...quiet.map((m) => m.heldBy), ...pass.t7.absences.filter((a) => a.cast !== undefined || pass.t5.missing !== undefined).map((a) => heldOfAbsence.get(a)!)];
       for (const id of new Set(compared.flat())) putToUse(id);
@@ -1251,8 +1252,8 @@ export function createCycle(deps: CycleDeps): Cycle {
       // lines, and no scar. It happened all the same, and the mind is told of it.
       for (const q of quiet) {
         const m = q.cast === undefined ? missed(q.entity_id) : undefined;
-        silences.push({ entity_id: q.entity_id, cycle, scar: events.size(), ...(q.unforeseen ? { unforeseen: true } : { foreseen: true }), ...(q.cast !== undefined ? { cast: q.cast } : {}) });
-        events.append(recordExpectation(datumId(), cycle, q.entity_id, q.entity_id, m?.confidence ?? 0, m?.recurrence ?? 0, 0, now(), q.heldBy, q.cast, q.unforeseen, m !== undefined && "unforeseen" in m ? m.unconcluded : [], true));
+        silences.push({ entity_id: q.entity_id, cycle, scar: events.size(), ...(q.unforeseen ? { unforeseen: true } : "awaited" in q ? { awaited: true } : { foreseen: true }), ...(q.cast !== undefined ? { cast: q.cast } : {}) });
+        events.append(recordExpectation(datumId(), cycle, q.entity_id, q.entity_id, m?.confidence ?? 0, m?.recurrence ?? 0, 0, now(), q.heldBy, q.cast, q.unforeseen, m !== undefined && "unforeseen" in m ? m.unconcluded : [], true, "awaited" in q));
       }
       // ── Resistance readings for absences (§8, T7) ──
       // The expectation line covers value-mismatch sources; a region that withholds
@@ -1578,7 +1579,7 @@ export function createCycle(deps: CycleDeps): Cycle {
         const of = p.scar !== undefined ? `event:${p.scar}` : p.unit !== undefined ? unitDatum.get(p.unit) : undefined;
         return { entity: p.entity_id, ...(of !== undefined ? { of } : {}), why: p.why, ...(p.unforeseen === true ? { unforeseen: true as const } : {}) };
       });
-      const silentNow = silences.filter((s) => s.cycle === cycle).map((s) => ({ entity: s.entity_id, ...(s.foreseen === true ? { foreseen: s.scar } : s.unforeseen === true ? { unforeseen: s.scar } : { scar: s.scar }) }));
+      const silentNow = silences.filter((s) => s.cycle === cycle).map((s) => ({ entity: s.entity_id, ...(s.foreseen === true ? { foreseen: s.scar } : s.unforeseen === true ? { unforeseen: s.scar } : s.awaited === true ? { awaited: s.scar } : { scar: s.scar }) }));
       const takenUp = (pass.t5.takenUp ?? []).map((x) => ({ entity: x.entity_id, of: x.datum, ...(x.unforeseen === true ? { unforeseen: true as const } : {}) }));
 
       // ── Activity record: the cycle's trace, sealing the cycle (§9) ──
@@ -1596,6 +1597,7 @@ export function createCycle(deps: CycleDeps): Cycle {
             scars,
             ...(passedOver.length > 0 ? { passedOver } : {}),
             ...(takenUp.length > 0 ? { takenUp } : {}),
+            ...(pass.t5.steep !== undefined ? { steep: pass.t5.steep } : {}),
             ...(pass.tagged.length > 0 ? { changes: pass.tagged.map(({ change, agency }) => ({ id: change.id, value: change.value, agency, ...(change.datum !== undefined ? { datum: change.datum } : {}), ...(change.datum !== undefined && word.by.has(change.datum) ? { cast: word.by.get(change.datum)!.id } : {}) })) } : {}),
             ...(word.unsaid.length > 0 ? { unsaid: word.unsaid } : {}),
             ...(silentNow.length > 0 ? { silent: silentNow } : {}),

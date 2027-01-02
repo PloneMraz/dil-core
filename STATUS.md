@@ -14,7 +14,7 @@ Two kinds of open matter are kept apart here, as the protocol does (§12): what 
 
 ## Where it stands
 
-All seven build stages are implemented, and the code implements protocol v0.4.1 except the bounds of language in its §6.6. 796 tests pass, none fails.
+All seven build stages are implemented, and the code implements protocol v0.4.1 except the bounds of language in its §6.6. 821 tests pass, none fails.
 
 The protocol has seven conformance criteria (§13), and the checker reads them from the `[event]` log. The quick-start run, three cycles long, scores **4 pass, 3 partial, 0 fail**. A longer run with diverse sources of resistance scores **6 pass, 1 partial, 0 fail**. Every partial is derived from the log:
 
@@ -60,15 +60,19 @@ The protocol has seven conformance criteria (§13), and the checker reads them f
 - Chance leaves some guesses in the store: about four in 200 tosses of a coin, and twenty-five in 200 throws of a die of four sides.
 - It bets on what has no order, too, and fails there more often. Where one thing alone is without order among things already learned, criterion 7 finds the latest collisions all of one source, and fails.
 - Two returns are enough for it to expect a third, even of a die. A thing that comes and stays away by chance therefore goes against it either way.
-- What always came is not given up at one silence: a lamp lit for 60 cycles and then gone goes against it five times, and from the sixth cycle on silence is what it expects. What is lost once is known to be gone, and not why.
+- What always came is not given up at one silence: a lamp lit for 60 cycles and then gone goes against it three times, and from the fourth cycle on silence is what it expects. What is lost once is known to be gone, and not why: that stays a question.
+- What comes seldom among many askings, a train once a day where a clock strikes each hour, neither model carried here expects, though the mind has learned of it: [what was measured](src/mind/models/README.md#what-it-was-measured-to-do).
+- A thing that comes in the very cycle of its sign is not foreseen to come, since whether it comes is asked as the cycle opens. What it says when it comes still is.
+- What comes at no fixed hour, between six and eight for one, is not learned as such: the mind has no guess that says *within*.
+- A run of chance can be taken for a rule. Three days in a row on which a thing came equally long after its sign have been enough.
 - A guess is weighed by the latest 16 times it spoke, however long ago, each looked up in the store and compared anew. A prior and a likeness are weighed only by what is still remembered, so one last tried longer ago weighs as a thing never tried. A habit that has stopped is given up about a day later than when only what is remembered was heard.
 - A prior that never meets resistance is used on and on. The log shows that it never bore a scar, and shows no more than that.
 
 **What it costs**
 - A cycle grows slower, and its record longer, as the agent learns more: at each question every guess is weighed and handed on, and each that was read is in the log. In a life of 50 days, one cycle an hour, with a clock and one thing without order, a day took about four times as long at the end as at first, and an hour of the log four times the room (74 KB). This was measured with a later Geera, not carried here.
 - Each guess that speaks is revised at each return, and each revision is a record.
-- Whether each thing comes is asked every cycle: with fifty silent things a cycle took 35 ms, and 19 without that question. Where the host does not say what is present (`present`), everything once seen leaves a line each cycle it is silent.
-- The mind has one thought a cycle, so the more things wait for one, the longer each waits. Of many things that begin at once, the last is known to come as many cycles later.
+- Whether each thing comes is asked every cycle: with fifty silent things a cycle took about a quarter of a second, and a thousandth of one with none (2027-01-02). Where the host does not say what is present (`present`), everything once seen leaves a line each cycle it is silent.
+- The mind thinks until nothing stands steep, so a cycle in which many things came unforeseen takes longer than one in which few did.
 
 **What the code cannot check**
 - Whether what the host reports is true: that an act was done, or that a signal is a conversion. A transcript the host passes off as what its organ took in leaves nothing in the log to show it.
@@ -108,6 +112,8 @@ No work on the core is owed here. Each deployment declares its own.
 - The mind finds what repeats and keeps its guesses in the store, the same whatever model it reasons by. `createMind()` alone learns, and reasons by the standing model.
 - Everything learned, and everything given beforehand, is weighed anew before each use, and nothing is left out for having failed.
 - It learns from its own acts. The host declares its effectors (`host.effectors`), receives commands through `deliver`, and answers each: with what was done, or with `{ by: "button", do: null }` where nothing was. A hand slower than the loop declares how soon (`within: { ms: 2000 }`). With each command stands the expectation that the hand does just that, so a hand that slips scars, and so does a host that says nothing; the log tells the two apart. That is resistance from within the agent, and is not counted as a source outside (§8.2). What was left unanswered the mind holds as not known. For each declared effector it also learns from the cycles in which it did nothing by it (`OWN_ACT_LAW`).
+- It thinks where what came is least accounted for, and nothing else says where (`SLOPE_LAW`). What came against what was learned and is not understood it keeps as a question, and may ask its model how that may have come about; the answer is kept as imagined, and nothing is expected by it (`QUESTION_LAW`). Neither model carried here answers.
+- What is expected to come by a sign is awaited for as long as the sign stands and the thing is likelier late than absent. Meanwhile its silence is no mismatch, and the log says that it is awaited, and by what.
 - It learns whether a thing comes, apart from what it says when it does (`COMING_LAW`). A silence is a mismatch only where a return was expected (§6.4). Where the mind concludes silence, silence matches and the thing's return is the mismatch; where it concludes nothing, silence goes against nothing. Either way a line in the log says which.
 - The form thought works on (a scene), learning from it, and the place where a bridge stands, each bridge held to the digest the log names it by and its files kept in the backup.
 - Reasoning through several steps was tested with a few fixed rules written for the tests ([`src/mind/fixture-model.ts`](src/mind/fixture-model.ts)). The model that does it is [Geera](src/mind/models/README.md); Geera-2 is carried here and used only where it is set up.

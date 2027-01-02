@@ -2,7 +2,7 @@
  * T7 — Absence Registration (protocol §6.3; stage 4d).
  *
  * Registers absence (ABS-INV), and sets it beside what was expected (§6.4). Where a
- * return was, it is a mismatch: a NEGATIVE PredErr (observed = null, signed = "-").
+ * return was, and it is no longer awaited, it is a mismatch: a NEGATIVE PredErr (observed = null, signed = "-").
  * Where silence was, it matches. Where nothing was, it does neither (Plone, 2026-12-23: a
  * mismatch is an answer that differs from what was expected, and silence is no mismatch
  * of itself). A region that never returns anything is a void field, handled by the
@@ -133,6 +133,8 @@ export interface T7Output {
   readonly foreseen?: readonly { readonly entity_id: string; readonly cast?: number }[];
   /** What did not come, and nothing was expected of it: neither matched nor failed. */
   readonly unforeseen?: readonly string[];
+  /** What did not come, and is still waited for: what its coming was concluded from still stands, as T5's rule said this cycle. */
+  readonly awaited?: readonly string[];
 }
 
 export interface T7Options {
@@ -234,6 +236,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       const lapsed: number[] = [];
       const foreseen: { readonly entity_id: string; readonly cast?: number }[] = [];
       const unforeseen: string[] = [];
+      const awaited: string[] = [];
       const waited: AbsenceReading[] = [];
       // Of the entities a cast demanded of the region: how many were owed now, and how many fell silent.
       let owed = 0;
@@ -263,7 +266,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           ...(d.predicted === "any" ? { any: true as const } : {}),
         });
       }
-      const done = () => ({ ...(lapsed.length > 0 ? { lapsed } : {}), ...(foreseen.length > 0 ? { foreseen } : {}), ...(unforeseen.length > 0 ? { unforeseen } : {}) });
+      const done = () => ({ ...(lapsed.length > 0 ? { lapsed } : {}), ...(foreseen.length > 0 ? { foreseen } : {}), ...(unforeseen.length > 0 ? { unforeseen } : {}), ...(awaited.length > 0 ? { awaited } : {}) });
       if (input.noReturnOwed && input.ofItself === undefined) return { absences: waited, ...done() };
       // The span in force this cycle: the declared span, narrowed or widened by
       // what the field holds, and finally scaled by any explicit gain a host has
@@ -309,6 +312,10 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
           unforeseen.push(id);
           continue;
         }
+        if ("awaited" in says && says.awaited === true) {
+          awaited.push(id);
+          continue;
+        }
         attended += 1;
         if (says.predicted === "none") {
           foreseen.push({ entity_id: id });
@@ -333,7 +340,7 @@ export function createT7(opts: T7Options = {}): LayerSpec<T7Input, T7Output> & S
       // one adds nothing to it.
       const least = (a: AbsenceReading): boolean => a.entity_id === "way:outside";
       // Nor does it stand against what the rule expected: of all it knows, that nothing would come.
-      if (foreseen.length > 0 && absences.length + missed + unforeseen.length === 0 && !stillWaited) {
+      if (foreseen.length > 0 && absences.length + missed + unforeseen.length + awaited.length === 0 && !stillWaited) {
         for (const a of waited.filter(least)) foreseen.push({ entity_id: a.entity_id, cast: a.cast! });
         return { absences: waited.filter((a) => !least(a)), ...done() };
       }

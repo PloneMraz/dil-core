@@ -12,7 +12,7 @@
  */
 
 import { namedIn, same } from "./guess.js";
-import type { Conclusion, Model, Question } from "./model.js";
+import type { Accounts, Conclusion, Model, Puzzle, Question } from "./model.js";
 import { isScene } from "./scene.js";
 
 export class ModelAnswerError extends Error {
@@ -26,6 +26,8 @@ export class ModelAnswerError extends Error {
 export interface Reasoning {
   /** What the mind concludes by its model; null: nothing, or nothing it can expect by. */
   conclude(question: Question): Conclusion | null;
+  /** How what stays open may have come about, by its model; undefined: it imagines nothing. */
+  accounts(puzzle: Puzzle): Accounts | undefined;
   report(): { readonly concluded: number; readonly refused: number };
 }
 
@@ -80,5 +82,16 @@ export function createReasoning(model: Model, tell: () => void): Reasoning {
     return c;
   }
 
-  return { conclude, report: () => ({ concluded, refused }) };
+  function accounts(puzzle: Puzzle): Accounts | undefined {
+    if (model.accounts === undefined) return undefined;
+    const a = model.accounts(copyOf(puzzle));
+    tell();
+    const fits = (n: unknown): boolean => typeof n === "number" && n >= 0 && n <= 1;
+    if (a === null || typeof a !== "object" || !Array.isArray(a.causes) || !Array.isArray(a.links) || !a.causes.every((c) => fits(c.likely)) || !a.links.every((l) => fits(l.needs) && fits(l.anyway) && fits(l.otherwise) && fits(l.together))) {
+      throw new ModelAnswerError("its accounts say why, and what is tied to it, each with how likely it is");
+    }
+    return copyOf(a);
+  }
+
+  return { conclude, accounts, report: () => ({ concluded, refused }) };
 }

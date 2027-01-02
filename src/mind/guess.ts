@@ -26,6 +26,9 @@ export interface Happening {
 /** Under what name the mind learns from what it did. Nothing that returns is learned from under it (learning.ts): what the agent did is told by its own record alone (INV-6). */
 const OWN_ACT = "own act";
 export const isOwnAct = (of: string): boolean => of === OWN_ACT || of.startsWith(`${OWN_ACT}:`);
+/** Under what name the mind keeps whether a thing comes (coming.ts). */
+export const COMING = "coming:";
+export const isComing = (of: string): boolean => of.startsWith(COMING);
 /** An act as something that happened: of the effector it names (`by`), what it did (`do`); of one that names none, the act whole. */
 export function actAs(act: unknown): Omit<Happening, "cycle"> {
   return isRecord(act) && typeof act.by === "string" && "do" in act ? { of: `${OWN_ACT}:${act.by}`, value: act.do } : { of: OWN_ACT, value: act };
@@ -124,8 +127,158 @@ export interface Said {
   readonly from: readonly number[];
 }
 
-/** What a guess says will come, from what happened before it, or before `end` in it; null where it says nothing: a condition fails, or cannot be read. */
-export function apply(guess: Guess, before: readonly Happening[], end = before.length): Said | null {
+/** Everything the conditions of a guess are read from, by the entity it is of. */
+const readsOf = (when: readonly Condition[]): string[] => when.flatMap((c) => ("back" in c.to ? [c.of, c.to.of] : [c.of]));
+/**
+ * Whether a guess that a thing comes waits (§6.4): it stands for as long as the returns it was read from stand,
+ * is met once, by the thing's coming, and fails once, where they have passed and it has not come, or it is given up (`awaiting`). What is read of the thing
+ * itself does not count among them: resting on that it would stand until it comes, and match whatever
+ * happened. And what rests on what the agent did is of one cycle, since each cycle has its own acts.
+ */
+export function waitsOn(when: readonly Condition[], then: Then): boolean {
+  if (!isComing(then.of) || !("value" in then) || then.value !== true) return false;
+  const reads = readsOf(when);
+  return !reads.some(isOwnAct) && reads.some((of) => !isOfItself(of, then.of));
+}
+/** Whether this is the thing itself, or its coming, of whose coming a guess speaks. */
+export const isOfItself = (of: string, coming: string): boolean => of === coming || of === coming.slice(COMING.length);
+/** The returns a guess that waits rests on, of those it was read from. */
+const restsOn = ({ then }: Guess, { from }: Pick<Said, "from">, happened: readonly Happening[]): readonly number[] => from.filter((i) => !isOfItself(happened[i]!.of, then.of));
+const waiting = new WeakMap<Guess, boolean>();
+function waits(guess: Guess): boolean {
+  let is = waiting.get(guess);
+  if (is === undefined) waiting.set(guess, (is = waitsOn(guess.when, guess.then)));
+  return is;
+}
+
+/**
+ * From where in what happened it is asked: what a thing says, as it comes; whether it comes in a cycle,
+ * as the cycle opens, before anything has come in it, alike of what came and of what did not (coming.ts).
+ */
+export function askedAt(happened: readonly Happening[], at: number): number {
+  if (!isComing(happened[at]!.of)) return at;
+  const { cycle } = happened[at]!;
+  while (at > 0 && happened[at - 1]!.cycle === cycle) at--;
+  return at;
+}
+/** What had happened when a cycle opened. */
+export function asOpened<T extends Happening>(happened: readonly T[], cycle: number): readonly T[] {
+  let end = happened.length;
+  while (end > 0 && happened[end - 1]!.cycle >= cycle) end--;
+  return end === happened.length ? happened : happened.slice(0, end);
+}
+
+/** How a guess that waits was answered before what is at hand: how often the thing came, and how often it did not. */
+export interface Answered {
+  readonly came: number;
+  readonly failed: number;
+}
+const NONE: Answered = { came: 0, failed: 0 };
+
+/**
+ * How a guess that waits fares, asked cycle by cycle whether the thing comes: for as long as the returns it was read from stand
+ * it speaks once, and holds where the thing comes. It fails where they have passed and it has not come. And it
+ * fails where they still stand, but the thing has been silent so long that, by how long it took each time before, that it will not
+ * come is likelier than that it is only late: there is no term set for it, and a clock that has died
+ * leaves no one waiting. What held once and came at once is given up after two silences; what
+ * may take long, later. Where it is given up and then comes while they still stand, it was late
+ * and not absent: the guess has failed, and how long it took is learned, or the next time would be given up as soon.
+ * How long it takes is told by what is at hand; that it comes at all, by what is remembered `before` that as well (Plone, 2027-01-01). Of what comes
+ * once a day two or three days are at hand, and by those alone a thing that had come 20 times of 21 was as likely as one in four to stay away.
+ */
+export function awaiting(before: Answered = NONE) {
+  let by: string | null = null;
+  let state: "stands" | "met" | "lost" = "met";
+  let silent = 0;
+  let failed = 0;
+  /** How many askings it took, each time it came. */
+  const took: number[] = [];
+  const pass = (): void => {
+    if (by !== null && state === "stands") failed += 1;
+    by = null;
+  };
+  /** Whether it would still speak, read from these returns, before it is known whether the thing comes. `since`: whether that has come since the latest of them. */
+  const speaks = (from: string, since: boolean): boolean => !since && (from !== by || state === "stands");
+  return {
+    speaks,
+    pass,
+    /** What was asked and what came of it: null, it did not speak; or it held, or failed by this, or is still waited for. */
+    asked(from: string, since: boolean, came: boolean): "held" | "lost" | "waits" | null {
+      if (from !== by) {
+        pass();
+        [by, state, silent] = [from, since ? "met" : "stands", 0];
+      }
+      if (state === "lost") {
+        silent += 1;
+        if (came) {
+          took.push(silent);
+          failed -= 1;
+          state = "met";
+        }
+      }
+      if (state !== "stands") return null;
+      silent += 1;
+      if (came) {
+        took.push(silent);
+        state = "met";
+        return "held";
+      }
+      if (!tooLate(took, failed, silent, before)) return "waits";
+      state = "lost";
+      failed += 1;
+      return "lost";
+    },
+  };
+}
+/** Whether, silent so many times, a thing is likelier not to come than to be late: `took`, how many askings it took when it came; `failed`, how often it did not; and how often each was so `before`. Where nothing is at hand of how long it takes, it is as likely each time to come as not. */
+export function tooLate(took: readonly number[], failed: number, silent: number, before: Answered = NONE): boolean {
+  const n = took.length;
+  const most = Math.max(0, ...took);
+  const all = took.reduce((a, b) => a + b, 0);
+  // Of the askings while it was waited for, in how many it had not come yet.
+  const notYet = (all - n + 1) / (all + 2);
+  const late = (took.filter((t) => t > silent).length + notYet ** Math.max(0, silent - most)) / (n + 1);
+  return (before.failed + failed + 1) / (before.came + n + before.failed + failed + 2) > late;
+}
+/** The returns a guess that waits rests on, by which it is known whether it is still the same it stands by. */
+const cameSince = (guess: Guess, said: Pick<Said, "from">, happened: readonly Happening[], end: number): boolean => {
+  const latest = Math.max(...restsOn(guess, said, happened));
+  for (let i = end - 1; i > latest; i--) if (happened[i]!.of === guess.then.of && happened[i]!.value === true) return true;
+  return false;
+};
+const restKey = (guess: Guess, said: Pick<Said, "from">, happened: readonly Happening[]): string => restsOn(guess, said, happened).join();
+
+/** Every asking of a guess that waits before `end` of what happened, in order. */
+function gone(guess: Guess, happened: readonly Happening[], end: number, before: Answered, each?: (at: number, said: Said, fate: "held" | "lost" | "waits") => void): ReturnType<typeof awaiting> {
+  const s = awaiting(before);
+  for (let at = 0; at < end; at++) {
+    if (happened[at]!.of !== guess.then.of) continue;
+    const asked = askedAt(happened, at);
+    const said = readFrom(guess, happened, asked);
+    if (said === null) {
+      s.pass();
+      continue;
+    }
+    const fate = s.asked(restKey(guess, said, happened), cameSince(guess, said, happened, asked), happened[at]!.value === true);
+    if (fate !== null) each?.(at, said, fate);
+  }
+  return s;
+}
+
+/** What a guess says will come, from what happened before it, or before `end` in it; null where it says nothing: a condition fails, or cannot be read; or it waited, and the thing has come, or is no longer waited for. `earlier`: how one that waits was answered before all this. */
+export function apply(guess: Guess, before: readonly Happening[], end = before.length, earlier: Answered = NONE): Said | null {
+  const said = readFrom(guess, before, end);
+  if (said === null || !waits(guess)) return said;
+  return gone(guess, before, end, earlier).speaks(restKey(guess, said, before), cameSince(guess, said, before, end)) ? said : null;
+}
+/** Whether what it said still stands: it waits, and is read from the very same returns now. */
+export function stillWaits(guess: Guess, said: Said, now: readonly Happening[], end = now.length, earlier: Answered = NONE): boolean {
+  if (!waits(guess)) return false;
+  const a = apply(guess, now, end, earlier);
+  return a !== null && restKey(guess, a, now) === restKey(guess, said, now);
+}
+
+function readFrom(guess: Guess, before: readonly Happening[], end: number): Said | null {
   const from: number[] = [];
   const at = (term: Back): Happening | null => {
     const i = placeOf(before, term, end);
@@ -183,23 +336,56 @@ export interface Trial {
   readonly from: readonly number[];
 }
 
-/** Every time a guess would have spoken in what happened, oldest first. */
-export function tryOn(guess: Guess, happened: readonly Happening[]): readonly Trial[] {
+/** Every time a guess would have spoken in what happened, oldest first. One that waits spoke once for as long as it stood: where the thing came, or was given up, or the last time it did not come; and of what it says now, nothing is known until then. */
+export function tryOn(guess: Guess, happened: readonly Happening[], earlier: Answered = NONE): readonly Trial[] {
   const out: Trial[] = [];
-  happened.forEach((h, at) => {
-    if (h.of !== guess.then.of) return;
-    const said = apply(guess, happened, at);
-    if (said !== null) out.push({ at, held: same(said.value, h.value), said: said.value, from: said.from });
+  if (!waits(guess)) {
+    happened.forEach((h, at) => {
+      if (h.of !== guess.then.of) return;
+      const said = apply(guess, happened, askedAt(happened, at));
+      if (said !== null) out.push({ at, held: same(said.value, h.value), said: said.value, from: said.from });
+    });
+    return out;
+  }
+  let open: Trial | null = null;
+  let by = "";
+  const close = (): void => {
+    if (open !== null) out.push(open);
+    open = null;
+  };
+  gone(guess, happened, happened.length, earlier, (at, said, fate) => {
+    const key = restKey(guess, said, happened);
+    if (key !== by) close();
+    by = key;
+    const trial: Trial = { at, held: fate === "held", said: said.value, from: said.from };
+    if (fate === "waits") open = trial;
+    else {
+      open = null;
+      out.push(trial);
+    }
   });
+  // As things stood when the last cycle it was asked in had closed, so that it is told the same however much has come since.
+  const last = open as Trial | null;
+  if (last !== null && !stillWaits(guess, { value: last.said, from: last.from }, happened, closedAt(happened, guess.then.of), earlier)) out.push(last);
   return out;
 }
 
+/** Where the cycle ends in which this last happened. */
+function closedAt(happened: readonly Happening[], of: string): number {
+  let at = happened.length - 1;
+  while (at >= 0 && happened[at]!.of !== of) at--;
+  const cycle = happened[at]?.cycle;
+  while (at < happened.length && happened[at]?.cycle === cycle) at++;
+  return at;
+}
+
 /** Of the latest times a guess would have spoken in what happened, so many, latest first: whether it was right, and the place of the return it spoke of. */
-export function tryLately(guess: Guess, happened: readonly Happening[], limit: number): readonly { readonly at: number; readonly held: boolean }[] {
+export function tryLately(guess: Guess, happened: readonly Happening[], limit: number, earlier: Answered = NONE): readonly { readonly at: number; readonly held: boolean }[] {
+  if (waits(guess)) return tryOn(guess, happened, earlier).slice(-limit).reverse();
   const out: { readonly at: number; readonly held: boolean }[] = [];
   for (let at = happened.length - 1; at >= 0 && out.length < limit; at--) {
     if (happened[at]!.of !== guess.then.of) continue;
-    const said = apply(guess, happened, at);
+    const said = apply(guess, happened, askedAt(happened, at));
     if (said !== null) out.push({ at, held: same(said.value, happened[at]!.value) });
   }
   return out;

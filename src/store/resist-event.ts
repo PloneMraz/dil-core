@@ -69,13 +69,14 @@ export interface EventRecord {
   readonly datumId?: string;
 }
 
-/** What a cycle found silent, and the place in the log of its record: the scar it left, or the line that says it was foreseen, or that nothing was expected of it. */
+/** What a cycle found silent, and the place in the log of its record: the scar it left, or the line that says it was foreseen, or that nothing was expected of it, or that it is still waited for. */
 export type SilentSeal =
-  | { readonly entity: string; readonly scar: number; readonly foreseen?: undefined; readonly unforeseen?: undefined }
-  | { readonly entity: string; readonly foreseen: number; readonly scar?: undefined; readonly unforeseen?: undefined }
-  | { readonly entity: string; readonly unforeseen: number; readonly scar?: undefined; readonly foreseen?: undefined };
+  | { readonly entity: string; readonly scar: number; readonly foreseen?: undefined; readonly unforeseen?: undefined; readonly awaited?: undefined }
+  | { readonly entity: string; readonly foreseen: number; readonly scar?: undefined; readonly unforeseen?: undefined; readonly awaited?: undefined }
+  | { readonly entity: string; readonly unforeseen: number; readonly scar?: undefined; readonly foreseen?: undefined; readonly awaited?: undefined }
+  | { readonly entity: string; readonly awaited: number; readonly scar?: undefined; readonly foreseen?: undefined; readonly unforeseen?: undefined };
 /** The place of that record. */
-export const silentAt = (s: SilentSeal): number => s.scar ?? s.foreseen ?? s.unforeseen!;
+export const silentAt = (s: SilentSeal): number => s.scar ?? s.foreseen ?? s.unforeseen ?? s.awaited!;
 
 /**
  * One cycle's activity, for the log's AUDIT role (§9 "completeness of trace"):
@@ -102,22 +103,27 @@ export interface ActivityEvent {
    */
   readonly stopped?: readonly ("sensing" | "mind" | "effector")[];
   /**
-   * What the mind was told of this cycle and did not think on: a mind thinks a
-   * declared number of times a cycle, and more may collide, or come unforeseen
+   * What the mind was told of this cycle and did not think on: a model is asked of a
+   * declared number of silences a cycle, and more may collide, or come unforeseen
    * (`unforeseen`; a record written before 2026-12-23 does not name those). `of`: the
    * datum that collided, or `event:<seq>`, the scar of a silence. `why`: its
-   * thoughts of the cycle were spent (`allowance`), or it is a silence that only
+   * thoughts of the cycle were spent (`allowance`), or it had come but once, or nothing in it stood steep (`not-steep`), or it is a silence that only
    * goes on, and was thought on when it began (`thought-on-before`); or what failed
    * was a conclusion, and what was learned had foreseen what came
    * (`learned-already`). Absent:
    * none was passed over, or the mind does not say.
    */
-  readonly passedOver?: readonly { readonly entity: string; readonly of?: string; readonly why: "allowance" | "thought-on-before" | "learned-already"; readonly unforeseen?: true }[];
+  readonly passedOver?: readonly { readonly entity: string; readonly of?: string; readonly why: "allowance" | "not-steep" | "thought-on-before" | "learned-already"; readonly unforeseen?: true }[];
   /**
    * What had been left so before, and was thought on in this cycle: the thing, and
-   * the datum thought on. With `passedOver`, it says what still waits. Absent: nothing was.
+   * the datum thought on. Absent: nothing was.
    */
   readonly takenUp?: readonly { readonly entity: string; readonly of: string; readonly unforeseen?: true }[];
+  /**
+   * How steep each thing that came, was silent or was thought on in this cycle stood before the mind when it closed (loop/layers/t5.ts `Steep`), by
+   * which the next thought goes to the steepest; what is not named stands as an earlier seal says. Absent: none changed, or the seal was written before this was kept.
+   */
+  readonly steep?: readonly { readonly entity: string; readonly of?: string; readonly slope: number; readonly odd: number; readonly now: number; readonly unseen: number; readonly looked: number; readonly against?: readonly string[] }[];
   /**
    * What T2 made of each change of this cycle (INV-6; v0.4.1 §6.3): the change as
    * the host reported it, or as the agent's own store answered, and whose it is.
@@ -133,7 +139,7 @@ export interface ActivityEvent {
   /**
    * What this cycle found silent (§6.4): of what a return was expected, and the place of the
    * scar it left (`scar`); or, where silence was what was expected (`foreseen`) or nothing
-   * was (`unforeseen`), of the line that says so, there being no scar. The mind is told of it in the next, and what it keeps of what happened is made again
+   * was (`unforeseen`), or it is still waited for (`awaited`), of the line that says so, there being no scar. The mind is told of it in the next, and what it keeps of what happened is made again
    * from this (§6.6). Absent: nothing was, or the seal was written before this was kept.
    */
   readonly silent?: readonly SilentSeal[];
@@ -464,6 +470,8 @@ export interface ExpectationActivity {
   readonly unforeseen?: true;
   /** Nothing came, and there is no return this line is of (v0.4.1 §6.4): silence was what was expected, and held; or, with `unforeseen`, nothing was. `delta` is 0. */
   readonly silence?: true;
+  /** Only beside `silence`: it was expected to come, by the data named in `heldBy`, and what they were read from still stands, so it is waited for: neither met nor failed yet. */
+  readonly awaited?: true;
   /**
    * Only beside `unforeseen`: the guesses, by id, that had said what would come, where
    * the mind reasoned by its model and came to no conclusion to expect by (v0.4.1
@@ -1573,6 +1581,7 @@ export function recordExpectation(
   unforeseen = false,
   unconcluded: readonly string[] = [],
   silence = false,
+  awaited = false,
 ): ExpectationActivity {
   return {
     kind: "activity", activityKind: "expectation", datumId, cycleMark, entity, source, confidence, recurrence, delta, t,
@@ -1580,6 +1589,7 @@ export function recordExpectation(
     ...(cast !== undefined ? { cast } : {}),
     ...(unforeseen ? { unforeseen: true as const } : {}),
     ...(silence ? { silence: true as const } : {}),
+    ...(awaited ? { awaited: true as const } : {}),
     ...(unconcluded.length > 0 ? { unconcluded: [...unconcluded] } : {}),
   };
 }

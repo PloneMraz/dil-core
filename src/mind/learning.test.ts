@@ -26,7 +26,7 @@ test("with no model set up it learns, and expects by the standing one: what alte
   for (const v of turns(20, "light", "dark")) learner.step(["sky", v]);
   const marks = learner.marks();
   assert.equal(marks.slice(0, 3), "x??", "never met: a mismatch; met, and nothing has repeated yet: it says so, and does not guess");
-  assert.match(marks, /·{14}$/, marks);
+  assert.match(marks, /·{13}$/, marks);
   assert.ok(learner.guesses().some((g) => !g.aside && JSON.stringify([g.when, g.then]) === JSON.stringify([day("same", "light", "dark").when, { of: "sky", value: "dark" }])), "when it was light, dark: readable as it stands");
   const c6 = checkConformance(learner.events).results.find((r) => r.id === "6")!;
   assert.notEqual(c6.verdict, "fail", c6.detail);

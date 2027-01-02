@@ -32,7 +32,7 @@ const rate = (s: Said): number => (held(s) + 1) / (s.lately.length + 2);
 
 function concludes({ of, happened, learned, likenesses }: Question): Conclusion | null {
   const own = learned.flatMap((g): Said[] => {
-    const said = g.then.of === of ? apply(g, happened) : null;
+    const said = g.then.of === of ? apply(g, happened, happened.length, g.before) : null;
     return said === null ? [] : [{ value: said.value, lately: g.lately, from: [g.id] }];
   });
   const all = own.length > 0 ? own : likenesses.flatMap((a) => saidByLikeness(of, happened, learned, a).map(({ value, by }): Said => ({ value, lately: a.lately, from: [by.id, a.id] })));

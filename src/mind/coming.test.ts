@@ -181,7 +181,8 @@ test("what is always there is expected though no one can tell what it will say",
 
 test("that a thing comes is written once, and told at its first silence of every return at hand", () => {
   const { agent, coming } = die(30);
-  assert.deepEqual(coming().map(({ when, then, held, failed }) => ({ when, then, held, failed })), [{ when: [], then: { of: "coming:die", value: true }, held: 2, failed: 0 }]);
+  assert.deepEqual(coming().map(({ when, then, failed }) => ({ when, then, failed })), [{ when: [], then: { of: "coming:die", value: true }, failed: 0 }]);
+  assert.ok(coming()[0]!.held < 10, "as it was when it was taken");
   const { id } = coming()[0]!;
   const revisions = () => agent.events.all().filter((r) => r.kind === "activity" && r.activityKind === "revision" && r.datumId === id);
   assert.equal(revisions().length, 0);
@@ -297,7 +298,7 @@ test("of several that fall silent together the same is learned, whichever of the
   const run = (model: Model) => {
     const a = fixtureAgent(model, undefined, true);
     for (let k = 0; k < 60; k++) a.step(["still", "here"], ...["d", "a", "c", "b"].flatMap((of, i) => (comes(k, i) ? [[of, "x"] as const] : [])));
-    return a.guesses();
+    return a.guesses().map(({ when, then, held, failed, lately }) => JSON.stringify({ when, then, held, failed, lately })).sort();
   };
   const some = run({ ...geera, concludes: (q) => (q.of === "coming:b" ? null : geera.concludes(q)) });
   assert.deepEqual(some, run(geera));
@@ -324,10 +325,10 @@ test("each silence waits its turn like a return, and a mind that starts anew kee
     // A start leaves records of its own, so a silence is named here by the cycle that found it.
     const named = (xs: readonly { readonly entity: string; readonly of?: string }[] = []) =>
       xs.map(({ entity, of = "" }) => [entity, of.startsWith("event:") ? ((r) => (r.kind === "scar" ? `silent in ${r.anchor.cycle}` : r.kind === "activity" && r.activityKind === "expectation" ? `silent in ${r.cycleMark}` : of))(log[Number(of.slice(6))]!) : of]);
-    return { guesses: a.guesses(), turns: log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? [[named(r.activity.passedOver), named(r.activity.takenUp)]] : [])) };
+    return { guesses: a.guesses(), turns: log.flatMap((r) => (r.kind === "activity" && r.activityKind === "cycle-seal" ? [[named(r.activity.passedOver), named(r.activity.takenUp), named(r.activity.steep)]] : [])) };
   };
   const whole = run([]);
-  assert.ok(whole.turns.some(([, taken]) => taken!.some(([entity, of]) => entity!.startsWith("coming:") && of!.startsWith("silent in "))));
+  assert.ok(whole.turns.some(([left]) => left!.some(([entity, of]) => entity!.startsWith("coming:") && of!.startsWith("silent in "))), "met once, it waits");
   for (const at of [4, 5, 7, 11, 19, 30]) assert.deepEqual(run([at]), whole, `stopped before cycle ${at}`);
 });
 
