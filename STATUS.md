@@ -73,6 +73,7 @@ The protocol has seven conformance criteria (§13), and the checker reads them f
 - Each guess that speaks is revised at each return, and each revision is a record.
 - Whether each thing comes is asked every cycle: with fifty silent things a cycle took about a quarter of a second, and a thousandth of one with none (2027-01-02). Where the host does not say what is present (`present`), everything once seen leaves a line each cycle it is silent.
 - The mind thinks until nothing stands steep, so a cycle in which many things came unforeseen takes longer than one in which few did.
+- Of a thing that once stayed away and was not understood, each coming is looked at again, whatever the model made of it, and for good. In small worlds of a clock and a train that took up to half as long again a day, and no more after 80 days than after 24.
 
 **What the code cannot check**
 - Whether what the host reports is true: that an act was done, or that a signal is a conversion. A transcript the host passes off as what its organ took in leaves nothing in the log to show it.
