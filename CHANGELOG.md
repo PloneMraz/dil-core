@@ -6,6 +6,13 @@ All notable changes to DIL are documented here, ordered newest-first.
 
 ## [Unreleased] — 2027-01-02
 
+### docs: cái giá của việc nhìn mãi vào điều chưa hiểu
+**Commit:** `19de872`
+
+Một thứ từng vắng mà chưa hiểu vì sao thì mỗi lần nó đến mind lại nhìn vào, model trả lời gì cũng vậy. Đo lại trên 1.040 đời: kết quả gần như không đổi, còn thời gian ở những thế giới có đồng hồ và tàu tăng tới khoảng rưỡi, không tăng dần theo tuổi. Ghi vào `STATUS.md`.
+
+---
+
 ### feat: biết chờ, nghĩ ở chỗ dốc nhất, và giữ lại điều chưa hiểu
 **Commit:** `9e54954`
 
